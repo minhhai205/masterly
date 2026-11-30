@@ -23,7 +23,14 @@ from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
 from masterly.core.trace import ANSWER_BEARING_CALL_KINDS
+from masterly.services.attachments import (
+    AttachmentRecord,
+    AttachmentShelf,
+    AttachmentStore,
+    get_attachment_store,
+)
 from masterly.services.llm import clean_thinking_tags
+from masterly.services.llm.multimodal import is_anthropic_binding
 
 from .context_builder import ContextBuilder
 from .provider_response_state import normalize_provider_response_state
@@ -66,6 +73,9 @@ class _Execution:
     question_id: int
     # Where the context ends: the message the question follows, None at the start.
     parent_id: int | None
+    # What the question came with.
+    attachments: list[AttachmentRecord]
+    attachment_store: AttachmentStore
     events: list[dict[str, Any]] = field(default_factory=list)
     persisted: int = 0
     subscribers: list[asyncio.Queue[dict[str, Any] | None]] = field(default_factory=list)
@@ -114,6 +124,10 @@ class _Answer:
         )
 
 
+def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
+    return [record for row in rows if (record := AttachmentRecord.from_dict(row)) is not None]
+
+
 @dataclass
 class _Outcome:
     status: str = "completed"
@@ -141,10 +155,12 @@ class TurnRuntime:
         branch: bool = False,
         parent_message_id: int | None = None,
         capability: str = "chat",
+        attachments: list[str] | None = None,
     ) -> dict[str, Any]:
         """Save the question and start answering it."""
         self._ensure_accepting()
         store = get_session_store()
+        records = await self._attached(attachments or [])
         if session_id:
             session = await store.get_session(session_id)
             if session is None:
@@ -171,6 +187,7 @@ class TurnRuntime:
                 "user",
                 content,
                 capability=capability,
+                attachments=[record.to_dict() for record in records],
                 metadata={"turn_id": turn["id"]},
                 parent_message_id=parent,
             )
@@ -179,8 +196,18 @@ class TurnRuntime:
                 turn["id"], "failed", error="The question could not be saved.", retryable=True
             )
             raise
-        self._launch(store, turn, content, question_id, parent)
+        self._launch(store, turn, content, question_id, parent, records)
         return turn
+
+    @staticmethod
+    async def _attached(ids: list[str]) -> list[AttachmentRecord]:
+        if not ids:
+            return []
+        shelf = get_attachment_store()
+        records = [await shelf.get(attachment_id) for attachment_id in dict.fromkeys(ids)]
+        if any(record is None for record in records):
+            raise TurnRejected("attachment_not_found", "An attachment no longer exists.")
+        return [record for record in records if record is not None]
 
     async def regenerate(self, session_id: str) -> dict[str, Any]:
         """Answer the conversation's last question again.
@@ -206,6 +233,7 @@ class TurnRuntime:
             question["content"],
             question["id"],
             question["parent_message_id"],
+            _records(question["attachments"]),
         )
         return turn
 
@@ -227,6 +255,7 @@ class TurnRuntime:
         question: str,
         question_id: int,
         parent_id: int | None,
+        attachments: list[AttachmentRecord],
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
@@ -239,6 +268,8 @@ class TurnRuntime:
             question=question,
             question_id=question_id,
             parent_id=parent_id,
+            attachments=attachments,
+            attachment_store=get_attachment_store(),
         )
         self._executions[execution.turn_id] = execution
         execution.task = asyncio.create_task(self._run(execution), name=f"turn-{turn['id']}")
@@ -252,8 +283,7 @@ class TurnRuntime:
             user_message=execution.question,
             active_capability=execution.capability,
             language=execution.language,
-            # What is remembered about the learner joins here (memory_context),
-            # and the sources attached to the question (source_manifest).
+            # What is remembered about the learner joins here (memory_context).
             runtime=TurnRuntimeContext(
                 turn_id=execution.turn_id,
                 wait_for_user_reply=lambda: self._wait_for_reply(execution),
@@ -349,6 +379,7 @@ class TurnRuntime:
             context.conversation_history = history.conversation_history
             context.runtime.model_history = history.model_history
             context.runtime.previous_model_turn = history.previous_model_turn
+        await self._put_attachments(execution, context, llm_config.binding)
 
         async for event in run_turn(context):
             if event.type == StreamEventType.DONE:
@@ -369,6 +400,32 @@ class TurnRuntime:
                 # says where in it the tool row, or the learner's reply, belongs.
                 event.metadata.setdefault("assistant_content_offset", len(answer.text))
             self._publish(execution, event)
+
+    @staticmethod
+    async def _put_attachments(
+        execution: _Execution, context: UnifiedContext, binding: str | None
+    ) -> None:
+        """Give the turn what is attached on its branch of the conversation."""
+        earlier: list[dict[str, Any]] = []
+        if execution.parent_id is not None:
+            earlier = await execution.store.get_branch_attachments(
+                execution.session_id, execution.parent_id
+            )
+        records = [*_records(earlier), *execution.attachments]
+        if not records:
+            return
+        shelf = AttachmentShelf(execution.attachment_store, records)
+        context.runtime.attachments = shelf
+        context.source_manifest = shelf.manifest()
+        text = await shelf.question_text(execution.attachments)
+        if text:
+            context.user_message = f"{context.user_message}\n\n{text}"
+        shown: set[str] = set()
+        if context.runtime.model_history:
+            context.runtime.model_history, shown = await shelf.take_out_images(
+                context.runtime.model_history, anthropic=is_anthropic_binding(binding)
+            )
+        context.attachments = await shelf.images(execution.attachments, shown)
 
     async def _wait_for_reply(self, execution: _Execution) -> dict[str, Any]:
         """Hold the turn until the learner answers, or stops it."""
@@ -475,8 +532,9 @@ class TurnRuntime:
         metadata: dict[str, Any] = {}
         if state:
             metadata["provider_response_state"] = state
-        if context.runtime.model_turn:
-            metadata["model_turn"] = context.runtime.model_turn
+        if turn := context.runtime.model_turn:
+            shelf = context.runtime.attachments
+            metadata["model_turn"] = shelf.put_away_images(turn) if shelf else turn
         if sources := context.runtime.citations.found:
             metadata["sources"] = sources
         return metadata or None

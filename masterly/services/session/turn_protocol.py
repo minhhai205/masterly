@@ -17,6 +17,7 @@ from masterly.tools.ask_user import MAX_QUESTIONS
 PROTOCOL_VERSION: Literal["1.0"] = "1.0"
 MAX_MESSAGE_CHARS = 100_000
 MAX_REPLY_CHARS = 4000
+MAX_ATTACHMENTS = 10
 
 
 class _Command(BaseModel):
@@ -38,6 +39,10 @@ class StartTurn(_Command):
     session_id: str | None = None
     workspace_id: str | None = None
     parent_message_id: int | None = None
+    # What the question comes with: ids given out by ``/api/v1/attachments``.
+    attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS
+    )
 
     @property
     def branches(self) -> bool:

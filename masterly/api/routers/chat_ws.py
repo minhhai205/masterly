@@ -158,6 +158,7 @@ class _Connection:
                     workspace_id=command.workspace_id,
                     branch=command.branches,
                     parent_message_id=command.parent_message_id,
+                    attachments=command.attachments,
                 )
             else:
                 turn = await self.turns.regenerate(command.session_id)
