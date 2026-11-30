@@ -11,6 +11,7 @@ import { liveText, siblings, visiblePath } from "@/features/chat/conversation";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
+import { RestoreButton } from "./RestoreButton";
 
 /** Closer to the bottom than this, new text keeps the view at the bottom. */
 const FOLLOW_PX = 80;
@@ -22,7 +23,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const { isOwner } = useAuthStatus();
   const chat = useChat();
   const { open, startNew, createdId, connection, dismissRefusal } = chat;
-  const id = sessionId ?? NEW;
+  // Until its own page opens, a conversation just created stays on screen here.
+  const id = sessionId ?? createdId ?? NEW;
   const conversation = chat.conversations[id];
   const load = sessionId ? (chat.loads[id] ?? "loading") : "ready";
   const refusal = chat.refusals[id];
@@ -38,9 +40,9 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
 
   // The first question of a new conversation gave it an id: show it there.
   useEffect(() => {
-    if (sessionId || !createdId) return;
-    router.replace(`/chat/${createdId}`);
-    startNew();
+    if (!createdId) return;
+    if (!sessionId) router.replace(`/chat/${createdId}`);
+    else if (sessionId === createdId) startNew();
   }, [sessionId, createdId, router, startNew]);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     }
   };
   const regenerate =
-    !busy && !offline && last && last.id === newestId
+    !busy && !offline && !conversation?.archived && last && last.id === newestId
       ? () => {
           following.current = true;
           chat.regenerate(id);
@@ -120,7 +122,14 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
       }[refusal.code] ?? t("The question could not be sent. Please try again."))
     : "";
 
-  const composer = (
+  const composer = conversation?.archived ? (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--secondary)] px-4 py-3 text-sm">
+      <span className="text-[var(--muted-foreground)]">
+        {t("This conversation is archived. Restore it to keep asking.")}
+      </span>
+      <RestoreButton id={id} />
+    </div>
+  ) : (
     <div>
       {refusalText && (
         <div
@@ -211,7 +220,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
                     versions={siblings(conversation, message)}
                     onSelect={(version) => chat.select(id, version)}
                     isOwner={isOwner}
-                    busy={busy || offline}
+                    busy={busy || offline || conversation.archived}
                     onEdit={(content) => {
                       following.current = true;
                       return chat.ask(id, content, message);

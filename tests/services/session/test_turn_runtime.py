@@ -146,7 +146,10 @@ def test_stopping_keeps_what_was_written_and_frees_the_conversation(scripted):
         await anext(stream)
         assert await runtime.cancel_turn(turn["id"])
         rest = [e async for e in stream]
-        assert rest[-1]["type"] == "done" and rest[-1]["metadata"]["status"] == "cancelled"
+        assert [e["type"] for e in rest] == ["done", "session_meta"]
+        assert rest[0]["metadata"]["status"] == "cancelled"
+        # No answer to name it from: the question names it.
+        assert (await store.get_session(turn["session_id"]))["title"] == "Go on forever"
         assert (await store.get_last_message(turn["session_id"]))["content"] == "partial answer"
         assert (await store.get_turn(turn["id"]))["status"] == "cancelled"
         assert await runtime.cancel_turn(turn["id"]) is False
@@ -205,8 +208,9 @@ def test_without_a_model_the_turn_says_so(scripted, monkeypatch):
         monkeypatch.setattr(llm_config_module, "get_llm_config", missing)
         turn = await runtime.start_turn("Hi")
         events = await _collect(runtime, turn["id"])
-        assert events[-1]["metadata"]["error_code"] == "model_not_configured"
-        assert "retryable" not in events[-1]["metadata"]
+        done = next(e for e in events if e["type"] == "done")
+        assert done["metadata"]["error_code"] == "model_not_configured"
+        assert "retryable" not in done["metadata"]
 
     scripted(scenario, _hello)
 

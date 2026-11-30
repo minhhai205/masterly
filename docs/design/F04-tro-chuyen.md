@@ -7,8 +7,8 @@ trên cùng vòng trả lời, chỉ thêm công cụ và lời dẫn riêng. Th
 
 Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
 
-Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp và màn trò
-chuyện.
+Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
+chuyện, danh sách và lưu trữ các cuộc trò chuyện.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -39,14 +39,15 @@ PostgreSQL: sessions, messages, turns, turn_events
 | Thành phần | Tầng | Làm gì |
 |---|---|---|
 | Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
-| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở cuộc trò chuyện; xem các bước phía sau một câu trả lời |
+| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, lưu trữ, khôi phục cuộc trò chuyện; xem các bước phía sau một câu trả lời |
 | Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
 | Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
 | Ghép ngữ cảnh | Dịch vụ | Chọn phần lịch sử gửi cho mô hình theo nhánh đang hỏi; tóm tắt phần cũ |
-| Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền |
+| Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
 | Vòng trả lời | Dịch vụ | Một vòng lặp cho mỗi câu hỏi: gọi mô hình, chạy công cụ được gọi, lặp tới khi mô hình viết câu trả lời (tối đa 8 vòng theo mặc định) |
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
+| Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
 
@@ -57,7 +58,7 @@ của câu hỏi, phần mở rộng của vòng trả lời (công cụ, lời 
 
 | Bảng | Dùng ở F04 |
 |---|---|
-| `sessions` | Cuộc trò chuyện, gắn với không gian học. Chưa có bộ chọn không gian (F05) nên cuộc trò chuyện mới vào không gian mặc định |
+| `sessions` | Cuộc trò chuyện, gắn với không gian học. Chưa có bộ chọn không gian (F05) nên cuộc trò chuyện mới vào không gian mặc định. `archived_at` có giá trị là đã lưu trữ |
 | `messages` | Câu hỏi và câu trả lời. `parent_id` trỏ tới tin nhắn trước nó trên cùng nhánh; sửa câu hỏi hay trả lời lại thì thêm một tin nhắn cùng cha |
 | `turns` | Một lần trả lời: trạng thái, loại lỗi, có thử lại được không, câu trả lời sinh ra |
 | `turn_events` | Các sự kiện của lượt, đánh số `seq` từ 1, để phát lại |
@@ -88,6 +89,9 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện của tài kho�
 |---|---|---|
 | `GET /api/v1/sessions` | không gian học (tùy chọn), phân trang | cuộc trò chuyện chưa lưu trữ, mới nhất trước |
 | `GET /api/v1/sessions/search` | từ khóa | cuộc trò chuyện có tên hoặc tin nhắn chứa từ khóa, kèm đoạn trích |
+| `GET /api/v1/sessions/archived` | không gian học (tùy chọn), phân trang | cuộc trò chuyện đã lưu trữ, mới lưu trữ trước |
+| `POST /api/v1/sessions/{id}/archive` | | đã lưu trữ; đang có câu trả lời được viết thì 409 |
+| `POST /api/v1/sessions/{id}/restore` | | đã khôi phục |
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
 
@@ -125,7 +129,7 @@ Hỏi và nhận câu trả lời:
 4. Ghép ngữ cảnh của nhánh, gọi vòng trả lời. Mỗi đoạn chữ thành một sự kiện gửi ngay
    cho người đang theo dõi; sự kiện được ghi xuống cơ sở dữ liệu mỗi giây một đợt.
 5. Xong thì lưu câu trả lời, ghi hết sự kiện, chốt trạng thái lượt, rồi mới gửi `done`.
-6. Cuộc trò chuyện chưa có tên thì sinh tên và gửi `session_meta`.
+6. Cuộc trò chuyện chưa có tên thì đặt tên và gửi `session_meta`.
 
 Tải lại trang hoặc mất kết nối:
 
@@ -146,6 +150,15 @@ Máy chủ tắt hoặc khởi động lại:
    để lưu phần đã viết; lượt thành `failed`, thử lại được.
 2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
    không bị kẹt.
+
+Xem lại và lưu trữ:
+
+1. Thanh bên hiện các cuộc trò chuyện của không gian học đang mở, hoạt động gần nhất
+   trước, mỗi lần 30. Cuộc trò chuyện đang được trả lời có dấu chấm.
+2. Đặt câu hỏi thì cuộc trò chuyện lên đầu danh sách; đặt tên thì giữ nguyên chỗ. Danh
+   sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
+3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
+   Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
 
 Ghép ngữ cảnh:
 
@@ -174,6 +187,13 @@ Ghép ngữ cảnh:
   đợi lệnh dùng chung thêm một dịch vụ phải vận hành mà quy mô hiện tại không cần. Đổi
   lại, dừng lượt chỉ có tác dụng ở tiến trình đang chạy lượt đó; chạy nhiều tiến trình
   thì phải thêm phần này.
+- **Không lưu trữ khi câu trả lời đang được viết.** Lưu trữ và bắt đầu lượt khóa cùng
+  một dòng của cuộc trò chuyện, nên không có lượt nào chen vào một cuộc trò chuyện vừa
+  lưu trữ. Việc từ chối lượt mới đặt ở kho, áp dụng cho cả hỏi tiếp và trả lời lại.
+- **Lưu trữ không tính là hoạt động.** Khôi phục xong, cuộc trò chuyện về đúng chỗ theo
+  lần hỏi gần nhất, không nhảy lên đầu.
+- **Chỉ có lưu trữ, chưa có xóa hẳn.** Yêu cầu chỉ gồm lưu trữ và khôi phục; kho đã có
+  sẵn thao tác xóa cuộc trò chuyện đã lưu trữ nếu về sau cần.
 - **Kho trò chuyện gắn với tài khoản.** Mọi câu truy vấn lọc qua không gian học của tài
   khoản, nên đoán được mã cũng không đọc, dừng hay hỏi tiếp được cuộc trò chuyện của
   người khác. Kết nối sống lâu hơn một yêu cầu nên tài khoản được kiểm tra lại trước
@@ -205,4 +225,6 @@ Ghép ngữ cảnh:
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
+| Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, nút lưu trữ ở từng dòng, xem thêm |
+| Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, khôi phục |
 | Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |

@@ -37,6 +37,7 @@ ALL_TURN_STATUSES = ACTIVE_TURN_STATUSES | TERMINAL_TURN_STATUSES
 
 DEFAULT_TITLE = "New conversation"
 _TITLE_LIMIT = 100
+_PREVIEW_CHARS = 200
 
 
 class ActiveTurnConflict(RuntimeError):
@@ -48,6 +49,10 @@ class ActiveTurnConflict(RuntimeError):
     def __init__(self, message: str, *, turn_id: str = "") -> None:
         super().__init__(message)
         self.turn_id = turn_id
+
+
+class SessionArchived(RuntimeError):
+    """The conversation is archived; restore it before continuing."""
 
 
 class _Unset:
@@ -286,7 +291,7 @@ class ChatStore:
             .where(Message.session_id == Session.id)
             .scalar_subquery()
             .label("message_count"),
-            select(Message.content)
+            select(func.left(Message.content, _PREVIEW_CHARS))
             .where(visible, func.trim(Message.content) != "")
             .order_by(Message.id.desc())
             .limit(1)
@@ -317,12 +322,19 @@ class ChatStore:
             rows = (await db.execute(query)).all()
         return [self._session_payload(row) for row in rows]
 
-    async def list_deleted_sessions(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
-        """Archived conversations, most recently active first."""
+    async def list_archived_sessions(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        *,
+        workspace_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Archived conversations of a workspace, most recently archived first."""
+        workspace = _uuid(workspace_id) if workspace_id else _uuid(await self.default_workspace_id())
         query = (
             self._summary_query()
-            .where(Session.archived_at.is_not(None))
-            .order_by(Session.updated_at.desc(), Session.id)
+            .where(Session.workspace_id == workspace, Session.archived_at.is_not(None))
+            .order_by(Session.archived_at.desc(), Session.id)
             .limit(limit)
             .offset(offset)
         )
@@ -419,15 +431,39 @@ class ChatStore:
             session.updated_at = _now()
         return True
 
-    async def soft_delete_session(self, session_id: str) -> bool:
-        """Archive a conversation; ``restore_session`` brings it back."""
-        return await self._update_session(
-            session_id, Session.archived_at.is_(None), archived_at=_now()
-        )
+    async def archive_session(self, session_id: str) -> bool:
+        """Put a conversation away; ``restore_session`` brings it back.
+
+        Refused with ``ActiveTurnConflict`` while an answer is being written.
+        Archiving an archived conversation changes nothing.
+        """
+        async with self._db() as db:
+            sid = await self._session_id(db, session_id)
+            if sid is None:
+                return False
+            # ``begin_turn`` takes the same lock: a turn cannot start in between.
+            await db.execute(select(Session.id).where(Session.id == sid).with_for_update())
+            active = await db.scalar(
+                select(Turn.id).where(Turn.session_id == sid, Turn.status.in_(ACTIVE_TURN_STATUSES))
+            )
+            if active is not None:
+                raise ActiveTurnConflict(
+                    f"Session has an active turn: {active}", turn_id=str(active)
+                )
+            await db.execute(
+                update(Session)
+                .where(Session.id == sid)
+                # Putting it away is not activity: it returns to the same place.
+                .values(
+                    archived_at=func.coalesce(Session.archived_at, _now()),
+                    updated_at=Session.updated_at,
+                )
+            )
+        return True
 
     async def restore_session(self, session_id: str) -> bool:
         return await self._update_session(
-            session_id, Session.archived_at.is_not(None), archived_at=None
+            session_id, archived_at=None, updated_at=Session.updated_at
         )
 
     async def _delete_session(self, session_id: str, *conditions: Any) -> bool:
@@ -499,7 +535,11 @@ class ChatStore:
                 if sid is None:
                     raise ValueError(f"Session not found: {session_id}")
                 # Serialize the active-turn check per session.
-                await db.execute(select(Session.id).where(Session.id == sid).with_for_update())
+                archived_at = await db.scalar(
+                    select(Session.archived_at).where(Session.id == sid).with_for_update()
+                )
+                if archived_at is not None:
+                    raise SessionArchived(f"Session is archived: {sid}")
                 active = await db.scalar(
                     select(Turn.id).where(
                         Turn.session_id == sid, Turn.status.in_(ACTIVE_TURN_STATUSES)
@@ -1153,6 +1193,7 @@ __all__ = [
     "ALL_TURN_STATUSES",
     "ActiveTurnConflict",
     "ChatStore",
+    "SessionArchived",
     "DEFAULT_TITLE",
     "TERMINAL_TURN_STATUSES",
     "fail_interrupted_turns",

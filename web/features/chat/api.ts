@@ -16,6 +16,7 @@ interface StoredMessage {
 interface StoredSession {
   id: string;
   title: string;
+  archived_at: number | null;
   active_turn_id: string;
   messages: StoredMessage[];
 }
@@ -61,6 +62,7 @@ export async function loadConversation(id: string): Promise<Conversation> {
   return {
     id: session.id,
     title: session.title,
+    archived: session.archived_at !== null,
     messages,
     selected: {},
     turn: session.active_turn_id ? newTurn(session.active_turn_id, question?.id ?? 0) : null,

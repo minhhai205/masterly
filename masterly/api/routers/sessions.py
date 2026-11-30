@@ -1,4 +1,4 @@
-"""Conversations of the signed-in account: list, search, open, and replay steps.
+"""Conversations of the signed-in account: list, search, open, archive, restore.
 
 Every route reads through the account's own store, so an id from another
 account answers 404 exactly like an id that never existed.
@@ -14,7 +14,7 @@ from masterly.services.session.provider_response_state import (
     redact_private_message_metadata as _redact_provider_state_metadata,
 )
 from masterly.services.session.search import MAX_SEARCH_QUERY_CHARS
-from masterly.services.session.store import get_session_store
+from masterly.services.session.store import ActiveTurnConflict, get_session_store
 
 router = APIRouter()
 
@@ -142,6 +142,38 @@ async def search_sessions(
     offset: int = Query(default=0, ge=0),
 ):
     return await get_session_store().search_sessions(q, limit=limit, offset=offset)
+
+
+@router.get("/archived")
+async def list_archived_sessions(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    workspace_id: str | None = Query(default=None),
+):
+    """Archived conversations of a workspace, most recently archived first."""
+    sessions = await get_session_store().list_archived_sessions(
+        limit=limit, offset=offset, workspace_id=workspace_id
+    )
+    return {"sessions": sessions}
+
+
+@router.post("/{session_id}/archive")
+async def archive_session(session_id: str):
+    """Put a conversation away. Refused while it is being answered."""
+    try:
+        found = await get_session_store().archive_session(session_id)
+    except ActiveTurnConflict as exc:
+        raise HTTPException(status_code=409, detail="The answer is still being written") from exc
+    if not found:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"archived": True}
+
+
+@router.post("/{session_id}/restore")
+async def restore_session(session_id: str):
+    if not await get_session_store().restore_session(session_id):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"archived": False}
 
 
 @router.get("/{session_id}")
