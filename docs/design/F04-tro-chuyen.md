@@ -18,6 +18,7 @@ Trình duyệt
 Backend
    ├─ Router trò chuyện (/ws): nhận lệnh, gửi sự kiện của lượt
    ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, lưu trữ
+   ├─ Router mô hình (/api/v1/models): các mô hình chọn được
    ├─ Router đính kèm (/api/v1/attachments): tải lên, tải về, bỏ
    ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
    ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt; mục đính kèm
@@ -42,6 +43,7 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 |---|---|---|
 | Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
 | Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, lưu trữ, khôi phục cuộc trò chuyện; xem các bước phía sau một câu trả lời |
+| Router mô hình | API | Tên, nhà cung cấp và độ dài ngữ cảnh của các mô hình trong nhóm |
 | Router đính kèm | API | Nhận tệp, sao lại một cuộc trò chuyện cũ, trả tệp gốc, bỏ mục chưa gửi |
 | Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, chờ người học, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
 | Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
@@ -57,6 +59,7 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lưu theo tài khoản qua lớp lưu tệp |
 | Bộ rút chữ | Tiến trình riêng | PDF, Word, PowerPoint, Excel, văn bản và mã nguồn; giữ dấu trang |
 | Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
+| Ô chọn mô hình | Web | Danh sách mô hình ở thanh chat; nhớ lựa chọn theo cuộc trò chuyện |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
 | Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
@@ -73,12 +76,13 @@ riêng) cho lộ trình.
 
 | Bảng | Dùng ở F04 |
 |---|---|
-| `sessions` | Cuộc trò chuyện, gắn với không gian học. Chưa có bộ chọn không gian (F05) nên cuộc trò chuyện mới vào không gian mặc định. `archived_at` có giá trị là đã lưu trữ |
+| `sessions` | Cuộc trò chuyện, gắn với không gian học. Chưa có bộ chọn không gian (F05) nên cuộc trò chuyện mới vào không gian mặc định. `archived_at` có giá trị là đã lưu trữ. `preferences` giữ mô hình đã chọn |
 | `messages` | Câu hỏi và câu trả lời. `parent_id` trỏ tới tin nhắn trước nó trên cùng nhánh; sửa câu hỏi hay trả lời lại thì thêm một tin nhắn cùng cha |
 | `turns` | Một lần trả lời: trạng thái, loại lỗi, có thử lại được không, câu trả lời sinh ra |
 | `turn_events` | Các sự kiện của lượt, đánh số `seq` từ 1, để phát lại |
 
-Nguồn của một câu trả lời (số, địa chỉ, tên trang) lưu trong phần phụ của tin nhắn đó.
+Nguồn (số, địa chỉ, tên trang) và tên mô hình của một câu trả lời lưu trong phần phụ của
+tin nhắn đó.
 Các bước đã làm không lưu riêng: chúng đọc lại từ sự kiện của lượt.
 
 Câu hỏi giữ bản ghi của các mục đính kèm (mã, loại, tên, kích thước, số trang) trong
@@ -128,6 +132,7 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện hay mục đín
 | `POST /api/v1/sessions/{id}/restore` | | đã khôi phục |
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
+| `GET /api/v1/models` | | các mô hình của nhóm, đánh dấu mô hình mặc định; không có khóa hay địa chỉ |
 | `POST /api/v1/attachments` | tệp | bản ghi; bị từ chối thì kèm mã lý do (trống, quá lớn, loại chưa hỗ trợ, không đọc được, có mật khẩu, không có chữ) |
 | `POST /api/v1/attachments/conversation` | cuộc trò chuyện | bản ghi của bản sao |
 | `GET /api/v1/attachments/{id}` | | tệp gốc |
@@ -140,17 +145,20 @@ và kết nối vẫn giữ.
 
 | Lệnh | Vào | Tác dụng |
 |---|---|---|
-| `start_turn` | câu hỏi (tối đa 100.000 ký tự), cuộc trò chuyện và tin nhắn cha (tùy chọn), tối đa 10 mục đính kèm | Lưu câu hỏi, chạy lượt, theo dõi lượt. Không có cuộc trò chuyện thì tạo mới |
-| `regenerate` | cuộc trò chuyện | Trả lời lại câu hỏi cuối |
+| `start_turn` | câu hỏi (tối đa 100.000 ký tự), cuộc trò chuyện và tin nhắn cha (tùy chọn), tối đa 10 mục đính kèm, mô hình | Lưu câu hỏi, chạy lượt, theo dõi lượt. Không có cuộc trò chuyện thì tạo mới |
+| `regenerate` | cuộc trò chuyện, mô hình | Trả lời lại câu hỏi cuối |
 | `subscribe_turn`, `unsubscribe` | lượt, `seq` cuối đã có | Nhận các sự kiện còn thiếu rồi theo dõi tiếp; thôi theo dõi |
 | `cancel_turn` | lượt | Dừng, trả về có nhận lệnh không |
 | `submit_reply` | lượt; câu trả lời cho từng câu, hoặc một đoạn chữ chung (tối đa 4.000 ký tự) | Trả lời thẻ câu hỏi, trả về có nhận không |
 | `check_active_turn` | cuộc trò chuyện | Lượt đang chạy, nếu có |
 | `ping` | | `pong` |
 
+Mô hình để trống nghĩa là mô hình mặc định của nhóm; bỏ hẳn trường này thì cuộc trò chuyện
+giữ mô hình đang dùng.
+
 Sự kiện chính của một lượt: `session` (mã cuộc trò chuyện, lượt, câu hỏi), `content`
 (một đoạn câu trả lời), `progress`, `tool_call`, `tool_result`, `error` (lỗi làm hỏng
-lượt, kèm mã), `done` (trạng thái cuối, mã câu trả lời), `session_meta` (tên mới của
+lượt, kèm mã), `done` (trạng thái cuối, mã câu trả lời, tên mô hình), `session_meta` (tên mới của
 cuộc trò chuyện, có thể đến sau `done`).
 
 Sự kiện của công cụ: `tool_call` mang tên công cụ, từ khóa, địa chỉ hoặc mục được đọc, và
@@ -204,6 +212,16 @@ Ngôn ngữ trả lời:
    chuyện; là câu đầu tiên thì dùng ngôn ngữ giao diện.
 3. Người học yêu cầu rõ một ngôn ngữ thì dùng ngôn ngữ đó cho tới khi yêu cầu khác.
 4. Tên cuộc trò chuyện và bản tóm tắt cũng theo ngôn ngữ của người học.
+
+Chọn mô hình:
+
+1. Ai trong nhóm cũng chọn được một trong các mô hình trả lời mà chủ nhóm đã khai báo, hoặc
+   Mặc định. Cuộc trò chuyện mới dùng Mặc định.
+2. Lựa chọn gửi kèm câu hỏi và được nhớ theo cuộc trò chuyện; trả lời lại cũng dùng mô
+   hình đang chọn. Cả lượt chạy bằng mô hình đó, kể cả khi ghép ngữ cảnh theo cửa sổ của nó.
+3. Mô hình đã chọn bị xóa thì lượt dùng mô hình mặc định, lựa chọn được bỏ và người học
+   được báo.
+4. Tên mô hình đã trả lời hiện dưới câu trả lời.
 
 Đính kèm:
 
@@ -323,6 +341,14 @@ Xem lại và lưu trữ:
 - **Trình khách mô hình giữ theo thông tin đăng nhập, đủ chỗ cho nhiều nhóm.** Giữ quá
   ít thì nhóm này hỏi sẽ đóng kết nối của nhóm kia giữa câu trả lời. Đổi khóa thì tự
   thành trình khách khác, nên lưu cấu hình không cần đóng trình khách đang dùng.
+- **Ai trong nhóm cũng chọn được mô hình.** Chủ nhóm quyết định danh sách khi khai báo, nên
+  không cần phân quyền riêng cho từng mô hình. Đổi lại, người học có thể chọn mô hình tốn
+  tiền hơn bằng khóa của chủ nhóm; chủ nhóm chỉ khai báo mô hình chấp nhận cho cả nhóm.
+- **Nhớ mô hình theo cuộc trò chuyện.** Mỗi chủ đề hợp một mô hình khác nhau; nhớ chung cho
+  tài khoản thì đổi ở cuộc này làm đổi cuộc khác. Chọn Mặc định thì khi chủ nhóm đổi mô
+  hình mặc định, cuộc trò chuyện đổi theo.
+- **Mô hình mất thì dùng mặc định, không báo lỗi.** Câu hỏi vẫn đáng được trả lời; người học
+  chọn lại sau.
 - **Phần riêng của mô hình lưu kèm câu trả lời.** Gửi lại đúng những gì mô hình đã thấy
   giúp các lượt sau giữ được bộ nhớ đệm của nhà cung cấp và trạng thái suy luận; phần
   này bị gỡ trước khi trả về trình duyệt.
@@ -405,9 +431,10 @@ Xem lại và lưu trữ:
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
+| Chọn mô hình | Nút hiện tên mô hình ở ô nhập; mở ra dòng Mặc định và các mô hình kèm nhà cung cấp, độ dài ngữ cảnh |
 | Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
-| Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
+| Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; tên mô hình đã trả lời; báo khi đã bị dừng |
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |

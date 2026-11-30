@@ -1,4 +1,5 @@
 import type { Attachment } from "./attachments";
+import type { ModelChoice } from "./models";
 import type { EventMetadata, Source, TurnEvent } from "./protocol";
 import { withSources, NO_SOURCES, type SourceMap } from "./citations";
 import { applyStep, settle, type ToolStep } from "./steps";
@@ -23,6 +24,8 @@ export interface ChatMessage {
   sources?: Source[];
   /** On a question: what it came with. */
   attachments?: Attachment[];
+  /** On an answer: the model that wrote it. */
+  model?: string;
 }
 
 /** The answer being written. */
@@ -46,6 +49,10 @@ export interface Conversation {
   /** The child shown after each message, where there are several. */
   selected: Record<string, number>;
   turn: LiveTurn | null;
+  /** The model that answers next; null for the group's default. */
+  model: ModelChoice | null;
+  /** The chosen model was gone when the last question was asked. */
+  modelReset?: boolean;
 }
 
 const ROOT = "root";
@@ -187,6 +194,7 @@ export function applyEvent(conversation: Conversation, event: TurnEvent): Conver
     next.questionId = metadata.user_message_id;
     return {
       ...conversation,
+      ...(metadata.model_reset ? { model: null, modelReset: true } : {}),
       turn: next,
       messages: conversation.messages.map((message) =>
         message.id === next.questionId ? { ...message, failure: undefined } : message,
@@ -262,6 +270,7 @@ function finish(
         parentId: turn.questionId,
         failure,
         stopped: metadata.status === "cancelled",
+        model: metadata.model,
         steps: settle(turn.steps),
         sources: turn.steps.flatMap((step) => step.sources),
       },

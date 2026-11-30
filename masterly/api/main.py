@@ -151,6 +151,7 @@ from masterly.api.routers import (  # noqa: E402
     auth,
     chat_ws,
     model_settings,
+    models,
     sessions,
     settings,
 )
@@ -176,6 +177,7 @@ app.include_router(
     tags=["attachments"],
     dependencies=_auth,
 )
+app.include_router(models.router, prefix="/api/v1/models", tags=["models"], dependencies=_auth)
 app.include_router(chat_ws.router)
 
 

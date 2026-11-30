@@ -226,6 +226,11 @@ export function Answer({
           </button>
         )}
         <BranchPicker versions={versions} message={message} onSelect={onSelect} />
+        {message.model && (
+          <span className="ml-1.5 min-w-0 truncate text-xs text-[var(--muted-foreground)]">
+            {message.model}
+          </span>
+        )}
       </div>
     </div>
   );

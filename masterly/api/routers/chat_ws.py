@@ -150,6 +150,9 @@ class _Connection:
         if not await self._signed_in():
             return
         session_id = command.session_id or ""
+        chosen: dict[str, Any] = {}
+        if command.chooses_model:
+            chosen["model"] = command.model.model_dump() if command.model else None
         try:
             if isinstance(command, StartTurn):
                 turn = await self.turns.start_turn(
@@ -159,9 +162,10 @@ class _Connection:
                     branch=command.branches,
                     parent_message_id=command.parent_message_id,
                     attachments=command.attachments,
+                    **chosen,
                 )
             else:
-                turn = await self.turns.regenerate(command.session_id)
+                turn = await self.turns.regenerate(command.session_id, **chosen)
         except ActiveTurnConflict as exc:
             await self.refuse(
                 "turn_active",

@@ -29,8 +29,11 @@ from masterly.services.attachments import (
     AttachmentStore,
     get_attachment_store,
 )
+from masterly.services.config import get_model_catalog_service
 from masterly.services.llm import clean_thinking_tags
 from masterly.services.llm.multimodal import is_anthropic_binding
+from masterly.services.model_selection import LLMSelection, model_name
+from masterly.services.model_selection.runtime import activate_llm_selection
 
 from .context_builder import ContextBuilder
 from .provider_response_state import normalize_provider_response_state
@@ -61,6 +64,22 @@ class TurnRejected(RuntimeError):
         self.code = code
 
 
+class _Unchanged:
+    """The conversation keeps the model it uses."""
+
+
+_UNCHANGED = _Unchanged()
+
+
+@dataclass(frozen=True)
+class _ModelChoice:
+    """``selection`` is None for the group's default."""
+
+    selection: LLMSelection | None
+    name: str
+    gone: bool = False
+
+
 @dataclass
 class _Execution:
     turn_id: str
@@ -76,6 +95,7 @@ class _Execution:
     # What the question came with.
     attachments: list[AttachmentRecord]
     attachment_store: AttachmentStore
+    model: _ModelChoice
     events: list[dict[str, Any]] = field(default_factory=list)
     persisted: int = 0
     subscribers: list[asyncio.Queue[dict[str, Any] | None]] = field(default_factory=list)
@@ -156,6 +176,7 @@ class TurnRuntime:
         parent_message_id: int | None = None,
         capability: str = "chat",
         attachments: list[str] | None = None,
+        model: dict[str, str] | None | _Unchanged = _UNCHANGED,
     ) -> dict[str, Any]:
         """Save the question and start answering it."""
         self._ensure_accepting()
@@ -182,6 +203,7 @@ class TurnRuntime:
 
         turn = await self._begin(store, sid, capability)
         try:
+            choice = await self._choose_model(store, session, model)
             question_id = await store.add_message(
                 sid,
                 "user",
@@ -196,7 +218,7 @@ class TurnRuntime:
                 turn["id"], "failed", error="The question could not be saved.", retryable=True
             )
             raise
-        self._launch(store, turn, content, question_id, parent, records)
+        self._launch(store, turn, content, question_id, parent, records, choice)
         return turn
 
     @staticmethod
@@ -209,7 +231,34 @@ class TurnRuntime:
             raise TurnRejected("attachment_not_found", "An attachment no longer exists.")
         return [record for record in records if record is not None]
 
-    async def regenerate(self, session_id: str) -> dict[str, Any]:
+    @staticmethod
+    async def _choose_model(
+        store: ChatStore, session: dict[str, Any], model: dict[str, str] | None | _Unchanged
+    ) -> _ModelChoice:
+        """The model that answers, remembered for the conversation's next questions.
+
+        One the group no longer has gives way to the default: the question is
+        still worth answering.
+        """
+        kept = session["preferences"].get("llm_selection")
+        wanted = kept if isinstance(model, _Unchanged) else model
+        catalog = get_model_catalog_service().load()
+        try:
+            selection = LLMSelection.from_payload(wanted)
+        except ValueError:
+            selection = None
+        name = model_name(catalog, selection)
+        gone = selection is not None and not name
+        if gone:
+            selection, name = None, model_name(catalog, None)
+        stored = selection.to_dict() if selection else None
+        if stored != kept:
+            await store.update_session_preferences(session["id"], {"llm_selection": stored})
+        return _ModelChoice(selection, name, gone)
+
+    async def regenerate(
+        self, session_id: str, *, model: dict[str, str] | None | _Unchanged = _UNCHANGED
+    ) -> dict[str, Any]:
         """Answer the conversation's last question again.
 
         The earlier answer stays beside the new one, so a failed attempt never
@@ -227,6 +276,13 @@ class TurnRuntime:
         if question is None or question["role"] != "user":
             raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
         turn = await self._begin(store, session_id, question["capability"] or "chat")
+        try:
+            choice = await self._choose_model(store, session, model)
+        except Exception:
+            await store.transition_turn(
+                turn["id"], "failed", error="The turn could not be started.", retryable=True
+            )
+            raise
         self._launch(
             store,
             turn,
@@ -234,6 +290,7 @@ class TurnRuntime:
             question["id"],
             question["parent_message_id"],
             _records(question["attachments"]),
+            choice,
         )
         return turn
 
@@ -256,6 +313,7 @@ class TurnRuntime:
         question_id: int,
         parent_id: int | None,
         attachments: list[AttachmentRecord],
+        model: _ModelChoice,
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
@@ -270,6 +328,7 @@ class TurnRuntime:
             parent_id=parent_id,
             attachments=attachments,
             attachment_store=get_attachment_store(),
+            model=model,
         )
         self._executions[execution.turn_id] = execution
         execution.task = asyncio.create_task(self._run(execution), name=f"turn-{turn['id']}")
@@ -303,6 +362,8 @@ class TurnRuntime:
                         "session_id": execution.session_id,
                         "turn_id": execution.turn_id,
                         "user_message_id": execution.question_id,
+                        # The model the learner had chosen is gone.
+                        **({"model_reset": True} if execution.model.gone else {}),
                     },
                 ),
             )
@@ -362,7 +423,11 @@ class TurnRuntime:
         async def forward(event: StreamEvent) -> None:
             self._publish(execution, event)
 
-        llm_config = get_llm_config()
+        if execution.model.selection is not None:
+            # Scoped to this task, and so to this turn.
+            llm_config, _ = activate_llm_selection(execution.model.selection)
+        else:
+            llm_config = get_llm_config()
         if execution.parent_id is not None:
             history = await ContextBuilder(execution.store).build(
                 session_id=execution.session_id,
@@ -462,7 +527,7 @@ class TurnRuntime:
                     "assistant",
                     text,
                     capability=execution.capability,
-                    metadata=self._answer_metadata(context),
+                    metadata=self._answer_metadata(context, execution.model.name),
                     parent_message_id=execution.question_id,
                 )
                 await store.link_turn_message(execution.turn_id, answer_id)
@@ -503,6 +568,7 @@ class TurnRuntime:
                 "user_message_id": execution.question_id,
                 **({"assistant_message_id": answer_id} if answer_id else {}),
                 **({"usage_summary": usage} if usage else {}),
+                **({"model": execution.model.name} if execution.model.name else {}),
             },
         )
         # Stored first, sent last: whoever sees ``done`` can read it all back.
@@ -523,10 +589,10 @@ class TurnRuntime:
             await self._name_session(execution, text if outcome.status == "completed" else "")
 
     @staticmethod
-    def _answer_metadata(context: UnifiedContext) -> dict[str, Any] | None:
-        """The answer's sources, and what the next turn replays to the model.
+    def _answer_metadata(context: UnifiedContext, model: str) -> dict[str, Any] | None:
+        """The answer's sources and model, and what the next turn replays to it.
 
-        Only the sources are ever sent to the browser.
+        Only the first two are ever sent to the browser.
         """
         state = normalize_provider_response_state(context.runtime.provider_response_state)
         metadata: dict[str, Any] = {}
@@ -537,6 +603,8 @@ class TurnRuntime:
             metadata["model_turn"] = shelf.put_away_images(turn) if shelf else turn
         if sources := context.runtime.citations.found:
             metadata["sources"] = sources
+        if model:
+            metadata["model"] = model
         return metadata or None
 
     async def _name_session(self, execution: _Execution, answer: str) -> None:
