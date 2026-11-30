@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { NEW, useChat } from "@/features/chat/ChatProvider";
 import { NO_SOURCES, withSources } from "@/features/chat/citations";
 import { liveText, siblings, sourcesAlong, visiblePath } from "@/features/chat/conversation";
+import { openCard, type CardReply } from "@/features/chat/steps";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
@@ -16,6 +17,8 @@ import { RestoreButton } from "./RestoreButton";
 
 /** Closer to the bottom than this, new text keeps the view at the bottom. */
 const FOLLOW_PX = 80;
+/** The longest answer to a card the server takes. */
+const MAX_REPLY = 4000;
 
 /** One conversation, or the start of a new one when there is no id. */
 export function ChatView({ sessionId }: { sessionId?: string }) {
@@ -115,9 +118,30 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     setAtBottom(near);
   };
 
+  const asked = Boolean(turn && !turn.stopping && openCard(turn.steps));
+  const cardActions =
+    turn && asked
+      ? {
+          sending: turn.reply === "sending",
+          refused: turn.reply === "refused",
+          offline,
+          onReply: (reply: CardReply) => {
+            following.current = true;
+            chat.reply(id, reply);
+          },
+        }
+      : undefined;
+
   const send = () => {
     const content = draft.trim();
     if (!content) return;
+    if (asked) {
+      if (chat.reply(id, { answers: [], text: content.slice(0, MAX_REPLY) })) {
+        setDraft("");
+        following.current = true;
+      }
+      return;
+    }
     if (chat.ask(id, content)) {
       setDraft("");
       following.current = true;
@@ -176,8 +200,9 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         onSend={send}
         onStop={() => chat.stop(id)}
         answering={Boolean(turn)}
+        replying={asked}
         stopping={turn?.stopping ?? false}
-        disabled={offline || busy || load !== "ready"}
+        disabled={offline || (busy && !asked) || turn?.reply === "sending" || load !== "ready"}
       />
     </div>
   );
@@ -258,7 +283,14 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
                   />
                 ),
               )}
-            {(turn || waiting) && <LiveAnswer text={text} steps={steps} sources={liveSources} />}
+            {(turn || waiting) && (
+              <LiveAnswer
+                text={text}
+                steps={steps}
+                sources={liveSources}
+                cardActions={cardActions}
+              />
+            )}
           </div>
         </div>
         {!atBottom && (

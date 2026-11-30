@@ -27,6 +27,7 @@ import {
 import { setArchived } from "./history-api";
 import { useHistory } from "./HistoryProvider";
 import { isTurnEvent, type ServerMessage } from "./protocol";
+import { openCard, type CardReply } from "./steps";
 import { ChatSocket, type ConnectionState } from "./socket";
 
 /** Where the conversation not yet created on the server is kept. */
@@ -60,6 +61,8 @@ interface ChatContextValue {
   ask: (id: string, content: string, editing?: ChatMessage) => boolean;
   regenerate: (id: string) => boolean;
   stop: (id: string) => void;
+  /** Answer the card the conversation waits on. */
+  reply: (id: string, reply: CardReply) => boolean;
   select: (id: string, message: ChatMessage) => void;
   dismissRefusal: (id: string) => void;
   /** Rejects with `ConversationBusy` while an answer is being written. */
@@ -163,6 +166,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (error.error_code === "turn_active" && error.session_id) void load(error.session_id);
         return;
       }
+      if (message.type === "command_ack") {
+        const ack = message as Extract<ServerMessage, { type: "command_ack" }>;
+        if (ack.command_type !== "submit_reply" || ack.accepted) return;
+        const asked = Object.values(latest.current).find((item) => item.turn?.id === ack.turn_id);
+        if (asked?.turn?.reply === "sending") {
+          update(asked.id, { ...asked, turn: { ...asked.turn, reply: "refused" } });
+        }
+        return;
+      }
       if (!isTurnEvent(message)) return;
       const id = message.session_id;
       if (message.type === "session") {
@@ -217,11 +229,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
       }
       if (state === "open") {
-        for (const conversation of Object.values(latest.current)) follow(conversation);
+        for (const conversation of Object.values(latest.current)) {
+          // A reply sent as the connection dropped may never have arrived.
+          if (conversation.turn?.reply) {
+            update(conversation.id, {
+              ...conversation,
+              turn: { ...conversation.turn, reply: undefined },
+            });
+          }
+          follow(conversation);
+        }
         void refresh();
       }
     },
-    [follow, load, refresh, refuse],
+    [follow, load, refresh, refuse, update],
   );
 
   useEffect(() => {
@@ -282,6 +303,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [update],
   );
 
+  const reply = useCallback(
+    (id: string, { answers, text }: CardReply) => {
+      const conversation = latest.current[id];
+      const turn = conversation?.turn;
+      if (!turn || turn.reply === "sending" || !openCard(turn.steps)) return false;
+      const sent = socket.current?.send({
+        type: "submit_reply",
+        turn_id: turn.id,
+        command_id: randomUuid(),
+        text,
+        answers: answers.map((answer) => ({ question_id: answer.questionId, text: answer.text })),
+      });
+      if (!sent) return false;
+      update(id, { ...conversation, turn: { ...turn, reply: "sending" } });
+      return true;
+    },
+    [update],
+  );
+
   const select = useCallback(
     (id: string, message: ChatMessage) => {
       const conversation = latest.current[id];
@@ -338,6 +378,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       stop,
+      reply,
       select,
       dismissRefusal,
       archive,
@@ -355,6 +396,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       stop,
+      reply,
       select,
       dismissRefusal,
       archive,

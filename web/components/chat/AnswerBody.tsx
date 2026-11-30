@@ -6,8 +6,9 @@ import { useTranslation } from "react-i18next";
 
 import { citedSources, NO_SOURCES, siteOf, type SourceMap } from "@/features/chat/citations";
 import type { Source } from "@/features/chat/protocol";
-import { answerParts, type ToolStep } from "@/features/chat/steps";
+import { answerParts, openCard, type ToolStep } from "@/features/chat/steps";
 import { Markdown } from "./Markdown";
+import { QuestionCard, type CardActions } from "./QuestionCard";
 
 function SourceLink({ source }: { source: Source }) {
   return (
@@ -128,18 +129,30 @@ export function AnswerBody({
   steps = [],
   sources = NO_SOURCES,
   live = false,
+  cardActions,
 }: {
   text: string;
   steps?: ToolStep[];
   sources?: SourceMap;
   live?: boolean;
+  /** For the card this answer waits on. */
+  cardActions?: CardActions;
 }) {
   const parts = useMemo(() => answerParts(text, steps), [text, steps]);
+  const waiting = live ? openCard(steps)?.id : undefined;
   return (
     <>
       {parts.map((part, index) =>
         part.kind === "text" ? (
           <Markdown key={index} text={part.text} sources={sources} />
+        ) : part.kind === "card" ? (
+          <QuestionCard
+            key={`card:${part.step.callId}`}
+            card={part.card}
+            reply={part.step.reply}
+            writing={live && part.step.state === "running"}
+            actions={part.step.id === waiting ? cardActions : undefined}
+          />
         ) : (
           <div key={index} className="my-3 first:mt-0">
             {part.steps.map((step) => (

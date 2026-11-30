@@ -12,6 +12,8 @@ interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   answering: boolean;
+  /** The answer waits for the learner: what is sent answers it. */
+  replying: boolean;
   stopping: boolean;
   /** Set while nothing can be sent, e.g. offline. */
   disabled: boolean;
@@ -23,12 +25,13 @@ export function Composer({
   onSend,
   onStop,
   answering,
+  replying,
   stopping,
   disabled,
 }: ComposerProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
-  const ready = value.trim().length > 0 && !answering && !disabled;
+  const ready = value.trim().length > 0 && (!answering || replying) && !disabled;
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -51,14 +54,16 @@ export function Composer({
         rows={1}
         autoFocus
         value={value}
-        maxLength={100000}
+        maxLength={replying ? 4000 : 100000}
         aria-label={t("Your question")}
-        placeholder={t("Ask anything you want to understand")}
+        placeholder={
+          replying ? t("Answer in your own words") : t("Ask anything you want to understand")
+        }
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         className="max-h-[220px] min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
       />
-      {answering ? (
+      {answering && !(replying && value.trim()) ? (
         <button
           type="button"
           onClick={onStop}

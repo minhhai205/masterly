@@ -10,6 +10,7 @@ import type { SourceMap } from "@/features/chat/citations";
 import type { ToolStep } from "@/features/chat/steps";
 import { AnswerBody } from "./AnswerBody";
 import { CopyButton } from "./Markdown";
+import type { CardActions } from "./QuestionCard";
 
 const ICON_BUTTON =
   "rounded-md p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] disabled:opacity-35";
@@ -231,21 +232,24 @@ export function LiveAnswer({
   text,
   steps,
   sources,
+  cardActions,
 }: {
   text: string;
   steps?: ToolStep[];
   sources?: SourceMap;
+  /** Set while the answer waits for the learner. */
+  cardActions?: CardActions;
 }) {
   const { t } = useTranslation();
   return (
     <div aria-busy="true">
-      <AnswerBody text={text} steps={steps} sources={sources} live />
+      <AnswerBody text={text} steps={steps} sources={sources} live cardActions={cardActions} />
       <p
         role="status"
         className="mt-2 flex items-center gap-2 text-sm text-[var(--muted-foreground)]"
       >
         <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--primary)]" />
-        {text ? t("Writing…") : t("Thinking…")}
+        {cardActions ? t("Waiting for your answer") : text ? t("Writing…") : t("Thinking…")}
       </p>
     </div>
   );
