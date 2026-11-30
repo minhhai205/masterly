@@ -1,0 +1,68 @@
+import { apiFetch, apiUrl } from "@/lib/api";
+import { newTurn, type ChatMessage, type Conversation, type Failure } from "./conversation";
+import type { TurnEvent } from "./protocol";
+
+interface StoredMessage {
+  id: number;
+  role: string;
+  content: string;
+  parent_message_id: number | null;
+  events?: TurnEvent[];
+  metadata?: {
+    orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
+  };
+}
+
+interface StoredSession {
+  id: string;
+  title: string;
+  active_turn_id: string;
+  messages: StoredMessage[];
+}
+
+export class ConversationNotFound extends Error {}
+
+function toMessage(stored: StoredMessage): ChatMessage {
+  const failed = stored.metadata?.orphaned_failed_turn;
+  let failure: Failure | undefined = failed && {
+    message: failed.error,
+    code: failed.failure_code,
+    retryable: failed.retryable,
+  };
+  let stopped = false;
+  for (const event of stored.events ?? []) {
+    if (event.type === "error" && event.metadata?.turn_terminal) {
+      failure = {
+        message: event.content,
+        code: event.metadata.error_code ?? "",
+        retryable: Boolean(event.metadata.retryable),
+      };
+    }
+    if (event.type === "done") stopped = event.metadata?.status === "cancelled";
+  }
+  return {
+    id: stored.id,
+    role: stored.role === "assistant" ? "assistant" : "user",
+    content: stored.content,
+    parentId: stored.parent_message_id,
+    failure,
+    stopped,
+  };
+}
+
+/** A saved conversation, with a live turn to follow when one is still running. */
+export async function loadConversation(id: string): Promise<Conversation> {
+  const response = await apiFetch(apiUrl(`/api/v1/sessions/${encodeURIComponent(id)}`));
+  if (response.status === 404) throw new ConversationNotFound();
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const session = (await response.json()) as StoredSession;
+  const messages = session.messages.map(toMessage);
+  const question = messages.findLast((message) => message.role === "user");
+  return {
+    id: session.id,
+    title: session.title,
+    messages,
+    selected: {},
+    turn: session.active_turn_id ? newTurn(session.active_turn_id, question?.id ?? 0) : null,
+  };
+}
