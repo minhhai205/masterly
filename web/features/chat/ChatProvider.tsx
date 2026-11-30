@@ -1,0 +1,320 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { randomUuid } from "@/lib/random-uuid";
+import { ConversationNotFound, loadConversation } from "./api";
+import {
+  addQuestion,
+  applyEvent,
+  confirmQuestion,
+  newTurn,
+  removeMessage,
+  selectSibling,
+  visiblePath,
+  type ChatMessage,
+  type Conversation,
+} from "./conversation";
+import { isTurnEvent, type ServerMessage } from "./protocol";
+import { ChatSocket, type ConnectionState } from "./socket";
+
+/** Where the conversation not yet created on the server is kept. */
+export const NEW = "new";
+
+/** A question sent and not yet confirmed by the server. */
+interface Pending {
+  temporaryId: number;
+  content: string;
+}
+
+export interface Refusal {
+  code: string;
+  message: string;
+  /** The question, to put back in the composer. */
+  content: string;
+}
+
+type LoadState = "loading" | "ready" | "not_found" | "error";
+
+interface ChatContextValue {
+  connection: ConnectionState;
+  conversations: Record<string, Conversation>;
+  loads: Record<string, LoadState>;
+  refusals: Record<string, Refusal>;
+  /** The id the new conversation was created under, once it has been. */
+  createdId: string | null;
+  open: (id: string) => void;
+  reload: (id: string) => void;
+  startNew: () => void;
+  ask: (id: string, content: string, editing?: ChatMessage) => boolean;
+  regenerate: (id: string) => boolean;
+  stop: (id: string) => void;
+  select: (id: string, message: ChatMessage) => void;
+  dismissRefusal: (id: string) => void;
+}
+
+const ChatContext = createContext<ChatContextValue | null>(null);
+
+const EMPTY: Conversation = { id: NEW, title: "", messages: [], selected: {}, turn: null };
+
+/**
+ * Keeps the open conversations and the one connection that feeds them, for as
+ * long as the signed-in pages are mounted.
+ */
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const [connection, setConnection] = useState<ConnectionState>("connecting");
+  const [conversations, setConversations] = useState<Record<string, Conversation>>({});
+  const [loads, setLoads] = useState<Record<string, LoadState>>({});
+  const [refusals, setRefusals] = useState<Record<string, Refusal>>({});
+  const [createdId, setCreatedId] = useState<string | null>(null);
+
+  const socket = useRef<ChatSocket | null>(null);
+  // Socket callbacks run outside render and need the latest state at once.
+  const latest = useRef<Record<string, Conversation>>({});
+  const pending = useRef<Record<string, Pending>>({});
+
+  const update = useCallback((id: string, next: Conversation | null) => {
+    const copy = { ...latest.current };
+    if (next) copy[id] = next;
+    else delete copy[id];
+    latest.current = copy;
+    setConversations(copy);
+  }, []);
+
+  const follow = useCallback((conversation: Conversation) => {
+    if (conversation.turn) {
+      socket.current?.send({
+        type: "subscribe_turn",
+        turn_id: conversation.turn.id,
+        after_seq: conversation.turn.lastSeq,
+      });
+    }
+  }, []);
+
+  const load = useCallback(
+    async (id: string) => {
+      setLoads((current) => ({ ...current, [id]: "loading" }));
+      try {
+        const loaded = await loadConversation(id);
+        // Asked or answered meanwhile: what is on screen is newer.
+        if (!pending.current[id] && !latest.current[id]?.turn) {
+          update(id, loaded);
+          follow(loaded);
+        }
+        setLoads((current) => ({ ...current, [id]: "ready" }));
+      } catch (error) {
+        const state = error instanceof ConversationNotFound ? "not_found" : "error";
+        setLoads((current) => ({ ...current, [id]: state }));
+      }
+    },
+    [follow, update],
+  );
+
+  const refuse = useCallback(
+    (id: string, code: string, message: string) => {
+      const sent = pending.current[id];
+      if (!sent) return;
+      delete pending.current[id];
+      const conversation = latest.current[id];
+      if (conversation) update(id, removeMessage(conversation, sent.temporaryId));
+      setRefusals((current) => ({ ...current, [id]: { code, message, content: sent.content } }));
+    },
+    [update],
+  );
+
+  const receive = useCallback(
+    (message: ServerMessage) => {
+      if (message.type === "protocol_error") {
+        const error = message as Extract<ServerMessage, { type: "protocol_error" }>;
+        if (error.turn_id && error.error_code !== "turn_active") {
+          const lost = Object.values(latest.current).find(
+            (item) => item.turn?.id === error.turn_id,
+          );
+          if (lost) {
+            update(lost.id, { ...lost, turn: null });
+            void load(lost.id);
+          }
+          return;
+        }
+        refuse(error.session_id || NEW, error.error_code, error.message);
+        // Another tab asked first: show what it is being answered.
+        if (error.error_code === "turn_active" && error.session_id) void load(error.session_id);
+        return;
+      }
+      if (!isTurnEvent(message)) return;
+      const id = message.session_id;
+      if (message.type === "session") {
+        const key = pending.current[id] ? id : pending.current[NEW] && !latest.current[id] ? NEW : id;
+        const sent = pending.current[key];
+        let conversation = latest.current[key];
+        if (!conversation) return;
+        if (sent && message.metadata.user_message_id) {
+          delete pending.current[key];
+          conversation = confirmQuestion(
+            conversation,
+            sent.temporaryId,
+            message.metadata.user_message_id,
+          );
+        }
+        if (conversation.turn?.id !== message.turn_id) {
+          conversation = {
+            ...conversation,
+            turn: newTurn(message.turn_id, message.metadata.user_message_id ?? 0),
+          };
+        }
+        conversation = applyEvent({ ...conversation, id }, message);
+        if (key === NEW) {
+          update(NEW, null);
+          setLoads((current) => ({ ...current, [id]: "ready" }));
+          setCreatedId(id);
+        }
+        update(id, conversation);
+        return;
+      }
+      const conversation = latest.current[id];
+      if (conversation) update(id, applyEvent(conversation, message));
+    },
+    [load, refuse, update],
+  );
+
+  const onState = useCallback(
+    (state: ConnectionState) => {
+      setConnection(state);
+      if (state === "lost") {
+        // Sent but never confirmed: the server may or may not have it.
+        for (const id of Object.keys(pending.current)) {
+          refuse(id, "connection_lost", "");
+          if (id !== NEW) void load(id);
+        }
+      }
+      if (state === "open") {
+        for (const conversation of Object.values(latest.current)) follow(conversation);
+      }
+    },
+    [follow, load, refuse],
+  );
+
+  useEffect(() => {
+    const created = new ChatSocket({ onMessage: receive, onState });
+    socket.current = created;
+    created.connect();
+    return () => {
+      created.close();
+      socket.current = null;
+    };
+  }, [receive, onState]);
+
+  const dismissRefusal = useCallback((id: string) => {
+    setRefusals((current) => {
+      const rest = { ...current };
+      delete rest[id];
+      return rest;
+    });
+  }, []);
+
+  const ask = useCallback(
+    (id: string, content: string, editing?: ChatMessage) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id };
+      if (conversation.turn || pending.current[id]) return false;
+      const path = visiblePath(conversation);
+      const parentId = editing ? editing.parentId : (path.at(-1)?.id ?? null);
+      const sent = socket.current?.send({
+        type: "start_turn",
+        content,
+        ...(id === NEW ? {} : { session_id: id, parent_message_id: parentId }),
+      });
+      if (!sent) return false;
+      const temporaryId = -Date.now();
+      pending.current[id] = { temporaryId, content };
+      dismissRefusal(id);
+      update(id, addQuestion(conversation, content, parentId, temporaryId));
+      return true;
+    },
+    [dismissRefusal, update],
+  );
+
+  const regenerate = useCallback((id: string) => {
+    if (latest.current[id]?.turn || pending.current[id]) return false;
+    return socket.current?.send({ type: "regenerate", session_id: id }) ?? false;
+  }, []);
+
+  const stop = useCallback(
+    (id: string) => {
+      const conversation = latest.current[id];
+      if (!conversation?.turn) return;
+      const sent = socket.current?.send({
+        type: "cancel_turn",
+        turn_id: conversation.turn.id,
+        command_id: randomUuid(),
+      });
+      if (sent) update(id, { ...conversation, turn: { ...conversation.turn, stopping: true } });
+    },
+    [update],
+  );
+
+  const select = useCallback(
+    (id: string, message: ChatMessage) => {
+      const conversation = latest.current[id];
+      if (conversation) update(id, selectSibling(conversation, message));
+    },
+    [update],
+  );
+
+  const open = useCallback(
+    (id: string) => {
+      if (!latest.current[id]) void load(id);
+    },
+    [load],
+  );
+
+  const startNew = useCallback(() => setCreatedId(null), []);
+
+  const value = useMemo<ChatContextValue>(
+    () => ({
+      connection,
+      conversations,
+      loads,
+      refusals,
+      createdId,
+      open,
+      reload: (id: string) => void load(id),
+      startNew,
+      ask,
+      regenerate,
+      stop,
+      select,
+      dismissRefusal,
+    }),
+    [
+      connection,
+      conversations,
+      loads,
+      refusals,
+      createdId,
+      open,
+      load,
+      startNew,
+      ask,
+      regenerate,
+      stop,
+      select,
+      dismissRefusal,
+    ],
+  );
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}
+
+export function useChat(): ChatContextValue {
+  const value = useContext(ChatContext);
+  if (!value) throw new Error("useChat must be used inside ChatProvider");
+  return value;
+}

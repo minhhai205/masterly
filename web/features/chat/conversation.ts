@@ -1,0 +1,242 @@
+import type { EventMetadata, TurnEvent } from "./protocol";
+
+export interface Failure {
+  message: string;
+  code: string;
+  retryable: boolean;
+}
+
+export interface ChatMessage {
+  /** Negative until the server has saved it. */
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  parentId: number | null;
+  /** On a question: its last attempt failed. On an answer: it broke off. */
+  failure?: Failure;
+  stopped?: boolean;
+}
+
+/** The answer being written. */
+export interface LiveTurn {
+  id: string;
+  questionId: number;
+  lastSeq: number;
+  rounds: { callId: string | null; text: string }[];
+  retracted: string[];
+  stopping: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  /** The child shown after each message, where there are several. */
+  selected: Record<string, number>;
+  turn: LiveTurn | null;
+}
+
+const ROOT = "root";
+const ANSWER_KINDS = new Set(["llm_final_response", "agent_loop_round"]);
+
+function key(parentId: number | null): string {
+  return parentId === null ? ROOT : String(parentId);
+}
+
+/** An unsaved message (negative id) is newer than any saved one. */
+function rank(message: ChatMessage): number {
+  return message.id < 0 ? 1e15 - message.id : message.id;
+}
+
+export function siblings(conversation: Conversation, message: ChatMessage): ChatMessage[] {
+  return conversation.messages
+    .filter((item) => item.parentId === message.parentId && item.role === message.role)
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** The one branch on screen: the selected child at each step, else the newest. */
+export function visiblePath(conversation: Conversation): ChatMessage[] {
+  const children = new Map<string, ChatMessage[]>();
+  for (const message of conversation.messages) {
+    const list = children.get(key(message.parentId)) ?? [];
+    list.push(message);
+    children.set(key(message.parentId), list);
+  }
+  const path: ChatMessage[] = [];
+  const seen = new Set<number>();
+  let parent: number | null = null;
+  for (;;) {
+    const options = children.get(key(parent));
+    if (!options?.length) return path;
+    const chosen =
+      options.find((item) => item.id === conversation.selected[key(parent)]) ??
+      options.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    if (seen.has(chosen.id)) return path;
+    seen.add(chosen.id);
+    path.push(chosen);
+    parent = chosen.id;
+  }
+}
+
+export function selectSibling(conversation: Conversation, message: ChatMessage): Conversation {
+  return {
+    ...conversation,
+    selected: { ...conversation.selected, [key(message.parentId)]: message.id },
+  };
+}
+
+export function liveText(turn: LiveTurn): string {
+  return turn.rounds
+    .filter((round) => !round.callId || !turn.retracted.includes(round.callId))
+    .map((round) => round.text)
+    .join("");
+}
+
+export function newTurn(id: string, questionId: number): LiveTurn {
+  return { id, questionId, lastSeq: 0, rounds: [], retracted: [], stopping: false };
+}
+
+export function failureOf(metadata: EventMetadata, message: string): Failure {
+  return {
+    message,
+    code: metadata.error_code ?? "",
+    retryable: Boolean(metadata.retryable),
+  };
+}
+
+/** Add a question shown at once, before the server confirms it. */
+export function addQuestion(
+  conversation: Conversation,
+  content: string,
+  parentId: number | null,
+  id: number,
+): Conversation {
+  return {
+    ...conversation,
+    messages: [...conversation.messages, { id, role: "user", content, parentId }],
+    selected: { ...conversation.selected, [key(parentId)]: id },
+  };
+}
+
+export function removeMessage(conversation: Conversation, id: number): Conversation {
+  return {
+    ...conversation,
+    messages: conversation.messages.filter((message) => message.id !== id),
+  };
+}
+
+/** Give an unsaved question the id the server saved it under. */
+export function confirmQuestion(
+  conversation: Conversation,
+  temporaryId: number,
+  id: number,
+): Conversation {
+  const selected = Object.fromEntries(
+    Object.entries(conversation.selected).map(([parent, child]) => [
+      parent,
+      child === temporaryId ? id : child,
+    ]),
+  );
+  return {
+    ...conversation,
+    selected,
+    messages: conversation.messages.map((message) =>
+      message.id === temporaryId ? { ...message, id } : message,
+    ),
+  };
+}
+
+/** Apply one event of the conversation's turn; events already applied change nothing. */
+export function applyEvent(conversation: Conversation, event: TurnEvent): Conversation {
+  if (event.type === "session_meta") {
+    return event.metadata.title ? { ...conversation, title: event.metadata.title } : conversation;
+  }
+  const turn = conversation.turn;
+  if (!turn || turn.id !== event.turn_id || event.seq <= turn.lastSeq) return conversation;
+  const { metadata } = event;
+  const next: LiveTurn = { ...turn, lastSeq: event.seq };
+
+  if (event.type === "session" && metadata.user_message_id) {
+    next.questionId = metadata.user_message_id;
+    return {
+      ...conversation,
+      turn: next,
+      messages: conversation.messages.map((message) =>
+        message.id === next.questionId ? { ...message, failure: undefined } : message,
+      ),
+    };
+  }
+  if (event.type === "content") {
+    const callId = metadata.call_id ?? null;
+    if (callId && !ANSWER_KINDS.has(metadata.call_kind ?? "")) {
+      return { ...conversation, turn: next };
+    }
+    const last = turn.rounds.at(-1);
+    next.rounds =
+      last && last.callId === callId
+        ? [...turn.rounds.slice(0, -1), { callId, text: last.text + event.content }]
+        : [...turn.rounds, { callId, text: event.content }];
+    return { ...conversation, turn: next };
+  }
+  if (
+    metadata.trace_kind === "call_status" &&
+    metadata.call_state === "complete" &&
+    metadata.answer_visible === false &&
+    metadata.call_id
+  ) {
+    next.retracted = [...turn.retracted, metadata.call_id];
+    return { ...conversation, turn: next };
+  }
+  if (event.type === "error" && metadata.turn_terminal) {
+    return attachFailure({ ...conversation, turn: next }, failureOf(metadata, event.content));
+  }
+  if (event.type === "done") return finish({ ...conversation, turn: next }, next, metadata);
+  return { ...conversation, turn: next };
+}
+
+function attachFailure(conversation: Conversation, failure: Failure): Conversation {
+  const questionId = conversation.turn?.questionId;
+  return {
+    ...conversation,
+    messages: conversation.messages.map((message) =>
+      message.id === questionId ? { ...message, failure } : message,
+    ),
+  };
+}
+
+function finish(
+  conversation: Conversation,
+  turn: LiveTurn,
+  metadata: EventMetadata,
+): Conversation {
+  const text = liveText(turn);
+  let { messages } = conversation;
+  const question = messages.find((message) => message.id === turn.questionId);
+  let failure = question?.failure;
+  if (metadata.status === "failed" && !failure) failure = failureOf(metadata, metadata.error ?? "");
+  const answerId = metadata.assistant_message_id;
+  if (answerId && !messages.some((message) => message.id === answerId)) {
+    messages = messages.map((message) =>
+      message.id === turn.questionId ? { ...message, failure: undefined } : message,
+    );
+    messages = [
+      ...messages,
+      {
+        id: answerId,
+        role: "assistant",
+        content: text,
+        parentId: turn.questionId,
+        failure,
+        stopped: metadata.status === "cancelled",
+      },
+    ];
+  } else if (!answerId && metadata.status === "failed") {
+    messages = messages.map((message) =>
+      message.id === turn.questionId ? { ...message, failure } : message,
+    );
+  }
+  const selected = answerId
+    ? { ...conversation.selected, [key(turn.questionId)]: answerId }
+    : conversation.selected;
+  return { ...conversation, messages, selected, turn: null };
+}

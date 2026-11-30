@@ -65,6 +65,17 @@ def _uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
+def _storable(value: Any) -> Any:
+    """``value`` without NUL characters, which PostgreSQL text and jsonb refuse."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {_storable(key): _storable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_storable(item) for item in value]
+    return value
+
+
 def _epoch(value: datetime | None) -> float | None:
     return value.timestamp() if value is not None else None
 
@@ -632,8 +643,8 @@ class ChatStore:
         return {
             "source": str(event.get("source", "") or ""),
             "stage": str(event.get("stage", "") or ""),
-            "content": str(event.get("content", "") or ""),
-            "metadata": event.get("metadata") or {},
+            "content": _storable(str(event.get("content", "") or "")),
+            "metadata": _storable(event.get("metadata") or {}),
             "timestamp": timestamp,
         }
 
@@ -658,6 +669,17 @@ class ChatStore:
                     )
                 )
             ) + 1
+            resent = [seq for event in events if 0 < (seq := int(event.get("seq") or 0)) < next_seq]
+            stored_events = {
+                row.seq: row
+                for row in (
+                    await db.scalars(
+                        select(TurnEvent).where(
+                            TurnEvent.turn_id == turn.id, TurnEvent.seq.in_(resent)
+                        )
+                    )
+                ).all()
+            } if resent else {}
             payloads: list[dict[str, Any]] = []
             for event in events:
                 provided = int(event.get("seq") or 0)
@@ -667,7 +689,7 @@ class ChatStore:
                 payload["seq"] = seq
                 payload["turn_id"] = payload.get("turn_id") or str(turn.id)
                 payload["session_id"] = payload.get("session_id") or str(turn.session_id)
-                existing = await db.get(TurnEvent, (turn.id, seq))
+                existing = stored_events.get(seq)
                 if existing is not None:
                     stored = self._event_payload(existing, payload["session_id"])
                     same = all(
@@ -830,12 +852,12 @@ class ChatStore:
                 session_id=sid,
                 parent_id=parent,
                 role=role,
-                content=content or "",
+                content=_storable(content or ""),
                 extra={
                     "capability": capability or "",
-                    "events": events or [],
-                    "attachments": attachments or [],
-                    "metadata": metadata or {},
+                    "events": _storable(events or []),
+                    "attachments": _storable(attachments or []),
+                    "metadata": _storable(metadata or {}),
                 },
             )
             db.add(message)
@@ -843,27 +865,33 @@ class ChatStore:
             await db.flush()
             return int(message.id)
 
-    async def _message_query(self, session_id: str, *conditions: Any) -> list[Message]:
-        async with self._db() as db:
-            sid = await self._session_id(db, session_id)
-            if sid is None:
-                return []
-            return list(
-                (
-                    await db.scalars(
-                        select(Message)
-                        .where(Message.session_id == sid, *conditions)
-                        .order_by(Message.id)
-                    )
-                ).all()
-            )
-
     async def get_last_message(
         self, session_id: str, role: str | None = None
     ) -> dict[str, Any] | None:
-        conditions = [Message.role == role] if role else []
-        messages = await self._message_query(session_id, *conditions)
-        return self._message_payload(messages[-1]) if messages else None
+        async with self._db() as db:
+            sid = await self._session_id(db, session_id)
+            if sid is None:
+                return None
+            query = select(Message).where(Message.session_id == sid)
+            if role:
+                query = query.where(Message.role == role)
+            message = await db.scalar(query.order_by(Message.id.desc()).limit(1))
+        return self._message_payload(message) if message is not None else None
+
+    async def get_message(self, session_id: str, message_id: int | None) -> dict[str, Any] | None:
+        if message_id is None:
+            return None
+        async with self._db() as db:
+            sid = await self._session_id(db, session_id)
+            if sid is None:
+                return None
+            message = await db.scalar(
+                select(Message).where(Message.id == int(message_id), Message.session_id == sid)
+            )
+        return self._message_payload(message) if message is not None else None
+
+    async def has_message(self, session_id: str, message_id: int) -> bool:
+        return await self.get_message(session_id, message_id) is not None
 
     async def delete_message(self, message_id: int | str) -> bool:
         async with self._db() as db:
@@ -1093,6 +1121,26 @@ class ChatStore:
         return session
 
 
+async def fail_interrupted_turns() -> int:
+    """Fail every unfinished turn, for a process that has just started.
+
+    Nothing can be running them, and an unfinished turn blocks its session.
+    """
+    async with get_session_factory()() as db, db.begin():
+        result = await db.execute(
+            update(Turn)
+            .where(Turn.status.in_(ACTIVE_TURN_STATUSES))
+            .values(
+                status="failed",
+                error="The server restarted during this answer.",
+                failure_code="server_shutdown",
+                retryable=True,
+                finished_at=_now(),
+            )
+        )
+    return result.rowcount
+
+
 def get_session_store() -> ChatStore:
     """The conversations of the signed-in account."""
     from masterly.multi_user.context import get_current_user
@@ -1107,5 +1155,6 @@ __all__ = [
     "ChatStore",
     "DEFAULT_TITLE",
     "TERMINAL_TURN_STATUSES",
+    "fail_interrupted_turns",
     "get_session_store",
 ]
