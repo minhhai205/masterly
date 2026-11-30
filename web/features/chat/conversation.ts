@@ -30,6 +30,7 @@ export interface LiveTurn {
 export interface Conversation {
   id: string;
   title: string;
+  archived: boolean;
   messages: ChatMessage[];
   /** The child shown after each message, where there are several. */
   selected: Record<string, number>;

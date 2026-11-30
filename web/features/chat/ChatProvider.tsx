@@ -24,6 +24,8 @@ import {
   type ChatMessage,
   type Conversation,
 } from "./conversation";
+import { setArchived } from "./history-api";
+import { useHistory } from "./HistoryProvider";
 import { isTurnEvent, type ServerMessage } from "./protocol";
 import { ChatSocket, type ConnectionState } from "./socket";
 
@@ -60,11 +62,21 @@ interface ChatContextValue {
   stop: (id: string) => void;
   select: (id: string, message: ChatMessage) => void;
   dismissRefusal: (id: string) => void;
+  /** Rejects with `ConversationBusy` while an answer is being written. */
+  archive: (id: string) => Promise<void>;
+  restore: (id: string) => Promise<void>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 
-const EMPTY: Conversation = { id: NEW, title: "", messages: [], selected: {}, turn: null };
+const EMPTY: Conversation = {
+  id: NEW,
+  title: "",
+  archived: false,
+  messages: [],
+  selected: {},
+  turn: null,
+};
 
 /**
  * Keeps the open conversations and the one connection that feeds them, for as
@@ -76,6 +88,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [loads, setLoads] = useState<Record<string, LoadState>>({});
   const [refusals, setRefusals] = useState<Record<string, Refusal>>({});
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const { touch, remove, refresh } = useHistory();
 
   const socket = useRef<ChatSocket | null>(null);
   // Socket callbacks run outside render and need the latest state at once.
@@ -178,12 +191,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           setCreatedId(id);
         }
         update(id, conversation);
+        touch(id, { answering: true });
         return;
       }
       const conversation = latest.current[id];
-      if (conversation) update(id, applyEvent(conversation, message));
+      if (!conversation) return;
+      const next = applyEvent(conversation, message);
+      update(id, next);
+      if (conversation.turn && !next.turn) touch(id, { answering: false });
+      if (message.type === "session_meta" && message.metadata.title) {
+        touch(id, { title: message.metadata.title });
+      }
     },
-    [load, refuse, update],
+    [load, refuse, touch, update],
   );
 
   const onState = useCallback(
@@ -198,9 +218,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
       if (state === "open") {
         for (const conversation of Object.values(latest.current)) follow(conversation);
+        void refresh();
       }
     },
-    [follow, load, refuse],
+    [follow, load, refresh, refuse],
   );
 
   useEffect(() => {
@@ -276,6 +297,32 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [load],
   );
 
+  const mark = useCallback(
+    (id: string, archived: boolean) => {
+      const conversation = latest.current[id];
+      if (conversation) update(id, { ...conversation, archived });
+    },
+    [update],
+  );
+
+  const archive = useCallback(
+    async (id: string) => {
+      await setArchived(id, true);
+      mark(id, true);
+      remove(id);
+    },
+    [mark, remove],
+  );
+
+  const restore = useCallback(
+    async (id: string) => {
+      await setArchived(id, false);
+      mark(id, false);
+      await refresh();
+    },
+    [mark, refresh],
+  );
+
   const startNew = useCallback(() => setCreatedId(null), []);
 
   const value = useMemo<ChatContextValue>(
@@ -293,6 +340,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       stop,
       select,
       dismissRefusal,
+      archive,
+      restore,
     }),
     [
       connection,
@@ -308,6 +357,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       stop,
       select,
       dismissRefusal,
+      archive,
+      restore,
     ],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
