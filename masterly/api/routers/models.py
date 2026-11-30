@@ -12,7 +12,15 @@ from masterly.services.model_selection import list_llm_options
 router = APIRouter()
 
 # What anyone in the group may know of a model; addresses and keys are not.
-_SHOWN = ("profile_id", "model_id", "model_name", "provider_label", "context_window")
+_SHOWN = (
+    "profile_id",
+    "model_id",
+    "model_name",
+    "model",
+    "provider",
+    "provider_label",
+    "context_window",
+)
 
 
 @router.get("")
