@@ -14,6 +14,7 @@ from typing import Any
 MAX_TRACE_PREVIEW_EVENTS = 200
 MAX_TRACE_PREVIEW_BYTES = 128 * 1024
 MAX_LEGACY_EVENT_PAYLOAD_CHARS = 16 * 1024
+MAX_TOOL_RESULT_CHARS = 500
 _TRUNCATION_NOTICE = "...[truncated]"
 _TERMINAL_EVENT_TYPES = frozenset({"done", "error", "cancelled"})
 _SEMANTIC_EVENT_TYPES = _TERMINAL_EVENT_TYPES | {
@@ -66,14 +67,17 @@ def _truncate_legacy_payloads(event: dict[str, Any]) -> dict[str, Any]:
     truncated = False
     bounded = copy.deepcopy(event)
 
-    def cap(container: dict[str, Any], field: str) -> None:
+    limit = MAX_LEGACY_EVENT_PAYLOAD_CHARS
+
+    def cap(container: dict[str, Any], field: str, limit: int = limit) -> None:
         nonlocal truncated
         value = container.get(field)
-        if isinstance(value, str) and len(value) > MAX_LEGACY_EVENT_PAYLOAD_CHARS:
-            container[field] = value[:MAX_LEGACY_EVENT_PAYLOAD_CHARS] + _TRUNCATION_NOTICE
+        if isinstance(value, str) and len(value) > limit:
+            container[field] = value[:limit] + _TRUNCATION_NOTICE
             truncated = True
 
-    cap(bounded, "content")
+    # A settled tool row shows what was called and found, not what came back.
+    cap(bounded, "content", MAX_TOOL_RESULT_CHARS if event.get("type") == "tool_result" else limit)
     metadata = bounded.get("metadata")
     if isinstance(metadata, dict):
         tool_metadata = metadata.get("tool_metadata")

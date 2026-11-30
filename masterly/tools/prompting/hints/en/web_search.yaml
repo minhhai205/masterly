@@ -1,0 +1,3 @@
+short_description: "Search the web for current or external information, with numbered sources to cite."
+when_to_use: "The answer depends on recent, precise or disputed facts, or the user asks for sources. Do not search for what is settled common knowledge, nor for what the conversation already contains."
+input_format: "A short natural-language query, in the language most likely to have good results."

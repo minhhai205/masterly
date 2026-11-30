@@ -1075,6 +1075,29 @@ class ChatStore:
                 )
         return result
 
+    async def get_branch_sources(
+        self, session_id: str, leaf_message_id: int
+    ) -> list[dict[str, Any]]:
+        """The numbered sources found on the branch ending at a message."""
+        async with self._db() as db:
+            sid = await self._session_id(db, session_id)
+            if sid is None:
+                return []
+            rows = await db.execute(
+                select(
+                    Message.id, Message.parent_id, Message.extra["metadata"]["sources"]
+                ).where(Message.session_id == sid)
+            )
+            by_id = {row[0]: row for row in rows}
+        sources: list[dict[str, Any]] = []
+        current: int | None = leaf_message_id
+        # A parent is always older than its child, so ids only go down.
+        while current is not None and current in by_id:
+            _, parent, found = by_id[current]
+            sources.extend(item for item in found or [] if isinstance(item, dict))
+            current = parent if parent is not None and parent < current else None
+        return sources
+
     async def delete_turn_by_message(self, session_id: str, message_id: int) -> dict[str, Any]:
         """Delete a question with its answer (either one named) and their turn.
 

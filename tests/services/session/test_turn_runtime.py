@@ -284,3 +284,31 @@ def test_shutdown_saves_the_partial_answer_and_restart_frees_the_rest(scripted):
         assert events[-1]["metadata"]["status"] == "failed"
 
     scripted(scenario, endless)
+
+
+def test_sources_are_saved_with_the_answer_and_known_to_the_next_turn(scripted):
+    stranger = new_owner()
+
+    async def finds(context):
+        number = context.runtime.citations.add(f"https://{context.user_message}.com", "T")["number"]
+        yield _content(f"See [{number}].")
+        yield _done()
+
+    async def scenario(runtime, store):
+        first = await runtime.start_turn("one")
+        await _collect(runtime, first["id"])
+        sid = first["session_id"]
+        second = await runtime.start_turn("two", session_id=sid)
+        await _collect(runtime, second["id"])
+        answers = [m for m in await store.get_messages(sid) if m["role"] == "assistant"]
+        assert [m["content"] for m in answers] == ["See [1].", "See [2]."]
+        assert answers[1]["metadata"]["sources"] == [
+            {"number": 2, "url": "https://two.com", "title": "T"}
+        ]
+        # Answering again starts from the branch, not from the answer it replaces.
+        again = await runtime.regenerate(sid)
+        await _collect(runtime, again["id"])
+        assert (await store.get_last_message(sid))["content"] == "See [2]."
+        assert await ChatStore(stranger.id).get_branch_sources(sid, answers[1]["id"]) == []
+
+    scripted(scenario, finds)
