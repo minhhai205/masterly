@@ -76,9 +76,11 @@ export function ModelPicker({
   const standard = models.find((model) => model.default);
   const chosen = value ? models.find((model) => sameModel(model, value)) : undefined;
   const current = chosen ?? standard;
-  const pick = (model: ModelChoice | null) => {
+  const pick = (model: ChatModel) => {
     setOpen(false);
-    onChange(model && { profile_id: model.profile_id, model_id: model.model_id });
+    // The default is kept as no choice, so it follows the owner's changes.
+    const { profile_id, model_id } = model;
+    onChange(model.default ? null : { profile_id, model_id });
   };
   return (
     <div ref={root} className="relative min-w-0">
@@ -103,18 +105,10 @@ export function ModelPicker({
           aria-label={t("Model")}
           className="absolute bottom-full right-0 z-20 mb-2 max-h-72 w-80 max-w-[calc(100vw-5.5rem)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-1.5 shadow-lg"
         >
-          <Option
-            selected={!chosen}
-            provider={standard?.provider}
-            name={t("Default")}
-            detail={standard?.model_name ?? ""}
-            title={t("Follows the model your group uses by default")}
-            onPick={() => pick(null)}
-          />
           {models.map((model) => (
             <Option
               key={`${model.profile_id}:${model.model_id}`}
-              selected={sameModel(model, chosen ?? null)}
+              selected={model === current}
               provider={model.provider}
               name={model.model_name}
               tag={model.default ? t("Default") : undefined}
