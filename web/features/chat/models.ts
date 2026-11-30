@@ -8,6 +8,10 @@ export interface ModelChoice {
 
 export interface ChatModel extends ModelChoice {
   model_name: string;
+  /** The id the provider knows it by. */
+  model: string;
+  /** Which provider, for its icon. */
+  provider: string;
   provider_label: string;
   context_window?: number;
   /** Used when the conversation has none of its own. */
