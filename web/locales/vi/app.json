@@ -68,7 +68,6 @@
   "Default model": "Mô hình mặc định",
   "Detected": "Phát hiện được",
   "Detected context: {{count}} tokens": "Ngữ cảnh phát hiện được: {{count}} token",
-  "Detected describes model modalities, not API compatibility. Provider support indicates an available integration; test a specific model to verify your account access.": "\"Phát hiện được\" nói về loại dữ liệu mô hình xử lý, không phải mức tương thích API. \"Nhà cung cấp hỗ trợ\" nghĩa là đã có cách kết nối; hãy chạy thử một mô hình cụ thể để chắc tài khoản của bạn dùng được.",
   "Detected dimensions: {{count}}": "Số chiều phát hiện được: {{count}}",
   "Diagnostics stream disconnected.": "Mất kết nối khi đang chạy thử.",
   "Dialog": "Hộp thoại",
