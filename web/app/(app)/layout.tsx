@@ -1,5 +1,6 @@
 import AppShell from "@/components/layout/AppShell";
 import Sidebar from "@/components/sidebar/Sidebar";
+import { ChatProvider } from "@/features/chat/ChatProvider";
 
 /** Every signed-in page: the sidebar plus the page content. */
 export default function AppLayout({
@@ -7,5 +8,9 @@ export default function AppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return <AppShell sidebar={<Sidebar />}>{children}</AppShell>;
+  return (
+    <ChatProvider>
+      <AppShell sidebar={<Sidebar />}>{children}</AppShell>
+    </ChatProvider>
+  );
 }
