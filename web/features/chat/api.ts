@@ -1,6 +1,7 @@
 import { apiFetch, apiUrl } from "@/lib/api";
 import { newTurn, type ChatMessage, type Conversation, type Failure } from "./conversation";
-import type { TurnEvent } from "./protocol";
+import type { Source, TurnEvent } from "./protocol";
+import { applyStep, settle, type ToolStep } from "./steps";
 
 interface StoredMessage {
   id: number;
@@ -9,6 +10,7 @@ interface StoredMessage {
   parent_message_id: number | null;
   events?: TurnEvent[];
   metadata?: {
+    sources?: Source[];
     orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
   };
 }
@@ -31,6 +33,7 @@ function toMessage(stored: StoredMessage): ChatMessage {
     retryable: failed.retryable,
   };
   let stopped = false;
+  let steps: ToolStep[] = [];
   for (const event of stored.events ?? []) {
     if (event.type === "error" && event.metadata?.turn_terminal) {
       failure = {
@@ -39,6 +42,7 @@ function toMessage(stored: StoredMessage): ChatMessage {
         retryable: Boolean(event.metadata.retryable),
       };
     }
+    steps = applyStep(steps, event);
     if (event.type === "done") stopped = event.metadata?.status === "cancelled";
   }
   return {
@@ -48,6 +52,8 @@ function toMessage(stored: StoredMessage): ChatMessage {
     parentId: stored.parent_message_id,
     failure,
     stopped,
+    steps: settle(steps),
+    sources: stored.metadata?.sources ?? [],
   };
 }
 

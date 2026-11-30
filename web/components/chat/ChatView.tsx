@@ -7,7 +7,8 @@ import { ArrowDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NEW, useChat } from "@/features/chat/ChatProvider";
-import { liveText, siblings, visiblePath } from "@/features/chat/conversation";
+import { NO_SOURCES, withSources } from "@/features/chat/citations";
+import { liveText, siblings, sourcesAlong, visiblePath } from "@/features/chat/conversation";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
@@ -68,6 +69,14 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const path = useMemo(() => (conversation ? visiblePath(conversation) : []), [conversation]);
   const turn = conversation?.turn ?? null;
   const text = turn ? liveText(turn) : "";
+  const steps = turn?.steps;
+  // Text arriving leaves both unchanged, so finished answers are not drawn again.
+  const { messages, selected } = conversation ?? {};
+  const sources = useMemo(
+    () => sourcesAlong(path),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [messages, selected],
+  );
   const waiting = path.some((message) => message.id < 0);
   const busy = Boolean(turn) || waiting;
   const offline = connection !== "open";
@@ -78,6 +87,16 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   // after that question are hidden until it is done.
   const questionIndex = turn ? path.findIndex((message) => message.id === turn.questionId) : -1;
   const shown = questionIndex >= 0 ? path.slice(0, questionIndex + 1) : path;
+
+  const liveSources = useMemo(
+    () =>
+      withSources(
+        (turn && sources.get(turn.questionId)) || NO_SOURCES,
+        steps?.flatMap((step) => step.sources) ?? [],
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sources, steps, turn?.questionId],
+  );
 
   const toBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const element = scroller.current;
@@ -234,11 +253,12 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
                     versions={siblings(conversation, message)}
                     onSelect={(version) => chat.select(id, version)}
                     isOwner={isOwner}
+                    sources={sources.get(message.id)}
                     onRegenerate={message === last ? regenerate : undefined}
                   />
                 ),
               )}
-            {(turn || waiting) && <LiveAnswer text={text} />}
+            {(turn || waiting) && <LiveAnswer text={text} steps={steps} sources={liveSources} />}
           </div>
         </div>
         {!atBottom && (

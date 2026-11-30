@@ -9,6 +9,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
 
+import { NO_SOURCES, remarkCitations, type SourceMap } from "@/features/chat/citations";
 import { normalizeMath } from "@/features/chat/markdown";
 
 export function CopyButton({ text, className = "" }: { text: string; className?: string }) {
@@ -46,12 +47,17 @@ function plainText(node: ReactNode): string {
 }
 
 const COMPONENTS: Components = {
-  a: ({ children, href }) => (
+  a: ({ children, href, title, className }) => (
     <a
       href={href}
+      title={title}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-[var(--primary)] underline underline-offset-2"
+      className={
+        className === "citation"
+          ? "mx-0.5 inline-flex h-4 min-w-4 -translate-y-1 items-center justify-center rounded bg-[var(--muted)] px-1 text-[11px] font-medium leading-none text-[var(--muted-foreground)] no-underline transition-colors hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
+          : "text-[var(--primary)] underline underline-offset-2"
+      }
     >
       {children}
     </a>
@@ -110,11 +116,18 @@ const COMPONENTS: Components = {
 };
 
 /** Model output. Raw HTML in it is shown as text, never rendered. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({
+  text,
+  sources = NO_SOURCES,
+}: {
+  text: string;
+  /** Pages the text may cite as `[number]`. */
+  sources?: SourceMap;
+}) {
   return (
     <div className="min-w-0 break-words text-[15px] leading-7 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={[remarkGfm, remarkMath, [remarkCitations, sources]]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
         components={COMPONENTS}
       >
