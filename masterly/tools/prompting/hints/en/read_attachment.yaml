@@ -1,0 +1,3 @@
+short_description: "Read part of an attached document or past conversation."
+when_to_use: "The answer depends on attached material that is not in view: only its opening was shown, or it was attached to an earlier question. Use `find` for a term, `page` for a page, `offset` to read on. Do not read what is already shown."
+input_format: "{\"source\": \"at-1\", \"page\": 20} or {\"source\": \"at-1\", \"find\": \"phrase\"} or {\"source\": \"at-1\", \"offset\": 12000}. The source id is copied from the list."
