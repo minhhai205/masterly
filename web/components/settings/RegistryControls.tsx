@@ -2,7 +2,7 @@
 
 import Tooltip from "@/shared/ui/Tooltip";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2, Pencil, PlugZap, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Loader2, Pencil, PlugZap, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, apiUrl } from "@/lib/api";
 import type { Discovery } from "@/lib/provider-registry";
@@ -88,6 +88,16 @@ const PROBE_MESSAGES: Record<string, string> = {
   http_error:
     "The provider returned an error. Check the address or try again later.",
 };
+/** Not being able to list models says nothing about the connection itself. */
+function probeFailed(status: string): boolean {
+  return status !== "connected" && status !== "unavailable";
+}
+function probeTone(status: string): string {
+  if (probeFailed(status)) return "text-red-600 dark:text-red-400";
+  return status === "connected"
+    ? "text-emerald-700 dark:text-emerald-400"
+    : "text-amber-700 dark:text-amber-400";
+}
 const CATEGORIES = ["Language models", "Embedding models", "Search"];
 const CATEGORY_KEYS = ["llm", "embedding", "search"];
 
@@ -193,9 +203,12 @@ function ProbeForm({
       </div>
       {result && (
         <div
-          role="status"
-          className={`text-xs leading-relaxed ${result.status === "connected" ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--muted-foreground)]"}`}
+          role={probeFailed(result.status) ? "alert" : "status"}
+          className={`text-xs leading-relaxed ${probeTone(result.status)}`}
         >
+          {probeFailed(result.status) && (
+            <CircleAlert size={14} className="mr-1.5 inline-block align-[-2px]" />
+          )}
           {t(PROBE_MESSAGES[result.status] || PROBE_MESSAGES.http_error)}
           {result.status === "connected" &&
             input.service !== "search" &&
