@@ -12,8 +12,10 @@ import { ArrowUp, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { MAX_ATTACHMENTS } from "@/features/chat/attachments";
+import type { ModelChoice } from "@/features/chat/models";
 import type { useAttachments } from "@/features/chat/useAttachments";
 import { AttachMenu } from "./AttachMenu";
+import { ModelPicker } from "./ModelPicker";
 import { PendingAttachments } from "./Attachments";
 
 const MAX_HEIGHT = 220;
@@ -25,6 +27,8 @@ interface ComposerProps {
   onStop: () => void;
   conversationId: string;
   attachments: ReturnType<typeof useAttachments>;
+  model: ModelChoice | null;
+  onModel: (model: ModelChoice | null) => void;
   answering: boolean;
   /** The answer waits for the learner: what is sent answers it. */
   replying: boolean;
@@ -40,6 +44,8 @@ export function Composer({
   onStop,
   conversationId,
   attachments,
+  model,
+  onModel,
   answering,
   replying,
   stopping,
@@ -128,8 +134,9 @@ export function Composer({
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className="max-h-[220px] min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
+          className="max-h-[220px] min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-[var(--foreground)] outline-none placeholder:truncate placeholder:text-[var(--muted-foreground)]"
         />
+        {!replying && <ModelPicker value={model} onChange={onModel} />}
         {answering && !(replying && value.trim()) ? (
           <button
             type="button"

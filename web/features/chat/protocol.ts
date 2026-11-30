@@ -1,5 +1,7 @@
 /** Messages exchanged with the backend on `/ws`. */
 
+import type { ModelChoice } from "./models";
+
 export const PROTOCOL_VERSION = "1.0";
 
 export type Command =
@@ -10,8 +12,10 @@ export type Command =
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
       attachments?: string[];
+      /** Null for the group's default. */
+      model: ModelChoice | null;
     }
-  | { type: "regenerate"; session_id: string }
+  | { type: "regenerate"; session_id: string; model: ModelChoice | null }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
   | { type: "cancel_turn"; turn_id: string; command_id: string }
   | {
@@ -37,6 +41,10 @@ export interface EventMetadata {
   user_message_id?: number;
   assistant_message_id?: number;
   error?: string;
+  /** On `done`: the model that answered. */
+  model?: string;
+  /** On `session`: the chosen model is gone, the default answers. */
+  model_reset?: boolean;
   /** On `tool_call` and `tool_result`. */
   tool_name?: string;
   args?: Record<string, unknown>;
