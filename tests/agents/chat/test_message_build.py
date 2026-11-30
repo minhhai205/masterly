@@ -70,3 +70,21 @@ def test_empty_system_entries_still_filtered() -> None:
     )
 
     assert messages[1] == {"role": "user", "content": "old question"}
+
+
+@pytest.mark.parametrize(("language", "label"), [("vi", "Tiếng Việt"), ("en", "English")])
+def test_the_answer_follows_the_question_and_the_interface_only_breaks_ties(
+    language: str, label: str
+) -> None:
+    def system(context: UnifiedContext) -> str:
+        pipeline = AgenticChatPipeline(language=language)
+        return str(pipeline._build_loop_messages(context=context, enabled_tools=[])[0]["content"])
+
+    following = system(UnifiedContext(session_id="s1", user_message="Hi"))
+    assert "in the language of the user's latest question" in following
+    assert f"when there is none, use {label}" in following
+
+    fixed = system(
+        UnifiedContext(session_id="s1", user_message="Hi", metadata={"reply_language_fixed": True})
+    )
+    assert f"strictly in {label}" in fixed and "latest question" not in fixed

@@ -19,7 +19,7 @@ from typing import Any
 from masterly.capabilities.protocol import PromptBlock
 from masterly.core.context import UnifiedContext
 from masterly.runtime.agentic.tool_dispatch import MAX_PARALLEL_TOOL_CALLS
-from masterly.services.prompt.language import append_language_directive
+from masterly.services.prompt.language import language_directive, reply_language_directive
 
 # These facts can change between turns without changing the tutor's rules.
 # They are replayed at their original history position, with a new snapshot
@@ -39,21 +39,21 @@ class LoopPromptAssembler:
 
     def __init__(self, *, prompts: dict[str, Any], language: str) -> None:
         self.prompts = prompts
-        # The prompt pack itself is English; this is only the language the
-        # reader wants to read.
+        # The prompt pack itself is English; this is the language to write in
+        # when the question does not tell, or when it is fixed.
         self.output_language = (language or "en").strip().lower() or "en"
 
-    def render(self, blocks: list[PromptBlock], *, allow_user_override: bool = True) -> str:
+    def render(self, blocks: list[PromptBlock], *, fixed_language: bool = False) -> str:
         """Join assembled blocks into the system prompt string."""
         joined = "\n\n---\n\n".join(
             f"## {block.name}\n{block.content.strip()}" for block in blocks if block.content.strip()
         )
-        # Account defaults can yield to an explicit user request. A fixed
-        # conversation selector keeps the strict directive instead, so later
-        # turns cannot drift away from the selected language.
-        return append_language_directive(
-            joined, self.output_language, allow_user_override=allow_user_override
+        directive = (
+            language_directive(self.output_language)
+            if fixed_language
+            else reply_language_directive(self.output_language)
         )
+        return f"{joined}\n\n{directive}"
 
     def split_for_replay(
         self, blocks: list[PromptBlock]

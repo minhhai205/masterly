@@ -60,6 +60,7 @@ class _Execution:
     session_id: str
     store: ChatStore
     capability: str
+    # The account's interface language: for a question that does not tell its own.
     language: str
     question: str
     question_id: int
@@ -491,7 +492,7 @@ class TurnRuntime:
             if session is None or session["title"] != DEFAULT_TITLE:
                 return
             title = (
-                await generate_title(execution.question, answer, execution.language)
+                await generate_title(execution.question, answer)
                 if answer
                 else fallback_title(execution.question)
             )

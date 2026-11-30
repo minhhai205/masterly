@@ -8,7 +8,6 @@ import logging
 from masterly.services.llm import clean_thinking_tags
 from masterly.services.llm import stream as llm_stream
 from masterly.services.model_selection.tasks import TaskKind, task_llm_scope
-from masterly.services.prompt.language import language_label
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ def fallback_title(question: str) -> str:
     return line[:50] + ("..." if len(line) > 50 else "")
 
 
-async def generate_title(question: str, answer: str, language: str) -> str:
+async def generate_title(question: str, answer: str) -> str:
     """A short title, or the start of the question when the model gives none."""
 
     async def ask() -> str:
@@ -59,7 +58,8 @@ async def generate_title(question: str, answer: str, language: str) -> str:
                     "You generate a concise, descriptive title for a conversation. "
                     "Output only the title as plain text: no quotes, no Markdown, no "
                     'trailing punctuation, no "Title:" prefix. Keep it 4-8 words. '
-                    f"Write it in {language_label(language)}."
+                    "Write it in the language of the user's own words, Vietnamese or English; when "
+                    "they wrote none, in the language of the assistant's answer."
                 ),
                 temperature=0.3,
                 max_tokens=80,

@@ -9,7 +9,7 @@ Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
 
 Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
 chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn, AI
-hỏi lại người học.
+hỏi lại người học, ngôn ngữ trả lời.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -213,6 +213,16 @@ AI hỏi lại:
 5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
 6. Các lượt sau thấy câu hỏi và câu trả lời ở đúng chỗ của chúng trong lịch sử.
 
+Ngôn ngữ trả lời:
+
+1. Câu trả lời và thẻ câu hỏi viết bằng ngôn ngữ của câu hỏi mới nhất, tiếng Việt hoặc
+   tiếng Anh, xét theo lời của người học. Đoạn trích, trang web, mã không làm đổi ngôn
+   ngữ.
+2. Câu hỏi không có chữ để nhận ra (chỉ có công thức, mã) thì giữ ngôn ngữ của cuộc trò
+   chuyện; là câu đầu tiên thì dùng ngôn ngữ giao diện.
+3. Người học yêu cầu rõ một ngôn ngữ thì dùng ngôn ngữ đó cho tới khi yêu cầu khác.
+4. Tên cuộc trò chuyện và bản tóm tắt cũng theo ngôn ngữ của người học.
+
 Ghép ngữ cảnh:
 
 1. Lấy các tin nhắn từ đầu tới tin nhắn cha của câu hỏi, chỉ theo một nhánh.
@@ -290,7 +300,14 @@ Ghép ngữ cảnh:
 - **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
   thể không có ý của người học, và người học không bắt buộc phải trả lời.
 - **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
-  giữ nhất quán. Hiện trả lời theo ngôn ngữ giao diện của tài khoản.
+  giữ nhất quán.
+- **Trả lời theo ngôn ngữ của câu hỏi, không theo giao diện.** Người học hỏi tiếng Việt
+  hay tiếng Anh thì nhận câu trả lời bằng tiếng đó mà không phải chỉnh gì, kể cả khi
+  giao diện là tiếng khác. Vì vậy không có cài đặt riêng cho ngôn ngữ trả lời.
+- **Mô hình tự nhận ngôn ngữ, không dò bằng mã.** Câu ngắn, tiếng Việt không dấu hay câu
+  trích nhiều tiếng Anh khiến cách dò theo ký tự dễ sai; mô hình đọc được ý của câu hỏi.
+- **Ngôn ngữ cố định vẫn có sẵn** cho nội dung không sinh ra từ một câu hỏi, như của lộ
+  trình.
 - **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
   trong câu trả lời hiện thành chữ.
 - **Ký tự NUL bị loại trước khi lưu**, vì PostgreSQL không nhận và một ký tự như vậy

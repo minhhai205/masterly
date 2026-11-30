@@ -47,7 +47,7 @@ def scripted(monkeypatch, needs_db):
             async for event in script(context):
                 yield event
 
-        async def fake_title(question, _answer, _language):
+        async def fake_title(question, _answer):
             return f"About {question}"
 
         monkeypatch.setattr(orchestrator, "run_turn", fake_turn)

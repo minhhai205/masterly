@@ -523,11 +523,11 @@ class TestContextBuilderSummarize:
     @pytest.mark.parametrize(
         ("language", "expected"),
         [
-            ("vi", "Write the summary itself in Tiếng Việt."),
-            ("en", "Write the summary itself in English."),
+            ("vi", "or Tiếng Việt when that cannot be told"),
+            ("en", "or English when that cannot be told"),
         ],
     )
-    async def test_summary_instruction_names_the_session_language(
+    async def test_summary_is_written_in_the_users_language(
         self, language: str, expected: str
     ) -> None:
         captured: dict[str, Any] = {}
@@ -549,6 +549,7 @@ class TestContextBuilderSummarize:
         # The summary is replayed as a system row on every later turn, so an
         # instruction that never says which language to write in drags the
         # answer back to the prompt's own language.
+        assert "in the language the user writes in" in captured["system_prompt"]
         assert expected in captured["system_prompt"]
 
 

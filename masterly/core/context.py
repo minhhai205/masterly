@@ -61,7 +61,7 @@ class UnifiedContext:
             registered one, ``[]`` allows none.
         active_capability: What runs the turn; ``None`` is the chat.
         attachments: Images and files sent with the question.
-        language: Language the answer is written in.
+        language: Language to write in when the question does not tell.
         memory_context: What is remembered about the learner.
         source_manifest: The attached sources, one line each.
         runtime: Private callbacks and provider state.
