@@ -1,0 +1,3 @@
+short_description: "Read one public web page as text."
+when_to_use: "The user gave an address, or a search excerpt is too short to answer from. One address per call. If a page cannot be read, use the other sources and say so when it matters; never invent its content."
+input_format: "The full http:// or https:// address."

@@ -42,13 +42,31 @@ def _cors_origins() -> list[str]:
     return origins
 
 
+async def _fail_interrupted_turns() -> None:
+    """Close turns a previous process left unfinished, or their sessions stay busy."""
+    from masterly.services.session.store import fail_interrupted_turns
+
+    try:
+        count = await fail_interrupted_turns()
+    except Exception:
+        logger.warning("Could not close interrupted turns", exc_info=True)
+        return
+    if count:
+        logger.info("Closed %d turn(s) interrupted by the last shutdown", count)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Application startup")
     get_path_service().get_workspace_dir().mkdir(parents=True, exist_ok=True)
+    await _fail_interrupted_turns()
     app.state.ready = True
     yield
     app.state.ready = False
+    from masterly.services.session.turn_runtime import close_turn_runtime
+
+    # Before the database goes away: unfinished answers still get saved.
+    await close_turn_runtime()
     from masterly.db import dispose_engine
 
     await dispose_engine()
@@ -128,7 +146,14 @@ app.add_middleware(
 # Routers are imported only now: they read runtime settings at import time.
 from fastapi import Depends  # noqa: E402
 
-from masterly.api.routers import auth, model_settings, settings  # noqa: E402
+from masterly.api.routers import (  # noqa: E402
+    attachments,
+    auth,
+    chat_ws,
+    model_settings,
+    sessions,
+    settings,
+)
 
 # The auth router guards its own endpoints: status/login/logout are public.
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
@@ -141,6 +166,17 @@ app.include_router(settings.router, prefix="/api/settings", tags=["settings"], d
 app.include_router(
     model_settings.router, prefix="/api/settings", tags=["settings"], dependencies=_auth
 )
+app.include_router(
+    sessions.router, prefix="/api/v1/sessions", tags=["sessions"], dependencies=_auth
+)
+# Authenticates its own handshake.
+app.include_router(
+    attachments.router,
+    prefix="/api/v1/attachments",
+    tags=["attachments"],
+    dependencies=_auth,
+)
+app.include_router(chat_ws.router)
 
 
 @app.get("/health/live")

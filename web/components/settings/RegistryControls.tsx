@@ -2,7 +2,7 @@
 
 import Tooltip from "@/shared/ui/Tooltip";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2, Pencil, PlugZap, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Loader2, Pencil, PlugZap, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, apiUrl } from "@/lib/api";
 import type { Discovery } from "@/lib/provider-registry";
@@ -88,6 +88,16 @@ const PROBE_MESSAGES: Record<string, string> = {
   http_error:
     "The provider returned an error. Check the address or try again later.",
 };
+/** Not being able to list models says nothing about the connection itself. */
+function probeFailed(status: string): boolean {
+  return status !== "connected" && status !== "unavailable";
+}
+function probeTone(status: string): string {
+  if (probeFailed(status)) return "text-red-600 dark:text-red-400";
+  return status === "connected"
+    ? "text-emerald-700 dark:text-emerald-400"
+    : "text-amber-700 dark:text-amber-400";
+}
 const CATEGORIES = ["Language models", "Embedding models", "Search"];
 const CATEGORY_KEYS = ["llm", "embedding", "search"];
 
@@ -193,9 +203,12 @@ function ProbeForm({
       </div>
       {result && (
         <div
-          role="status"
-          className={`text-xs leading-relaxed ${result.status === "connected" ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--muted-foreground)]"}`}
+          role={probeFailed(result.status) ? "alert" : "status"}
+          className={`text-xs leading-relaxed ${probeTone(result.status)}`}
         >
+          {probeFailed(result.status) && (
+            <CircleAlert size={14} className="mr-1.5 inline-block align-[-2px]" />
+          )}
           {t(PROBE_MESSAGES[result.status] || PROBE_MESSAGES.http_error)}
           {result.status === "connected" &&
             input.service !== "search" &&
@@ -203,37 +216,30 @@ function ProbeForm({
         </div>
       )}
       {!listing && (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {CATEGORIES.map((label, i) => {
-              const evidence = result?.capabilities?.find(
-                (c) => c.category === CATEGORY_KEYS[i],
-              );
-              const status =
-                evidence?.evidence === "metadata"
-                  ? "Detected"
-                  : evidence || hints.includes(CATEGORY_KEYS[i])
-                    ? "Provider supports"
-                    : "Unknown";
-              return (
-                <div
-                  key={label}
-                  className="rounded-lg border border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[var(--background)] px-3 py-2"
-                >
-                  <p className="text-xs font-medium">{t(label)}</p>
-                  <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-                    {t(status)}
-                  </p>
-                </div>
-              );
-            })}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {CATEGORIES.map((label, i) => {
+            const evidence = result?.capabilities?.find(
+              (c) => c.category === CATEGORY_KEYS[i],
+            );
+            const status =
+              evidence?.evidence === "metadata"
+                ? "Detected"
+                : evidence || hints.includes(CATEGORY_KEYS[i])
+                  ? "Provider supports"
+                  : "Unknown";
+            return (
+              <div
+                key={label}
+                className="rounded-lg border border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[var(--background)] px-3 py-2"
+              >
+                <p className="text-xs font-medium">{t(label)}</p>
+                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+                  {t(status)}
+                </p>
+              </div>
+            );
+          })}
           </div>
-          <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-            {t(
-              "Detected describes model modalities, not API compatibility. Provider support indicates an available integration; test a specific model to verify your account access.",
-            )}
-          </p>
-        </>
       )}
     </section>
   );

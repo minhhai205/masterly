@@ -164,7 +164,7 @@ và chú thích nguồn (cuộc trò chuyện, ghi chép hay tài liệu đã si
 | parent_id | bigint, FK `messages` | Tin nhắn trước trên cùng nhánh (sửa tin nhắn thì rẽ nhánh) |
 | role | text | `user` hoặc `assistant` |
 | content | text | |
-| extra | jsonb | Các bước hiển thị kèm, nguồn trích dẫn, tệp đính kèm |
+| extra | jsonb | Nguồn trích dẫn, bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
 | created_at | timestamptz | |
 
 `turns`: một lượt hỏi đáp đang chạy hoặc đã xong.
@@ -174,9 +174,16 @@ và chú thích nguồn (cuộc trò chuyện, ghi chép hay tài liệu đã si
 | id | uuid, PK | |
 | session_id | uuid, FK `sessions` | |
 | message_id | bigint, FK `messages` | Câu trả lời của lượt |
-| status | text | `running`, `completed`, `failed`, `cancelled` |
+| capability | text | Phần chạy lượt: trò chuyện, sau này lộ trình |
+| status | text | `queued` (chờ chạy), `running`, `waiting_input` (chờ người học trả lời câu AI hỏi lại), `completed`, `failed`, `cancelled` |
 | error | text | |
+| failure_code | text | Loại lỗi khi lượt thất bại |
+| retryable | bool | Thử lại có thể thành công không |
 | created_at, finished_at | timestamptz | |
+
+Mỗi cuộc trò chuyện chỉ có một lượt chưa xong (`queued`, `running`, `waiting_input`)
+tại một thời điểm; chỉ mục duy nhất có điều kiện giữ ràng buộc này kể cả khi chạy
+nhiều tiến trình backend.
 
 `turn_events`: sự kiện phát ra trong lượt, để phát lại khi tải lại trang hay mất kết
 nối.
@@ -280,7 +287,9 @@ xếp lịch ôn.
 ```text
 <group_id>/<account_id>/avatar
 <group_id>/<account_id>/documents/<document_id>.<ext>
-<group_id>/<account_id>/attachments/<file_id>.<ext>
+<group_id>/<account_id>/attachments/<file_id>.<ext>      tệp gốc
+<group_id>/<account_id>/attachments/<file_id>.text       phần chữ đã rút
+<group_id>/<account_id>/attachments/<file_id>.record     bản ghi
 ```
 
 - Ảnh đại diện là một tệp duy nhất cho mỗi tài khoản, tải ảnh mới thì ghi đè; loại
@@ -306,7 +315,7 @@ Backend:
 | Lưu tệp | `STORAGE_BACKEND` | | `local` hoặc `s3` |
 | | `STORAGE_LOCAL_DIR` | | Thư mục lưu tệp khi `local` |
 | | `S3_BUCKET`, `AWS_REGION` | | Bucket và vùng khi `s3` |
-| Mạng | `PUBLIC_URL` | | Địa chỉ công khai của trang web |
+| Mạng | `PUBLIC_URL` | | Địa chỉ công khai của trang web; gửi kèm khi đọc trang web khác |
 | | `CORS_ORIGINS` | | Nguồn được phép gọi API |
 | | `BACKEND_PORT` | | Cổng backend |
 | Đăng nhập | `SESSION_TTL_HOURS` | | Thời hạn phiên đăng nhập |
@@ -333,6 +342,11 @@ Web:
 
 Toàn bộ bảng được tạo trong migration đầu tiên, khi chuyển sang PostgreSQL. Về sau,
 chức năng nào cần đổi bảng thì thêm migration mới và sửa bản thiết kế này trong cùng PR.
+
+| Migration | Chức năng | Thay đổi |
+|---|---|---|
+| 0001 | F01 | Tạo 14 bảng |
+| 0002 | F04 | `turns`: thêm trạng thái `queued`, `waiting_input`; thêm `capability`, `failure_code`, `retryable`; mỗi cuộc trò chuyện một lượt chưa xong |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|

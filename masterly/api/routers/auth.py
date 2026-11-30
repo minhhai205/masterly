@@ -34,7 +34,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session, get_session_factory
 from masterly.db.models import Account
-from masterly.multi_user.context import current_user_for, reset_current_user, set_current_user
+from masterly.multi_user.context import (
+    current_user_for,
+    get_current_user,
+    reset_current_user,
+    set_current_user,
+)
 from masterly.multi_user.models import CurrentUser
 from masterly.services import accounts
 from masterly.services.auth import create_token, decode_token, get_auth_settings
@@ -238,6 +243,20 @@ async def ws_require_auth(ws: WebSocket) -> _CtxToken | _WsAuthFailed:
     return set_current_user(user)
 
 
+async def still_signed_in() -> bool:
+    """Whether the current user's account still exists and is enabled.
+
+    For connections that outlive a request; also picks up a catalog another
+    process changed since the connection opened.
+    """
+    async with get_session_factory()() as session:
+        account = await accounts.get_account(session, uuid.UUID(get_current_user().id))
+        if account is None or account.disabled:
+            return False
+        await refresh_group_catalog(session, str(account.group_id))
+    return True
+
+
 __all__ = [
     "COOKIE_NAME",
     "optional_auth",
@@ -245,6 +264,7 @@ __all__ = [
     "require_owner",
     "reset_current_user",
     "router",
+    "still_signed_in",
     "ws_auth_failed",
     "ws_require_auth",
 ]

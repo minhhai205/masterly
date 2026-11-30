@@ -1,0 +1,754 @@
+"""Runs turns: question in, events out, answer saved.
+
+A turn runs in its own task, independent of the connection that started it.
+Closing the page only drops a subscriber; coming back replays the stored events
+and follows the rest live. Events are written to ``turn_events`` in small
+batches while the turn runs, and completely before its ``done`` is sent, so a
+client that has seen ``done`` can always read the whole turn back.
+
+Each account reaches only its own turns: every lookup goes through that
+account's ``ChatStore``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+import logging
+import time
+from typing import Any
+
+from masterly.core.citations import CitationLedger
+from masterly.core.context import TurnRuntimeContext, UnifiedContext
+from masterly.core.stream import StreamEvent, StreamEventType
+from masterly.core.trace import ANSWER_BEARING_CALL_KINDS
+from masterly.services.attachments import (
+    AttachmentRecord,
+    AttachmentShelf,
+    AttachmentStore,
+    get_attachment_store,
+)
+from masterly.services.llm import clean_thinking_tags
+from masterly.services.llm.multimodal import is_anthropic_binding
+
+from .context_builder import ContextBuilder
+from .provider_response_state import normalize_provider_response_state
+from .session_title import fallback_title, generate_title
+from .store import (
+    ACTIVE_TURN_STATUSES,
+    DEFAULT_TITLE,
+    ChatStore,
+    SessionArchived,
+    get_session_store,
+)
+
+logger = logging.getLogger(__name__)
+
+_FLUSH_SECONDS = 1.0
+_POLL_SECONDS = 1.0
+
+MODEL_NOT_CONFIGURED = "model_not_configured"
+SERVER_SHUTDOWN = "server_shutdown"
+INTERNAL_ERROR = "internal_error"
+
+
+class TurnRejected(RuntimeError):
+    """The request cannot start a turn; ``code`` says why."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass
+class _Execution:
+    turn_id: str
+    session_id: str
+    store: ChatStore
+    capability: str
+    # The account's interface language: for a question that does not tell its own.
+    language: str
+    question: str
+    question_id: int
+    # Where the context ends: the message the question follows, None at the start.
+    parent_id: int | None
+    # What the question came with.
+    attachments: list[AttachmentRecord]
+    attachment_store: AttachmentStore
+    events: list[dict[str, Any]] = field(default_factory=list)
+    persisted: int = 0
+    subscribers: list[asyncio.Queue[dict[str, Any] | None]] = field(default_factory=list)
+    flush_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # ``task`` sees the turn through to a saved state; ``answering`` is the part
+    # that can be cancelled.
+    task: asyncio.Task[None] | None = None
+    answering: asyncio.Task[None] | None = None
+    # Set while the turn waits for the learner's answer to a card.
+    reply: asyncio.Future[dict[str, Any]] | None = None
+    cancel_requested: bool = False
+    shutting_down: bool = False
+
+    def stop(self) -> None:
+        self.cancel_requested = True
+        if self.answering is not None and not self.answering.done():
+            self.answering.cancel()
+
+
+class _Answer:
+    """The visible answer text, assembled from the stream."""
+
+    def __init__(self) -> None:
+        self._segments: list[tuple[str | None, str]] = []
+        self._retracted: set[str] = set()
+
+    def add(self, event: StreamEvent) -> None:
+        metadata = event.metadata or {}
+        call_id = str(metadata["call_id"]) if metadata.get("call_id") else None
+        if event.type == StreamEventType.CONTENT:
+            if call_id is None or metadata.get("call_kind") in ANSWER_BEARING_CALL_KINDS:
+                self._segments.append((call_id, event.content))
+        elif (
+            call_id
+            and metadata.get("trace_kind") == "call_status"
+            and metadata.get("call_state") == "complete"
+            and metadata.get("answer_visible") is False
+        ):
+            # A round whose text was taken back out of the answer.
+            self._retracted.add(call_id)
+
+    @property
+    def text(self) -> str:
+        return clean_thinking_tags(
+            "".join(text for call_id, text in self._segments if call_id not in self._retracted)
+        )
+
+
+def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
+    return [record for row in rows if (record := AttachmentRecord.from_dict(row)) is not None]
+
+
+@dataclass
+class _Outcome:
+    status: str = "completed"
+    error: str = ""
+    failure_code: str = ""
+    retryable: bool = False
+
+
+class TurnRuntime:
+    """The turns running in this process."""
+
+    def __init__(self) -> None:
+        self._executions: dict[str, _Execution] = {}
+        self._background: set[asyncio.Task[Any]] = set()
+        self._accepting = True
+
+    # --- starting -----------------------------------------------------------
+
+    async def start_turn(
+        self,
+        content: str,
+        *,
+        session_id: str | None = None,
+        workspace_id: str | None = None,
+        branch: bool = False,
+        parent_message_id: int | None = None,
+        capability: str = "chat",
+        attachments: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Save the question and start answering it."""
+        self._ensure_accepting()
+        store = get_session_store()
+        records = await self._attached(attachments or [])
+        if session_id:
+            session = await store.get_session(session_id)
+            if session is None:
+                raise TurnRejected("session_not_found", "Conversation not found.")
+        else:
+            try:
+                session = await store.create_session(workspace_id=workspace_id)
+            except LookupError as exc:
+                raise TurnRejected("workspace_not_found", "Workspace not found.") from exc
+        sid = session["id"]
+
+        if branch:
+            parent = parent_message_id
+            if parent is not None and not await store.has_message(sid, parent):
+                raise TurnRejected("message_not_found", "The edited message no longer exists.")
+        else:
+            last = await store.get_last_message(sid)
+            parent = last["id"] if last else None
+
+        turn = await self._begin(store, sid, capability)
+        try:
+            question_id = await store.add_message(
+                sid,
+                "user",
+                content,
+                capability=capability,
+                attachments=[record.to_dict() for record in records],
+                metadata={"turn_id": turn["id"]},
+                parent_message_id=parent,
+            )
+        except Exception:
+            await store.transition_turn(
+                turn["id"], "failed", error="The question could not be saved.", retryable=True
+            )
+            raise
+        self._launch(store, turn, content, question_id, parent, records)
+        return turn
+
+    @staticmethod
+    async def _attached(ids: list[str]) -> list[AttachmentRecord]:
+        if not ids:
+            return []
+        shelf = get_attachment_store()
+        records = [await shelf.get(attachment_id) for attachment_id in dict.fromkeys(ids)]
+        if any(record is None for record in records):
+            raise TurnRejected("attachment_not_found", "An attachment no longer exists.")
+        return [record for record in records if record is not None]
+
+    async def regenerate(self, session_id: str) -> dict[str, Any]:
+        """Answer the conversation's last question again.
+
+        The earlier answer stays beside the new one, so a failed attempt never
+        costs the learner what they already had.
+        """
+        self._ensure_accepting()
+        store = get_session_store()
+        session = await store.get_session(session_id)
+        if session is None:
+            raise TurnRejected("session_not_found", "Conversation not found.")
+        last = await store.get_last_message(session_id)
+        question = last
+        if last and last["role"] == "assistant":
+            question = await store.get_message(session_id, last["parent_message_id"])
+        if question is None or question["role"] != "user":
+            raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
+        turn = await self._begin(store, session_id, question["capability"] or "chat")
+        self._launch(
+            store,
+            turn,
+            question["content"],
+            question["id"],
+            question["parent_message_id"],
+            _records(question["attachments"]),
+        )
+        return turn
+
+    @staticmethod
+    async def _begin(store: ChatStore, session_id: str, capability: str) -> dict[str, Any]:
+        try:
+            return await store.begin_turn(session_id, capability)
+        except SessionArchived as exc:
+            raise TurnRejected("session_archived", "This conversation is archived.") from exc
+
+    def _ensure_accepting(self) -> None:
+        if not self._accepting:
+            raise TurnRejected(SERVER_SHUTDOWN, "The server is restarting. Please try again.")
+
+    def _launch(
+        self,
+        store: ChatStore,
+        turn: dict[str, Any],
+        question: str,
+        question_id: int,
+        parent_id: int | None,
+        attachments: list[AttachmentRecord],
+    ) -> None:
+        from masterly.multi_user.context import get_current_user
+
+        execution = _Execution(
+            turn_id=turn["id"],
+            session_id=turn["session_id"],
+            store=store,
+            capability=turn["capability"],
+            language=get_current_user().language,
+            question=question,
+            question_id=question_id,
+            parent_id=parent_id,
+            attachments=attachments,
+            attachment_store=get_attachment_store(),
+        )
+        self._executions[execution.turn_id] = execution
+        execution.task = asyncio.create_task(self._run(execution), name=f"turn-{turn['id']}")
+
+    # --- running ------------------------------------------------------------
+
+    async def _run(self, execution: _Execution) -> None:
+        answer = _Answer()
+        context = UnifiedContext(
+            session_id=execution.session_id,
+            user_message=execution.question,
+            active_capability=execution.capability,
+            language=execution.language,
+            # What is remembered about the learner joins here (memory_context).
+            runtime=TurnRuntimeContext(
+                turn_id=execution.turn_id,
+                wait_for_user_reply=lambda: self._wait_for_reply(execution),
+            ),
+            metadata={"turn_id": execution.turn_id},
+        )
+        outcome = _Outcome()
+        usage: dict[str, Any] = {}
+        flusher = asyncio.create_task(self._flush_periodically(execution))
+        try:
+            self._publish(
+                execution,
+                StreamEvent(
+                    type=StreamEventType.SESSION,
+                    source="turn_runtime",
+                    metadata={
+                        "session_id": execution.session_id,
+                        "turn_id": execution.turn_id,
+                        "user_message_id": execution.question_id,
+                    },
+                ),
+            )
+            execution.answering = asyncio.create_task(
+                self._answer(execution, context, answer, outcome, usage)
+            )
+            if execution.cancel_requested:
+                execution.answering.cancel()
+            try:
+                await execution.answering
+            except asyncio.CancelledError:
+                outcome.status = "failed" if execution.shutting_down else "cancelled"
+                outcome.failure_code = SERVER_SHUTDOWN if execution.shutting_down else ""
+                outcome.retryable = execution.shutting_down
+                outcome.error = (
+                    "The server restarted during this answer." if execution.shutting_down else ""
+                )
+            except Exception as exc:
+                logger.error("Turn %s failed: %s", execution.turn_id, exc, exc_info=True)
+                self._fail(outcome, exc)
+        finally:
+            flusher.cancel()
+            try:
+                await self._finish(execution, context, answer, outcome, usage)
+            except Exception:
+                logger.exception("Could not save the end of turn %s", execution.turn_id)
+            finally:
+                self._executions.pop(execution.turn_id, None)
+                for queue in execution.subscribers:
+                    queue.put_nowait(None)
+
+    @staticmethod
+    def _fail(outcome: _Outcome, exc: Exception) -> None:
+        from masterly.services.llm.exceptions import LLMConfigError
+
+        outcome.status = "failed"
+        outcome.error = str(exc) or type(exc).__name__
+        if isinstance(exc, LLMConfigError):
+            outcome.failure_code = MODEL_NOT_CONFIGURED
+            return
+        code = getattr(exc, "error_code", None)
+        retryable = getattr(exc, "retryable", None)
+        outcome.failure_code = code if isinstance(code, str) and code else INTERNAL_ERROR
+        outcome.retryable = retryable if isinstance(retryable, bool) else True
+
+    async def _answer(
+        self,
+        execution: _Execution,
+        context: UnifiedContext,
+        answer: _Answer,
+        outcome: _Outcome,
+        usage: dict[str, Any],
+    ) -> None:
+        from masterly.runtime.orchestrator import run_turn
+        from masterly.services.llm.config import get_llm_config
+
+        async def forward(event: StreamEvent) -> None:
+            self._publish(execution, event)
+
+        llm_config = get_llm_config()
+        if execution.parent_id is not None:
+            history = await ContextBuilder(execution.store).build(
+                session_id=execution.session_id,
+                llm_config=llm_config,
+                language=execution.language,
+                on_event=forward,
+                leaf_message_id=execution.parent_id,
+            )
+            context.runtime.citations = CitationLedger(
+                await execution.store.get_branch_sources(
+                    execution.session_id, execution.parent_id
+                )
+            )
+            context.conversation_history = history.conversation_history
+            context.runtime.model_history = history.model_history
+            context.runtime.previous_model_turn = history.previous_model_turn
+        await self._put_attachments(execution, context, llm_config.binding)
+
+        async for event in run_turn(context):
+            if event.type == StreamEventType.DONE:
+                usage.update(event.metadata.get("usage_summary") or {})
+                if event.metadata.get("status") == "failed" and outcome.status != "failed":
+                    outcome.status = "failed"
+                continue
+            answer.add(event)
+            if event.type == StreamEventType.ERROR and event.metadata.get("turn_terminal"):
+                outcome.status = "failed"
+                outcome.error = event.content
+                outcome.failure_code = str(event.metadata.get("error_code") or INTERNAL_ERROR)
+                outcome.retryable = bool(event.metadata.get("retryable", True))
+                # ``_finish`` reports the failure once, with its code.
+                continue
+            if event.type == StreamEventType.TOOL_CALL or event.metadata.get("ask_user_resolved"):
+                # A reload rebuilds the answer from its saved text; this mark
+                # says where in it the tool row, or the learner's reply, belongs.
+                event.metadata.setdefault("assistant_content_offset", len(answer.text))
+            self._publish(execution, event)
+
+    @staticmethod
+    async def _put_attachments(
+        execution: _Execution, context: UnifiedContext, binding: str | None
+    ) -> None:
+        """Give the turn what is attached on its branch of the conversation."""
+        earlier: list[dict[str, Any]] = []
+        if execution.parent_id is not None:
+            earlier = await execution.store.get_branch_attachments(
+                execution.session_id, execution.parent_id
+            )
+        records = [*_records(earlier), *execution.attachments]
+        if not records:
+            return
+        shelf = AttachmentShelf(execution.attachment_store, records)
+        context.runtime.attachments = shelf
+        context.source_manifest = shelf.manifest()
+        text = await shelf.question_text(execution.attachments)
+        if text:
+            context.user_message = f"{context.user_message}\n\n{text}"
+        shown: set[str] = set()
+        if context.runtime.model_history:
+            context.runtime.model_history, shown = await shelf.take_out_images(
+                context.runtime.model_history, anthropic=is_anthropic_binding(binding)
+            )
+        context.attachments = await shelf.images(execution.attachments, shown)
+
+    async def _wait_for_reply(self, execution: _Execution) -> dict[str, Any]:
+        """Hold the turn until the learner answers, or stops it."""
+        # Ready before the card can be answered from anywhere.
+        reply = execution.reply = asyncio.get_running_loop().create_future()
+        try:
+            await execution.store.transition_turn(
+                execution.turn_id, "waiting_input", expected_status="running"
+            )
+            answer = await reply
+        finally:
+            execution.reply = None
+        await execution.store.transition_turn(
+            execution.turn_id, "running", expected_status="waiting_input"
+        )
+        return answer
+
+    async def _finish(
+        self,
+        execution: _Execution,
+        context: UnifiedContext,
+        answer: _Answer,
+        outcome: _Outcome,
+        usage: dict[str, Any],
+    ) -> None:
+        """Save the answer, settle the turn, then announce it."""
+        store = execution.store
+        text = answer.text
+        answer_id: int | None = None
+        try:
+            if text.strip():
+                answer_id = await store.add_message(
+                    execution.session_id,
+                    "assistant",
+                    text,
+                    capability=execution.capability,
+                    metadata=self._answer_metadata(context),
+                    parent_message_id=execution.question_id,
+                )
+                await store.link_turn_message(execution.turn_id, answer_id)
+            elif outcome.status == "completed":
+                outcome.status = "failed"
+                outcome.error = "The model returned an empty answer."
+                outcome.failure_code = "empty_answer"
+                outcome.retryable = True
+        except Exception as exc:
+            logger.exception("Could not save the answer of turn %s", execution.turn_id)
+            outcome.status, outcome.error = "failed", str(exc)
+            outcome.failure_code, outcome.retryable = INTERNAL_ERROR, True
+
+        failure = {
+            key: value
+            for key, value in (
+                ("error_code", outcome.failure_code),
+                ("retryable", outcome.retryable),
+            )
+            if value
+        }
+        if outcome.status == "failed":
+            self._publish(
+                execution,
+                StreamEvent(
+                    type=StreamEventType.ERROR,
+                    source="turn_runtime",
+                    content=outcome.error,
+                    metadata={"turn_terminal": True, "status": "failed", **failure},
+                ),
+            )
+        done = StreamEvent(
+            type=StreamEventType.DONE,
+            source="turn_runtime",
+            metadata={
+                "status": outcome.status,
+                **failure,
+                "user_message_id": execution.question_id,
+                **({"assistant_message_id": answer_id} if answer_id else {}),
+                **({"usage_summary": usage} if usage else {}),
+            },
+        )
+        # Stored first, sent last: whoever sees ``done`` can read it all back.
+        payload = self._number(execution, done)
+        try:
+            await self._flush(execution)
+        except Exception:
+            logger.exception("Could not store the events of turn %s", execution.turn_id)
+        await store.transition_turn(
+            execution.turn_id,
+            outcome.status,
+            error=outcome.error,
+            failure_code=outcome.failure_code,
+            retryable=outcome.retryable,
+        )
+        self._send(execution, payload)
+        if not execution.shutting_down:
+            await self._name_session(execution, text if outcome.status == "completed" else "")
+
+    @staticmethod
+    def _answer_metadata(context: UnifiedContext) -> dict[str, Any] | None:
+        """The answer's sources, and what the next turn replays to the model.
+
+        Only the sources are ever sent to the browser.
+        """
+        state = normalize_provider_response_state(context.runtime.provider_response_state)
+        metadata: dict[str, Any] = {}
+        if state:
+            metadata["provider_response_state"] = state
+        if turn := context.runtime.model_turn:
+            shelf = context.runtime.attachments
+            metadata["model_turn"] = shelf.put_away_images(turn) if shelf else turn
+        if sources := context.runtime.citations.found:
+            metadata["sources"] = sources
+        return metadata or None
+
+    async def _name_session(self, execution: _Execution, answer: str) -> None:
+        """Title a conversation that still has none, after its first turn.
+
+        Without a finished answer the question itself serves, so a stopped or
+        failed start can still be told apart in the list.
+        """
+        try:
+            session = await execution.store.get_session(execution.session_id)
+            if session is None or session["title"] != DEFAULT_TITLE:
+                return
+            title = (
+                await generate_title(execution.question, answer)
+                if answer
+                else fallback_title(execution.question)
+            )
+            if not title or not await execution.store.update_session_title(
+                execution.session_id, title
+            ):
+                return
+            self._publish(
+                execution,
+                StreamEvent(
+                    type=StreamEventType.SESSION_META,
+                    source="turn_runtime",
+                    content=title,
+                    metadata={"title": title, "session_id": execution.session_id},
+                ),
+            )
+            await self._flush(execution)
+        except Exception:
+            logger.warning("Naming session %s failed", execution.session_id, exc_info=True)
+
+    # --- events -------------------------------------------------------------
+
+    @staticmethod
+    def _number(execution: _Execution, event: StreamEvent) -> dict[str, Any]:
+        event.session_id = execution.session_id
+        event.turn_id = execution.turn_id
+        event.seq = len(execution.events) + 1
+        payload = event.to_dict()
+        execution.events.append(payload)
+        return payload
+
+    @staticmethod
+    def _send(execution: _Execution, payload: dict[str, Any]) -> None:
+        for queue in execution.subscribers:
+            queue.put_nowait(payload)
+
+    def _publish(self, execution: _Execution, event: StreamEvent) -> None:
+        self._send(execution, self._number(execution, event))
+
+    async def _flush(self, execution: _Execution) -> None:
+        async with execution.flush_lock:
+            pending = execution.events[execution.persisted :]
+            if pending:
+                await execution.store.append_events(execution.turn_id, pending)
+                execution.persisted += len(pending)
+
+    async def _flush_periodically(self, execution: _Execution) -> None:
+        while True:
+            await asyncio.sleep(_FLUSH_SECONDS)
+            try:
+                # Shielded: cancelling this loop must not cut a write in half.
+                await asyncio.shield(self._track(self._flush(execution)))
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("Storing events of turn %s failed", execution.turn_id, exc_info=True)
+
+    def _track(self, coroutine: Any) -> asyncio.Task[Any]:
+        task = asyncio.create_task(coroutine)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+        return task
+
+    async def subscribe_turn(
+        self, turn_id: str, after_seq: int = 0
+    ) -> AsyncIterator[dict[str, Any]]:
+        """The turn's events after ``after_seq``, until it has nothing more to send.
+
+        Always ends with a ``done``: one is made from the stored turn when the
+        original never got written, e.g. after a crash.
+        """
+        store = get_session_store()
+        turn = await store.get_turn(turn_id)
+        if turn is None:
+            raise TurnRejected("turn_not_found", "Turn not found.")
+        last_seq = after_seq
+        done = False
+
+        execution = self._executions.get(turn_id)
+        if execution is not None:
+            # No await between reading the list and joining it: nothing is missed
+            # and nothing arrives twice.
+            queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+            backlog = [event for event in execution.events if event["seq"] > last_seq]
+            execution.subscribers.append(queue)
+            try:
+                for event in backlog:
+                    done = done or event["type"] == "done"
+                    last_seq = event["seq"]
+                    yield event
+                while (event := await queue.get()) is not None:
+                    if event["seq"] <= last_seq:
+                        continue
+                    done = done or event["type"] == "done"
+                    last_seq = event["seq"]
+                    yield event
+            finally:
+                if queue in execution.subscribers:
+                    execution.subscribers.remove(queue)
+
+        # Not running here: read what is stored, and keep reading while another
+        # process may still be writing it.
+        while True:
+            turn = await store.get_turn(turn_id)
+            for event in await store.get_events(turn_id, after_seq=last_seq):
+                done = done or event["type"] == "done"
+                last_seq = event["seq"]
+                yield event
+            if turn is None or turn["status"] not in ACTIVE_TURN_STATUSES:
+                break
+            await asyncio.sleep(_POLL_SECONDS)
+        if not done:
+            yield self._made_up_done(turn_id, turn, last_seq + 1)
+
+    @staticmethod
+    def _made_up_done(turn_id: str, turn: dict[str, Any] | None, seq: int) -> dict[str, Any]:
+        turn = turn or {}
+        return {
+            "type": "done",
+            "source": "turn_runtime",
+            "stage": "",
+            "content": "",
+            "metadata": {
+                "status": turn.get("status") or "failed",
+                "synthesized": True,
+                "error": turn.get("error") or "",
+                "error_code": turn.get("failure_code") or "",
+                "retryable": bool(turn.get("retryable")),
+                **(
+                    {"assistant_message_id": turn["assistant_message_id"]}
+                    if turn.get("assistant_message_id")
+                    else {}
+                ),
+            },
+            "session_id": turn.get("session_id") or "",
+            "turn_id": turn_id,
+            "seq": seq,
+            "timestamp": time.time(),
+        }
+
+    # --- stopping -----------------------------------------------------------
+
+    async def active_turn(self, session_id: str) -> dict[str, Any] | None:
+        return await get_session_store().get_active_turn(session_id)
+
+    async def cancel_turn(self, turn_id: str) -> bool:
+        """Stop a turn, keeping what it has answered so far."""
+        store = get_session_store()
+        turn = await store.get_turn(turn_id)
+        if turn is None or turn["status"] not in ACTIVE_TURN_STATUSES:
+            return False
+        execution = self._executions.get(turn_id)
+        if execution is None:
+            # Nothing runs it any more; free the conversation.
+            return await store.transition_turn(turn_id, "cancelled")
+        execution.stop()
+        return True
+
+    async def submit_reply(
+        self, turn_id: str, *, text: str = "", answers: list[dict[str, str]] | None = None
+    ) -> bool:
+        """Answer the card a turn waits on; false when it waits for none (any more)."""
+        if await get_session_store().get_turn(turn_id) is None:
+            return False
+        execution = self._executions.get(turn_id)
+        reply = execution.reply if execution is not None else None
+        if reply is None or reply.done():
+            return False
+        reply.set_result({"text": text, "answers": answers or []})
+        return True
+
+    async def close(self, timeout: float = 8.0) -> None:
+        """Stop every turn and wait for what they produced to be saved."""
+        self._accepting = False
+        executions = list(self._executions.values())
+        for execution in executions:
+            execution.shutting_down = True
+            execution.stop()
+        tasks = [execution.task for execution in executions if execution.task is not None]
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout)
+
+
+_runtime: TurnRuntime | None = None
+
+
+def get_turn_runtime() -> TurnRuntime:
+    global _runtime
+    if _runtime is None:
+        _runtime = TurnRuntime()
+    return _runtime
+
+
+async def close_turn_runtime() -> None:
+    global _runtime
+    if _runtime is not None:
+        await _runtime.close()
+    _runtime = None
+
+
+__all__ = ["TurnRejected", "TurnRuntime", "close_turn_runtime", "get_turn_runtime"]

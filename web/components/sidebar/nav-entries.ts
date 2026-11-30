@@ -1,4 +1,4 @@
-import { House, Settings, type LucideIcon } from "lucide-react";
+import { MessageSquarePlus, Settings, type LucideIcon } from "lucide-react";
 
 export interface NavEntry {
   href: string;
@@ -7,11 +7,10 @@ export interface NavEntry {
   icon: LucideIcon;
 }
 
-/**
- * Main entries, in order. Each feature adds its own entry when it is built
- * (chat with F04, learning paths with F08).
- */
-export const PRIMARY_NAV: NavEntry[] = [{ href: "/", label: "Home", icon: House }];
+/** Main entries, in order. Each feature adds its own entry when it is built. */
+export const PRIMARY_NAV: NavEntry[] = [
+  { href: "/", label: "New conversation", icon: MessageSquarePlus },
+];
 
 /** Entries pinned to the bottom of the sidebar. */
 export const SECONDARY_NAV: NavEntry[] = [

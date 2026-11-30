@@ -71,6 +71,8 @@ async def test_configured_task_probe_preserves_the_selected_wire_format(
     assert captured["config"].wire_api == "responses"
     assert captured["config"].api_format == "openai_responses"
     assert captured["kwargs"]["prompt"].startswith("Write a title")
+    # A provider that is down is reported soon, not after minutes of retries.
+    assert captured["kwargs"]["max_retries"] <= 1
     assert any(key in captured["kwargs"] for key in ("max_tokens", "max_completion_tokens"))
     assert not any(event["type"] == "context_window" for event in run.events)
     assert any(event["type"] == "response" for event in run.events)
