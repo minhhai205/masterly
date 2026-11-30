@@ -156,12 +156,16 @@ Mỗi yêu cầu sau khi đăng nhập:
   từ đầu, không nhấp nháy) và tài khoản (để mở trên máy khác vẫn giữ). Lựa chọn
   trong trình duyệt được ưu tiên.
 
+- **Trang đăng nhập, đăng ký luôn bằng tiếng Anh.** Lúc này chưa biết ai đang vào, và
+  trình duyệt có thể còn giữ ngôn ngữ của người dùng trước. Vào xong thì theo ngôn ngữ
+  giao diện của tài khoản.
+
 ## 7. Giao diện
 
 | Màn | Nội dung |
 |---|---|
-| Đăng ký | Tên hiển thị (không bắt buộc), email, mật khẩu, nhập lại mật khẩu, nút tạo tài khoản; liên kết sang đăng nhập |
-| Đăng nhập | Email, mật khẩu, nút đăng nhập; liên kết sang đăng ký |
+| Đăng ký | Tên hiển thị (không bắt buộc), email, mật khẩu, nhập lại mật khẩu, nút tạo tài khoản; liên kết sang đăng nhập; tiếng Anh |
+| Đăng nhập | Email, mật khẩu, nút đăng nhập; liên kết sang đăng ký; tiếng Anh |
 | Khung chung | Thanh bên: trang chủ; cuối thanh là cài đặt, hồ sơ, đăng xuất; thu gọn được; trên điện thoại là ngăn kéo |
 | Trang chủ | Lời chào; chỗ này sau dành cho trò chuyện (F04) và lộ trình (F08) |
 | Hồ sơ | Tên hiển thị, email, vai trò (Chủ nhóm hoặc Người học), ngày tham gia; đổi ảnh đại diện bằng ảnh tải lên hoặc biểu tượng và màu; đăng xuất |

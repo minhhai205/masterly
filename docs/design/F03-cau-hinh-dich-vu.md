@@ -148,6 +148,7 @@ Kiểm tra mô hình:
 3. Web nghe luồng sự kiện và hiện từng bước: địa chỉ gọi tới, câu trả lời mẫu,
    độ dài ngữ cảnh dò được, lỗi nếu có.
 4. Độ dài ngữ cảnh hay số chiều dò được thì chủ nhóm bấm dùng giá trị đó rồi Lưu.
+   Lỗi tạm thời chỉ thử lại một lần, để kết quả hiện sớm thay vì chờ như khi trả lời thật.
 
 Đăng nhập ChatGPT:
 
@@ -211,4 +212,5 @@ Kiểm tra mô hình:
 | Mô hình cho việc nền | Một mô hình chung, hoặc chọn riêng từng việc; hai nhóm Trò chuyện và Lộ trình; chọn là lưu |
 | Mô hình embedding | Như mô hình ngôn ngữ, thêm số chiều |
 | Tìm kiếm | Cấu hình công cụ tìm kiếm web từ nhà cung cấp đã lưu; chạy thử; Lưu |
+| Kết quả kiểm tra | Thành công màu xanh; thất bại màu đỏ kèm dấu cảnh báo và lý do; nhà cung cấp không cho lấy danh sách mô hình thì màu vàng, vì chưa kết luận được kết nối lỗi |
 | Rời trang | Còn mục chưa lưu thì hỏi tiếp tục sửa hay rời đi không lưu |
