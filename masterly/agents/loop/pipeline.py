@@ -366,7 +366,7 @@ class AgenticLoopPipeline:
         )
         return self._prompt_assembler.render(
             stable_blocks,
-            allow_user_override=not bool(context.metadata.get("reply_language_fixed")),
+            fixed_language=bool(context.metadata.get("reply_language_fixed")),
         )
 
     def _build_loop_messages(
