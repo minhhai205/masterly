@@ -74,6 +74,11 @@ def test_ask_follow_and_read_back(client):
         assert ws.receive_json()["status"] == "none"
         ws.send_json({"type": "cancel_turn", "turn_id": turn_id, "command_id": "c1", **V})
         assert ws.receive_json()["accepted"] is False
+        ws.send_json(
+            {"type": "submit_reply", "turn_id": turn_id, "command_id": "c2", "text": "Hi", **V}
+        )
+        ack = ws.receive_json()
+        assert (ack["command_id"], ack["accepted"]) == ("c2", False)
 
     session = client.get(f"/api/v1/sessions/{sid}").json()
     assert session["title"] == "Greeting"
@@ -89,6 +94,7 @@ def test_bad_commands_are_refused_and_the_socket_stays_open(client):
             '{"type": "start_turn", "content": "x"}',
             '{"type": "start_turn", "content": "", "protocol_version": "1.0"}',
             '{"type": "unknown", "protocol_version": "1.0"}',
+            '{"type": "submit_reply", "turn_id": "t", "command_id": "c", "protocol_version": "1.0"}',
         ):
             ws.send_text(bad)
             assert ws.receive_json()["error_code"] == "invalid_command"

@@ -8,7 +8,7 @@ import pytest
 
 from masterly.core.stream import StreamEvent, StreamEventType
 from masterly.db.engine import dispose_engine
-from masterly.multi_user.context import current_user_for, set_current_user
+from masterly.multi_user.context import current_user_for, reset_current_user, set_current_user
 from masterly.runtime import orchestrator
 from masterly.services.llm import config as llm_config_module
 from masterly.services.llm.config import LLMConfig
@@ -312,3 +312,80 @@ def test_sources_are_saved_with_the_answer_and_known_to_the_next_turn(scripted):
         assert await ChatStore(stranger.id).get_branch_sources(sid, answers[1]["id"]) == []
 
     scripted(scenario, finds)
+
+
+async def _asks(context):
+    yield _content("First part. ")
+    yield StreamEvent(
+        type=StreamEventType.TOOL_RESULT,
+        metadata={"tool_metadata": {"ask_user": {"questions": [{"id": "q1", "prompt": "Level?"}]}}},
+    )
+    reply = await context.runtime.wait_for_user_reply()
+    yield StreamEvent(
+        type=StreamEventType.PROGRESS,
+        metadata={"ask_user_resolved": True, "answers": reply["answers"], "reply_preview": reply["text"]},
+    )
+    yield _content(f"Second part for {reply['answers'][0]['text']}.")
+    yield _done()
+
+
+async def _until_waiting(store, turn_id):
+    for _ in range(200):
+        if (await store.get_turn(turn_id))["status"] == "waiting_input":
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the turn never waited")
+
+
+def test_a_paused_turn_takes_one_reply_and_goes_on(scripted):
+    stranger = new_owner()
+
+    async def scenario(runtime, store):
+        turn = await runtime.start_turn("Teach me")
+        await _until_waiting(store, turn["id"])
+        assert (await store.get_active_turn(turn["session_id"]))["id"] == turn["id"]
+        with pytest.raises(ActiveTurnConflict):
+            await runtime.start_turn("Another", session_id=turn["session_id"])
+
+        token = set_current_user(current_user_for(stranger))
+        assert not await runtime.submit_reply(turn["id"], text="not mine")
+        reset_current_user(token)
+
+        answers = [{"questionId": "q1", "text": "Beginner"}]
+        assert await runtime.submit_reply(turn["id"], answers=answers)
+        assert not await runtime.submit_reply(turn["id"], answers=answers)
+        events = await _collect(runtime, turn["id"])
+        assert events[-2]["metadata"]["status"] == "completed"
+        resolved = next(e for e in events if e["metadata"].get("ask_user_resolved"))
+        assert resolved["metadata"]["assistant_content_offset"] == len("First part.")
+        answer = await store.get_last_message(turn["session_id"])
+        assert answer["content"] == "First part. Second part for Beginner."
+        assert not await runtime.submit_reply(turn["id"], text="too late")
+
+        # Later turns read the exchange where it happened.
+        context = await store.get_messages_for_context(turn["session_id"])
+        assert any(e["metadata"].get("ask_user_resolved") for e in context[-1]["events"])
+        # Opening the conversation again still has the card and its answer.
+        saved = (await store.get_messages(turn["session_id"]))[-1]["events"]
+        assert any(e["metadata"].get("ask_user_resolved") for e in saved)
+
+    scripted(scenario, _asks)
+
+
+def test_a_paused_turn_can_be_stopped_or_cut_by_a_restart(scripted):
+    async def scenario(runtime, store):
+        turn = await runtime.start_turn("Teach me")
+        await _until_waiting(store, turn["id"])
+        assert await runtime.cancel_turn(turn["id"])
+        events = await _collect(runtime, turn["id"])
+        assert any(e["metadata"].get("status") == "cancelled" for e in events)
+        assert (await store.get_turn(turn["id"]))["status"] == "cancelled"
+        assert (await store.get_last_message(turn["session_id"]))["content"].strip() == "First part."
+
+        again = await runtime.start_turn("Once more", session_id=turn["session_id"])
+        await _until_waiting(store, again["id"])
+        await runtime.close()
+        after = await store.get_turn(again["id"])
+        assert after["status"] == "failed" and after["failure_code"] == "server_shutdown"
+
+    scripted(scenario, _asks)

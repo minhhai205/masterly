@@ -25,6 +25,7 @@ from masterly.services.session.turn_protocol import (
     Ping,
     Regenerate,
     StartTurn,
+    SubmitReply,
     SubscribeTurn,
     Unsubscribe,
     parse_command,
@@ -108,23 +109,45 @@ class _Connection:
                     }
                 )
             case CancelTurn():
-                accepted = await self.turns.cancel_turn(command.turn_id)
-                await self.send(
-                    {
-                        "type": "command_ack",
-                        "command_id": command.command_id,
-                        "command_type": command.type,
-                        "turn_id": command.turn_id,
-                        "accepted": accepted,
-                    }
+                await self._acknowledge(command, await self.turns.cancel_turn(command.turn_id))
+            case SubmitReply():
+                if not await self._signed_in():
+                    return
+                accepted = await self.turns.submit_reply(
+                    command.turn_id,
+                    text=command.text,
+                    answers=[
+                        {"questionId": answer.question_id, "text": answer.text}
+                        for answer in command.answers
+                    ],
                 )
+                await self._acknowledge(command, accepted)
+
+    async def _acknowledge(self, command: CancelTurn | SubmitReply, accepted: bool) -> None:
+        await self.send(
+            {
+                "type": "command_ack",
+                "command_id": command.command_id,
+                "command_type": command.type,
+                "turn_id": command.turn_id,
+                "accepted": accepted,
+            }
+        )
+
+    async def _signed_in(self) -> bool:
+        """Whether the account still stands; closes the connection if not.
+
+        A connection can outlive its account: check again before spending the
+        group's model on it.
+        """
+        if await still_signed_in():
+            return True
+        await self.refuse("not_signed_in", "Please sign in again.")
+        await self.ws.close(code=4001)
+        return False
 
     async def _start(self, command: StartTurn | Regenerate) -> None:
-        # A connection can outlive its account: check again before spending
-        # the group's model on it.
-        if not await still_signed_in():
-            await self.refuse("not_signed_in", "Please sign in again.")
-            await self.ws.close(code=4001)
+        if not await self._signed_in():
             return
         session_id = command.session_id or ""
         try:

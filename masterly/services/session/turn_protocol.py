@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from masterly.tools.ask_user import MAX_QUESTIONS
 
 PROTOCOL_VERSION: Literal["1.0"] = "1.0"
 MAX_MESSAGE_CHARS = 100_000
+MAX_REPLY_CHARS = 4000
 
 
 class _Command(BaseModel):
@@ -67,6 +70,31 @@ class CancelTurn(_Command):
     command_id: str = Field(min_length=1)
 
 
+class ReplyAnswer(BaseModel):
+    """The answer to one question of a card; empty text skips it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=200)
+    text: str = Field(default="", max_length=MAX_REPLY_CHARS)
+
+
+class SubmitReply(_Command):
+    """Answer the questions a turn is paused on: each of them, or in one text."""
+
+    type: Literal["submit_reply"]
+    turn_id: str = Field(min_length=1)
+    command_id: str = Field(min_length=1)
+    text: str = Field(default="", max_length=MAX_REPLY_CHARS)
+    answers: list[ReplyAnswer] = Field(default_factory=list, max_length=MAX_QUESTIONS)
+
+    @model_validator(mode="after")
+    def _says_something(self) -> SubmitReply:
+        if not self.answers and not self.text.strip():
+            raise ValueError("a reply needs a text or answers")
+        return self
+
+
 class CheckActiveTurn(_Command):
     type: Literal["check_active_turn"]
     session_id: str = Field(min_length=1)
@@ -77,7 +105,14 @@ class Ping(_Command):
 
 
 Command = Annotated[
-    StartTurn | Regenerate | SubscribeTurn | Unsubscribe | CancelTurn | CheckActiveTurn | Ping,
+    StartTurn
+    | Regenerate
+    | SubscribeTurn
+    | Unsubscribe
+    | CancelTurn
+    | SubmitReply
+    | CheckActiveTurn
+    | Ping,
     Field(discriminator="type"),
 ]
 
@@ -96,6 +131,7 @@ __all__ = [
     "Ping",
     "Regenerate",
     "StartTurn",
+    "SubmitReply",
     "SubscribeTurn",
     "Unsubscribe",
     "parse_command",
