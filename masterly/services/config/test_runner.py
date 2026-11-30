@@ -69,6 +69,11 @@ class TestRun:
             return self.events[start:]
 
 
+# A test answers soon whether the model works: waiting out an outage, as a real
+# question does, would leave the owner watching it run for minutes.
+_PROBE_RETRY: dict[str, Any] = {"max_retries": 1, "retry_delay": 1.0}
+
+
 class ConfigTestRunner:
     _instance: "ConfigTestRunner | None" = None
 
@@ -252,6 +257,7 @@ class ConfigTestRunner:
             system_prompt="This is a connection test. Respond briefly.",
             temperature=temperature,
             **token_kwargs,
+            **_PROBE_RETRY,
         )
         snippet = (response or "").strip()
         run.emit("response", "Received LLM response.", snippet=snippet[:400])
@@ -322,6 +328,7 @@ class ConfigTestRunner:
             ),
             system_prompt="You write very short conversation titles.",
             **token_kwargs,
+            **_PROBE_RETRY,
         )
         snippet = (response or "").strip()
         run.emit("response", "Received task model response.", snippet=snippet[:400])
