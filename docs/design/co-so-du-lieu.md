@@ -164,7 +164,7 @@ và chú thích nguồn (cuộc trò chuyện, ghi chép hay tài liệu đã si
 | parent_id | bigint, FK `messages` | Tin nhắn trước trên cùng nhánh (sửa tin nhắn thì rẽ nhánh) |
 | role | text | `user` hoặc `assistant` |
 | content | text | |
-| extra | jsonb | Các bước hiển thị kèm, nguồn trích dẫn, tệp đính kèm |
+| extra | jsonb | Nguồn trích dẫn, bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
 | created_at | timestamptz | |
 
 `turns`: một lượt hỏi đáp đang chạy hoặc đã xong.
