@@ -298,7 +298,10 @@ class ContextBuilder:
         target_tokens = max(1, int(summary_budget * 0.8))
         # The summary is replayed on every later turn, so the language it is
         # written in keeps steering the answer.
-        summary_language = language_label(language)
+        summary_language = (
+            "the language the user writes in (Vietnamese or English; the more recent one if "
+            f"they used both), or {language_label(language)} when that cannot be told"
+        )
         system_prompt = (
             "You maintain a running summary of a conversation so future turns can "
             "continue seamlessly. Rewrite the summary from the material provided, "
