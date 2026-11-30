@@ -1,3 +1,4 @@
+import type { Attachment } from "./attachments";
 import type { EventMetadata, Source, TurnEvent } from "./protocol";
 import { withSources, NO_SOURCES, type SourceMap } from "./citations";
 import { applyStep, settle, type ToolStep } from "./steps";
@@ -20,6 +21,8 @@ export interface ChatMessage {
   /** On an answer: the tools it used and the web pages they found. */
   steps?: ToolStep[];
   sources?: Source[];
+  /** On a question: what it came with. */
+  attachments?: Attachment[];
 }
 
 /** The answer being written. */
@@ -133,10 +136,11 @@ export function addQuestion(
   content: string,
   parentId: number | null,
   id: number,
+  attachments: Attachment[] = [],
 ): Conversation {
   return {
     ...conversation,
-    messages: [...conversation.messages, { id, role: "user", content, parentId }],
+    messages: [...conversation.messages, { id, role: "user", content, parentId, attachments }],
     selected: { ...conversation.selected, [key(parentId)]: id },
   };
 }

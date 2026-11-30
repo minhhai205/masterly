@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { ChevronRight, FileText, Globe, Loader2, TriangleAlert } from "lucide-react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { citedSources, NO_SOURCES, siteOf, type SourceMap } from "@/features/chat/citations";
@@ -27,28 +28,32 @@ function SourceLink({ source }: { source: Source }) {
   );
 }
 
+function stepLabel(step: ToolStep, page: string, t: TFunction): string {
+  if (step.tool === "read_attachment") {
+    const name = step.attachment ?? "";
+    if (step.state === "failed") return t("Could not read the attachment");
+    if (step.state === "running") return t("Reading the attachment…");
+    if (step.state === "stopped") return t("Stopped reading the attachment");
+    return t("Read {{page}}", { page: name });
+  }
+  if (step.tool === "web_fetch") {
+    if (step.state === "failed") return t("Could not read {{page}}", { page });
+    if (step.state === "running") return t("Reading {{page}}…", { page });
+    if (step.state === "stopped") return t("Stopped reading {{page}}", { page });
+    return t("Read {{page}}", { page });
+  }
+  const query = step.input;
+  if (step.state === "failed") return t("Could not search for “{{query}}”", { query });
+  if (step.state === "running") return t("Searching the web for “{{query}}”…", { query });
+  if (step.state === "stopped") return t("Stopped searching for “{{query}}”", { query });
+  return t("Searched the web for “{{query}}”", { query });
+}
+
 function StepRow({ step }: { step: ToolStep }) {
   const { t } = useTranslation();
-  const reading = step.tool === "web_fetch";
+  const reading = step.tool !== "web_search";
   const page = step.sources[0]?.title || siteOf(step.input);
-  let label: string;
-  if (step.state === "failed") {
-    label = reading
-      ? t("Could not read {{page}}", { page })
-      : t("Could not search for “{{query}}”", { query: step.input });
-  } else if (step.state === "running") {
-    label = reading
-      ? t("Reading {{page}}…", { page })
-      : t("Searching the web for “{{query}}”…", { query: step.input });
-  } else if (step.state === "stopped") {
-    label = reading
-      ? t("Stopped reading {{page}}", { page })
-      : t("Stopped searching for “{{query}}”", { query: step.input });
-  } else {
-    label = reading
-      ? t("Read {{page}}", { page })
-      : t("Searched the web for “{{query}}”", { query: step.input });
-  }
+  const label = stepLabel(step, page, t);
   const Icon =
     step.state === "running"
       ? Loader2
@@ -60,7 +65,7 @@ function StepRow({ step }: { step: ToolStep }) {
   const row = (
     <>
       <Icon size={14} className={`shrink-0 ${step.state === "running" ? "animate-spin" : ""}`} />
-      <span className="min-w-0 truncate" title={step.input}>
+      <span className="min-w-0 truncate" title={label}>
         {label}
       </span>
       {!reading && step.state === "done" && (

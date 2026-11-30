@@ -9,6 +9,7 @@ export type Command =
       session_id?: string;
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
+      attachments?: string[];
     }
   | { type: "regenerate"; session_id: string }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
@@ -43,7 +44,7 @@ export interface EventMetadata {
   /** Where in the answer, in characters, a tool call belongs. */
   assistant_content_offset?: number;
   tool_call_id?: string;
-  tool_metadata?: { sources?: Source[]; unavailable?: string; ask_user?: AskCard };
+  tool_metadata?: { sources?: Source[]; unavailable?: string; ask_user?: AskCard; attachment?: string };
   /** A card still being written, under the call it will be dispatched as. */
   ask_user_draft?: AskCard;
   draft_call_id?: string;
