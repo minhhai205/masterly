@@ -30,6 +30,7 @@ dependencies = [
     "json-repair>=0.57.0,<1.0.0",
     "jinja2>=3.1.0",
     "ddgs>=9.9.1",
+    "tiktoken>=0.7",
     # Database
     "sqlalchemy[asyncio]>=2.0.30",
     "asyncpg>=0.29",
@@ -49,6 +50,10 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["masterly*"]
+
+# Prompt packs and tool descriptions ship next to the code that reads them.
+[tool.setuptools.package-data]
+"*" = ["**/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
