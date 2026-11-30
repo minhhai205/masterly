@@ -71,9 +71,10 @@ _default_registry: ToolRegistry | None = None
 def get_tool_registry() -> ToolRegistry:
     global _default_registry
     if _default_registry is None:
+        from masterly.tools.ask_user import AskUserTool
         from masterly.tools.web_search import WebFetchTool, WebSearchTool
 
         _default_registry = ToolRegistry()
-        for tool in (WebSearchTool(), WebFetchTool()):
+        for tool in (WebSearchTool(), WebFetchTool(), AskUserTool()):
             _default_registry.register(tool)
     return _default_registry

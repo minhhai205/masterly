@@ -57,6 +57,8 @@ logger = logging.getLogger(__name__)
 # Exploring-loop budget: max LLM rounds in one turn's loop. A round without
 # tool calls ends the loop early — that is the normal exit.
 DEFAULT_MAX_ROUNDS = 8
+# How much of a free-text reply later turns and the page still see.
+MAX_REPLY_PREVIEW_CHARS = 4000
 CONTEXT_WINDOW_GUARD_RATIO = 0.9
 # Provider image token accounting varies by model and resolution. Reserve a
 # conservative amount for each image instead of treating source pixels as free.
@@ -791,7 +793,7 @@ class AgenticLoopPipeline:
             "trace_kind": "user_reply",
             "ask_user_resolved": True,
             "ask_user_tool_call_id": dispatch.pause_tool_call_id,
-            "reply_preview": (reply_text or "")[:200],
+            "reply_preview": (reply_text or "")[:MAX_REPLY_PREVIEW_CHARS],
         }
         if answers:
             meta["answers"] = list(answers)
