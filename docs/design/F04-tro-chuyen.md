@@ -1,15 +1,11 @@
 # F04 – Trò chuyện với AI: ghi chú thiết kế
 
-Ghi chú này viết dần theo từng phần của F04, làm nguyên liệu cho chương 3 (thiết kế).
+Ghi chú này viết trong lúc làm F04, làm nguyên liệu cho chương 3 (thiết kế).
 F04 dựng lượt hỏi đáp mà các chức năng sau dùng lại: học theo lộ trình (F08, F09) chạy
 trên cùng vòng trả lời, chỉ thêm công cụ và lời dẫn riêng. Thiết kế các bảng nằm ở
 `docs/design/co-so-du-lieu.md`; lớp gọi dịch vụ AI ở `docs/design/F03-cau-hinh-dich-vu.md`.
 
 Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
-
-Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
-chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn, AI
-hỏi lại người học, ngôn ngữ trả lời, đính kèm.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -21,16 +17,18 @@ Trình duyệt
    ▼
 Backend
    ├─ Router trò chuyện (/ws): nhận lệnh, gửi sự kiện của lượt
-   ├─ Router cuộc trò chuyện (/api/v1/sessions): đọc danh sách, mở, tìm kiếm
-   ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
-   ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt
-   ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu có, viết câu trả lời
+   ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, lưu trữ
    ├─ Router đính kèm (/api/v1/attachments): tải lên, tải về, bỏ
-   ├─ Kho đính kèm: tệp gốc, phần chữ, bản ghi; công cụ đọc đính kèm
-   ├─ Công cụ web: tìm trên web, đọc một trang; đánh số nguồn
-   └─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
-   ▼                                          (công cụ web ra Internet)
-PostgreSQL: sessions, messages, turns, turn_events      Lớp lưu tệp: đính kèm
+   ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
+   ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt; mục đính kèm
+   ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu cần, viết câu trả lời
+   │     └─ Công cụ: tìm web, đọc trang, đọc đính kèm, hỏi lại người học
+   ├─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
+   └─ Kho đính kèm: tệp gốc, phần chữ, bản ghi của một tài khoản
+   ▼
+PostgreSQL: sessions, messages, turns, turn_events
+Lớp lưu tệp: mục đính kèm
+Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 ```
 
 - REST dùng để đọc những gì đã lưu. WebSocket dùng để chạy lượt: backend đẩy sự kiện
@@ -44,31 +42,32 @@ PostgreSQL: sessions, messages, turns, turn_events      Lớp lưu tệp: đính
 |---|---|---|
 | Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
 | Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, lưu trữ, khôi phục cuộc trò chuyện; xem các bước phía sau một câu trả lời |
-| Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
+| Router đính kèm | API | Nhận tệp, sao lại một cuộc trò chuyện cũ, trả tệp gốc, bỏ mục chưa gửi |
+| Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, chờ người học, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
 | Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
 | Ghép ngữ cảnh | Dịch vụ | Chọn phần lịch sử gửi cho mô hình theo nhánh đang hỏi; tóm tắt phần cũ |
-| Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
+| Kệ đính kèm | Dịch vụ | Các mục đính kèm trên nhánh đang hỏi: liệt kê, chữ đi cùng câu hỏi, đọc từng phần, ảnh |
 | Vòng trả lời | Dịch vụ | Một vòng lặp cho mỗi câu hỏi: gọi mô hình, chạy công cụ được gọi, lặp tới khi mô hình viết câu trả lời (tối đa 8 vòng theo mặc định) |
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
 | Công cụ tìm web | Dịch vụ | Tìm bằng dịch vụ chủ nhóm đã chọn (F03), trả về các kết quả có số; dịch vụ lỗi thì chuyển sang dịch vụ khác đã cấu hình |
 | Công cụ đọc trang | Dịch vụ | Tải một trang công khai, lấy phần nội dung chính thành Markdown |
-| Router đính kèm | API | Nhận tệp, sao lại một cuộc trò chuyện cũ, trả tệp gốc, bỏ mục chưa gửi |
-| Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lưu theo tài khoản qua lớp lưu tệp |
-| Bộ rút chữ | Tiến trình riêng | PDF, Word, PowerPoint, Excel, văn bản và mã nguồn; giữ dấu trang |
-| Kệ đính kèm | Dịch vụ | Các mục đính kèm trên nhánh đang hỏi: liệt kê, chữ đi cùng câu hỏi, đọc từng phần, ảnh |
+| Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
 | Công cụ đọc đính kèm | Dịch vụ | Đọc từ một trang, một vị trí, hoặc quanh một cụm từ |
 | Công cụ hỏi lại | Dịch vụ | Kiểm tra và chuẩn hóa thẻ câu hỏi (1–4 câu, mỗi câu có lựa chọn), yêu cầu dừng lượt |
-| Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
+| Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lưu theo tài khoản qua lớp lưu tệp |
+| Bộ rút chữ | Tiến trình riêng | PDF, Word, PowerPoint, Excel, văn bản và mã nguồn; giữ dấu trang |
+| Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
 | Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
-| Bảng đính kèm | Web | Danh sách loại nguồn (tệp, cuộc trò chuyện cũ); thu nhỏ ảnh trước khi gửi; kéo thả, dán |
-| Thẻ câu hỏi | Web | Hiện dần khi mô hình đang viết, nhận lựa chọn, rồi hiện lại những gì đã trả lời |
-| Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
+| Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
+| Thẻ câu hỏi | Web | Hiện dần khi mô hình đang viết, nhận lựa chọn, rồi hiện lại những gì đã trả lời |
+| Bảng đính kèm | Web | Danh sách loại nguồn (tệp, cuộc trò chuyện cũ); thu nhỏ ảnh trước khi gửi; kéo thả, dán |
 
-Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06), bảng đính kèm
-(tài liệu F07, ghi chép F14), phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
+Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06); thêm loại nguồn vào bảng
+đính kèm (tài liệu F07, ghi chép F14); phần mở rộng của vòng trả lời (công cụ, lời dẫn
+riêng) cho lộ trình.
 
 ## 3. Dữ liệu
 
@@ -117,18 +116,18 @@ nhắn riêng.
 
 ### 4.1. REST
 
-Mọi đường cần phiên đăng nhập; cuộc trò chuyện của tài khoản khác trả về 404.
+Mọi đường cần phiên đăng nhập; cuộc trò chuyện hay mục đính kèm của tài khoản khác trả về
+404.
 
 | Đường API | Vào | Ra |
 |---|---|---|
 | `GET /api/v1/sessions` | không gian học (tùy chọn), phân trang | cuộc trò chuyện chưa lưu trữ, mới nhất trước |
 | `GET /api/v1/sessions/search` | từ khóa | cuộc trò chuyện có tên hoặc tin nhắn chứa từ khóa, kèm đoạn trích |
 | `GET /api/v1/sessions/archived` | không gian học (tùy chọn), phân trang | cuộc trò chuyện đã lưu trữ, mới lưu trữ trước |
-| `POST /api/v1/sessions/{id}/archive` | | đã lưu trữ; đang có câu trả lời được viết thì 409 |
+| `POST /api/v1/sessions/{id}/archive` | | đã lưu trữ; lượt chưa xong (kể cả đang chờ người học) thì 409 |
 | `POST /api/v1/sessions/{id}/restore` | | đã khôi phục |
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
-
 | `POST /api/v1/attachments` | tệp | bản ghi; bị từ chối thì kèm mã lý do (trống, quá lớn, loại chưa hỗ trợ, không đọc được, có mật khẩu, không có chữ) |
 | `POST /api/v1/attachments/conversation` | cuộc trò chuyện | bản ghi của bản sao |
 | `GET /api/v1/attachments/{id}` | | tệp gốc |
@@ -154,16 +153,22 @@ Sự kiện chính của một lượt: `session` (mã cuộc trò chuyện, lư
 lượt, kèm mã), `done` (trạng thái cuối, mã câu trả lời), `session_meta` (tên mới của
 cuộc trò chuyện, có thể đến sau `done`).
 
-Sự kiện của công cụ web: `tool_call` mang tên công cụ, từ khóa hoặc địa chỉ, và vị trí
-trong câu trả lời; `tool_result` mang kết quả có thành công không, các nguồn tìm được,
-và dịch vụ tìm kiếm không trả lời nếu phải dùng dịch vụ khác. Khi mở lại cuộc trò
-chuyện, nội dung `tool_result` được cắt ngắn vì giao diện chỉ cần các nguồn.
+Sự kiện của công cụ: `tool_call` mang tên công cụ, từ khóa, địa chỉ hoặc mục được đọc, và
+vị trí trong câu trả lời; `tool_result` mang kết quả có thành công không, các nguồn tìm
+được hoặc tên mục đã đọc, và dịch vụ tìm kiếm không trả lời nếu phải dùng dịch vụ khác.
+Khi mở lại cuộc trò chuyện, nội dung `tool_result` được cắt còn 500 ký tự vì giao diện
+không cần.
 
 Sự kiện của thẻ câu hỏi: `progress` mang thẻ đang viết dở, `tool_result` mang thẻ hoàn
 chỉnh, `progress` mang câu trả lời đã nhận.
 
-Lỗi từ chối: `turn_active`, `session_not_found`, `session_archived`,
-`message_not_found`, `attachment_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
+Lỗi từ chối:
+
+| Khi | Mã |
+|---|---|
+| Lệnh sai | `invalid_command`, `internal_error` |
+| Bắt đầu lượt | `turn_active`, `session_not_found`, `session_archived`, `workspace_not_found`, `message_not_found`, `attachment_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown` |
+| Theo dõi lượt | `turn_not_found`, `subscription_failed` |
 
 ## 5. Luồng chính
 
@@ -179,34 +184,41 @@ Hỏi và nhận câu trả lời:
 5. Xong thì lưu câu trả lời, ghi hết sự kiện, chốt trạng thái lượt, rồi mới gửi `done`.
 6. Cuộc trò chuyện chưa có tên thì đặt tên và gửi `session_meta`.
 
-Tải lại trang hoặc mất kết nối:
+Ghép ngữ cảnh:
 
-1. Web đọc cuộc trò chuyện qua REST; còn lượt đang chạy thì gửi `subscribe_turn` từ
-   `seq` cuối đã có (tải lại trang thì từ đầu).
-2. Backend gửi các sự kiện còn thiếu rồi gửi tiếp sự kiện mới, không lặp, không hụt.
-3. Lượt không còn chạy ở tiến trình này thì đọc từ cơ sở dữ liệu. Thiếu `done` (máy chủ
-   từng bị ngắt đột ngột) thì backend tạo một `done` từ trạng thái đã lưu.
-4. Câu hỏi đã gửi mà chưa được xác nhận khi mất kết nối thì trả lại ô nhập, và tải lại
-   cuộc trò chuyện để biết máy chủ đã nhận hay chưa.
+1. Lấy các tin nhắn từ đầu tới tin nhắn cha của câu hỏi, chỉ theo một nhánh.
+2. Lịch sử dùng tối đa 35% cửa sổ ngữ cảnh của mô hình và không quá 131.072 token.
+3. Vượt ngân sách thì tóm tắt phần cũ, giữ nguyên văn phần gần nhất; bản tóm tắt lưu
+   cùng cuộc trò chuyện và dùng lại ở lượt sau. Bản tóm tắt thuộc nhánh khác thì bỏ,
+   tóm tắt lại.
+4. Tóm tắt lỗi thì lượt đó tạm bỏ bớt phần cũ, không đánh dấu là đã tóm tắt.
+5. Cùng với lịch sử là danh sách mục đính kèm của nhánh. Trong một lượt, khi yêu cầu gần
+   đầy cửa sổ (90%) thì bỏ bớt kết quả công cụ cũ của lượt đó.
 
-Dừng: web gửi `cancel_turn`; backend hủy phần đang gọi mô hình, lưu phần đã viết, chốt
-lượt `cancelled`. Cuộc trò chuyện dùng tiếp được ngay.
+Ngôn ngữ trả lời:
 
-Máy chủ tắt hoặc khởi động lại:
+1. Câu trả lời và thẻ câu hỏi viết bằng ngôn ngữ của câu hỏi mới nhất, tiếng Việt hoặc
+   tiếng Anh, xét theo lời của người học. Đoạn trích, trang web, mã không làm đổi ngôn
+   ngữ.
+2. Câu hỏi không có chữ để nhận ra (chỉ có công thức, mã) thì giữ ngôn ngữ của cuộc trò
+   chuyện; là câu đầu tiên thì dùng ngôn ngữ giao diện.
+3. Người học yêu cầu rõ một ngôn ngữ thì dùng ngôn ngữ đó cho tới khi yêu cầu khác.
+4. Tên cuộc trò chuyện và bản tóm tắt cũng theo ngôn ngữ của người học.
 
-1. Khi tắt bình thường, backend không nhận lượt mới, dừng các lượt, chờ tối đa 8 giây
-   để lưu phần đã viết; lượt thành `failed`, thử lại được.
-2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
-   không bị kẹt.
+Đính kèm:
 
-Xem lại và lưu trữ:
-
-1. Thanh bên hiện các cuộc trò chuyện của không gian học đang mở, hoạt động gần nhất
-   trước, mỗi lần 30. Cuộc trò chuyện đang được trả lời có dấu chấm.
-2. Đặt câu hỏi thì cuộc trò chuyện lên đầu danh sách; đặt tên thì giữ nguyên chỗ. Danh
-   sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
-3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
-   Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
+1. Chọn tệp thì web tải lên ngay. Backend nhận loại ảnh theo nội dung, loại tài liệu
+   theo đuôi; rút chữ trong một tiến trình riêng rồi trả bản ghi. Mục lỗi hiện lý do và
+   phải bỏ đi mới gửi được câu hỏi.
+2. Câu hỏi gửi kèm mã các mục. Sửa câu hỏi hay trả lời lại thì các mục đi theo.
+3. Chữ của các mục đi cùng câu hỏi, nguyên vẹn khi tổng không quá 16.000 ký tự; mục dài
+   hơn chỉ có 2.000 ký tự đầu.
+4. Ở mọi lượt sau trên nhánh, mô hình nhận danh sách các mục và tự mở phần cần đọc, mỗi
+   lần tối đa 12.000 ký tự. Phần đã gửi hay đã đọc còn trong lịch sử cho tới khi được
+   tóm tắt.
+5. Ảnh gửi thẳng cho mô hình và giữ trong tầm nhìn ở các lượt sau, 6 ảnh mới nhất.
+   Mô hình không nhận ảnh thì lượt đó chạy lại không có ảnh.
+6. Cuộc trò chuyện cũ được sao lại lúc đính kèm, theo nhánh mới nhất của nó.
 
 Tìm kiếm web:
 
@@ -235,40 +247,39 @@ AI hỏi lại:
 5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
 6. Các lượt sau thấy câu hỏi và câu trả lời ở đúng chỗ của chúng trong lịch sử.
 
-Đính kèm:
+Dừng: web gửi `cancel_turn`; backend hủy phần đang gọi mô hình, đang chạy công cụ hoặc
+đang chờ người học, lưu phần đã viết, chốt lượt `cancelled`. Cuộc trò chuyện dùng tiếp
+được ngay.
 
-1. Chọn tệp thì web tải lên ngay. Backend nhận loại ảnh theo nội dung, loại tài liệu
-   theo đuôi; rút chữ trong một tiến trình riêng rồi trả bản ghi. Mục lỗi hiện lý do và
-   phải bỏ đi mới gửi được câu hỏi.
-2. Câu hỏi gửi kèm mã các mục. Sửa câu hỏi hay trả lời lại thì các mục đi theo.
-3. Chữ của các mục đi cùng câu hỏi, nguyên vẹn khi tổng không quá 16.000 ký tự; mục dài
-   hơn chỉ có 2.000 ký tự đầu.
-4. Ở mọi lượt sau trên nhánh, mô hình nhận danh sách các mục và tự mở phần cần đọc, mỗi
-   lần tối đa 12.000 ký tự.
-5. Ảnh gửi thẳng cho mô hình và giữ trong tầm nhìn ở các lượt sau, 6 ảnh mới nhất.
-   Mô hình không nhận ảnh thì lượt đó chạy lại không có ảnh.
-6. Cuộc trò chuyện cũ được sao lại lúc đính kèm, theo nhánh mới nhất của nó.
+Tải lại trang hoặc mất kết nối:
 
-Ngôn ngữ trả lời:
+1. Web đọc cuộc trò chuyện qua REST; còn lượt đang chạy thì gửi `subscribe_turn` từ
+   `seq` cuối đã có (tải lại trang thì từ đầu).
+2. Backend gửi các sự kiện còn thiếu rồi gửi tiếp sự kiện mới, không lặp, không hụt.
+3. Lượt không còn chạy ở tiến trình này thì đọc từ cơ sở dữ liệu. Thiếu `done` (máy chủ
+   từng bị ngắt đột ngột) thì backend tạo một `done` từ trạng thái đã lưu.
+4. Câu hỏi đã gửi mà chưa được xác nhận khi mất kết nối thì trả lại ô nhập, và tải lại
+   cuộc trò chuyện để biết máy chủ đã nhận hay chưa.
 
-1. Câu trả lời và thẻ câu hỏi viết bằng ngôn ngữ của câu hỏi mới nhất, tiếng Việt hoặc
-   tiếng Anh, xét theo lời của người học. Đoạn trích, trang web, mã không làm đổi ngôn
-   ngữ.
-2. Câu hỏi không có chữ để nhận ra (chỉ có công thức, mã) thì giữ ngôn ngữ của cuộc trò
-   chuyện; là câu đầu tiên thì dùng ngôn ngữ giao diện.
-3. Người học yêu cầu rõ một ngôn ngữ thì dùng ngôn ngữ đó cho tới khi yêu cầu khác.
-4. Tên cuộc trò chuyện và bản tóm tắt cũng theo ngôn ngữ của người học.
+Máy chủ tắt hoặc khởi động lại:
 
-Ghép ngữ cảnh:
+1. Khi tắt bình thường, backend không nhận lượt mới, dừng các lượt, chờ tối đa 8 giây
+   để lưu phần đã viết; lượt thành `failed`, thử lại được.
+2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
+   không bị kẹt.
 
-1. Lấy các tin nhắn từ đầu tới tin nhắn cha của câu hỏi, chỉ theo một nhánh.
-2. Lịch sử dùng tối đa 35% cửa sổ ngữ cảnh của mô hình và không quá 131.072 token.
-3. Vượt ngân sách thì tóm tắt phần cũ, giữ nguyên văn phần gần nhất; bản tóm tắt lưu
-   cùng cuộc trò chuyện và dùng lại ở lượt sau. Bản tóm tắt thuộc nhánh khác thì bỏ,
-   tóm tắt lại.
-4. Tóm tắt lỗi thì lượt đó tạm bỏ bớt phần cũ, không đánh dấu là đã tóm tắt.
+Xem lại và lưu trữ:
+
+1. Thanh bên hiện các cuộc trò chuyện của không gian học đang mở, hoạt động gần nhất
+   trước, mỗi lần 30. Cuộc trò chuyện đang được trả lời có dấu chấm.
+2. Đặt câu hỏi thì cuộc trò chuyện lên đầu danh sách; đặt tên thì giữ nguyên chỗ. Danh
+   sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
+3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
+   Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
 
 ## 6. Quyết định thiết kế
+
+### 6.1. Lượt và kết nối
 
 - **Lượt tách khỏi kết nối.** Nếu lượt sống trong kết nối thì tải lại trang là mất câu
   trả lời đang viết và vẫn tốn tiền gọi mô hình. Tác vụ riêng cùng sự kiện đánh số cho
@@ -280,12 +291,23 @@ Ghép ngữ cảnh:
 - **Một cuộc trò chuyện một lượt.** Hai lượt song song sẽ trộn ngữ cảnh của nhau. Ràng
   buộc đặt ở cơ sở dữ liệu (chỉ mục duy nhất có điều kiện), nên đúng cả khi có nhiều
   tiến trình.
-- **Trả lời lại và sửa câu hỏi không xóa bản cũ.** Bản mới nằm cạnh bản cũ, nên lần
-  trả lời lại bị lỗi không làm mất câu trả lời đang có, và người học so sánh được.
 - **Chạy trong một tiến trình, không điều phối nhiều tiến trình.** Khóa thuê và hàng
   đợi lệnh dùng chung thêm một dịch vụ phải vận hành mà quy mô hiện tại không cần. Đổi
   lại, dừng lượt chỉ có tác dụng ở tiến trình đang chạy lượt đó; chạy nhiều tiến trình
   thì phải thêm phần này.
+- **Giữ kết nối bằng tín hiệu 25 giây.** Nginx ngắt kết nối im lặng quá 300 giây; tín
+  hiệu cũng giúp web nhận ra kết nối đã chết.
+- **Ký tự NUL bị loại trước khi lưu**, vì PostgreSQL không nhận và một ký tự như vậy
+  làm hỏng cả lượt.
+
+### 6.2. Cuộc trò chuyện
+
+- **Kho trò chuyện gắn với tài khoản.** Mọi câu truy vấn lọc qua không gian học của tài
+  khoản, nên đoán được mã cũng không đọc, dừng hay hỏi tiếp được cuộc trò chuyện của
+  người khác. Kết nối sống lâu hơn một yêu cầu nên tài khoản được kiểm tra lại trước
+  mỗi lượt.
+- **Trả lời lại và sửa câu hỏi không xóa bản cũ.** Bản mới nằm cạnh bản cũ, nên lần
+  trả lời lại bị lỗi không làm mất câu trả lời đang có, và người học so sánh được.
 - **Không lưu trữ khi câu trả lời đang được viết.** Lưu trữ và bắt đầu lượt khóa cùng
   một dòng của cuộc trò chuyện, nên không có lượt nào chen vào một cuộc trò chuyện vừa
   lưu trữ. Việc từ chối lượt mới đặt ở kho, áp dụng cho cả hỏi tiếp và trả lời lại.
@@ -293,18 +315,31 @@ Ghép ngữ cảnh:
   lần hỏi gần nhất, không nhảy lên đầu.
 - **Chỉ có lưu trữ, chưa có xóa hẳn.** Yêu cầu chỉ gồm lưu trữ và khôi phục; kho đã có
   sẵn thao tác xóa cuộc trò chuyện đã lưu trữ nếu về sau cần.
-- **Kho trò chuyện gắn với tài khoản.** Mọi câu truy vấn lọc qua không gian học của tài
-  khoản, nên đoán được mã cũng không đọc, dừng hay hỏi tiếp được cuộc trò chuyện của
-  người khác. Kết nối sống lâu hơn một yêu cầu nên tài khoản được kiểm tra lại trước
-  mỗi lượt.
+
+### 6.3. Vòng trả lời và ngôn ngữ
+
+- **Một vòng trả lời cho mọi chức năng.** Trò chuyện là vòng không có phần mở rộng; lộ
+  trình thêm công cụ và lời dẫn qua phần mở rộng thay vì một luồng riêng.
 - **Trình khách mô hình giữ theo thông tin đăng nhập, đủ chỗ cho nhiều nhóm.** Giữ quá
   ít thì nhóm này hỏi sẽ đóng kết nối của nhóm kia giữa câu trả lời. Đổi khóa thì tự
   thành trình khách khác, nên lưu cấu hình không cần đóng trình khách đang dùng.
-- **Một vòng trả lời cho mọi chức năng.** Trò chuyện là vòng không có phần mở rộng; lộ
-  trình thêm công cụ và lời dẫn qua phần mở rộng thay vì một luồng riêng.
 - **Phần riêng của mô hình lưu kèm câu trả lời.** Gửi lại đúng những gì mô hình đã thấy
   giúp các lượt sau giữ được bộ nhớ đệm của nhà cung cấp và trạng thái suy luận; phần
   này bị gỡ trước khi trả về trình duyệt.
+- **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
+  giữ nhất quán.
+- **Trả lời theo ngôn ngữ của câu hỏi, không theo giao diện.** Người học hỏi tiếng Việt
+  hay tiếng Anh thì nhận câu trả lời bằng tiếng đó mà không phải chỉnh gì, kể cả khi
+  giao diện là tiếng khác. Vì vậy không có cài đặt riêng cho ngôn ngữ trả lời.
+- **Mô hình tự nhận ngôn ngữ, không dò bằng mã.** Câu ngắn, tiếng Việt không dấu hay câu
+  trích nhiều tiếng Anh khiến cách dò theo ký tự dễ sai; mô hình đọc được ý của câu hỏi.
+- **Ngôn ngữ cố định vẫn có sẵn** cho nội dung không sinh ra từ một câu hỏi, như của lộ
+  trình.
+- **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
+  trong câu trả lời hiện thành chữ.
+
+### 6.4. Tìm kiếm web
+
 - **Số nguồn chạy suốt cuộc trò chuyện.** Đánh số theo từng lần tìm thì hai lần tìm
   song song đều có nguồn 1, và câu trả lời sau không nhắc lại được nguồn cũ. Số lấy
   tiếp từ các nguồn trên nhánh đang hỏi; cùng một trang luôn cùng một số. Số chú thích
@@ -325,12 +360,28 @@ Ghép ngữ cảnh:
   proxy của nhóm, mà người học cũng xem được các bước.
 - **Bước nằm trong câu trả lời, không gom vào một khung riêng.** Mô hình nói sắp làm gì
   rồi mới gọi công cụ, nên đặt bước ngay dưới câu đó thì đọc liền mạch.
+
+### 6.5. AI hỏi lại
+
+- **Hỏi lại trong cùng một lượt.** Nếu kết thúc lượt rồi coi câu trả lời là câu hỏi mới
+  thì mô hình phải đọc lại từ đầu, dễ quên yêu cầu ban đầu, và câu trả lời bị tách làm
+  hai. Dừng giữa lượt giữ nguyên những gì mô hình đã làm, như các trang đã tìm.
+- **Chờ không giới hạn thời gian.** Người học có thể rời đi rồi quay lại. Lượt đang chờ
+  không giữ kết nối nào tới mô hình. Đổi lại, máy chủ khởi động lại thì lượt thành lỗi,
+  thử lại được, và AI hỏi lại từ đầu.
+- **Chỉ nhận câu trả lời đầu tiên.** Cùng một thẻ có thể mở ở hai nơi; nhận cả hai thì
+  mô hình đọc hai ý trái nhau.
+- **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
+  thể không có ý của người học, và người học không bắt buộc phải trả lời.
+
+### 6.6. Đính kèm
+
 - **Đính kèm không qua kho tài liệu.** Một tệp hỏi ngay không cần chia đoạn hay vector,
   và không bắt nhóm phải có mô hình embedding. Kho tài liệu (F07) dành cho tài liệu học
   lâu dài; hai bên dùng chung lớp lưu tệp và phần rút chữ.
-- **Không gửi toàn bộ nội dung ở mọi lượt.** Làm vậy tệp dài chiếm hết ngữ cảnh và tốn
-  tiền ở mỗi câu hỏi. Danh sách cùng công cụ đọc cho phép hỏi tới trang cuối của tệp dài
-  mà không phải cắt bỏ.
+- **Tệp dài không đi cùng câu hỏi.** Gửi hết thì một tệp chiếm hết ngữ cảnh và tốn tiền ở
+  mỗi câu. Danh sách cùng công cụ đọc cho phép hỏi tới trang cuối của tệp mà không phải
+  cắt bỏ.
 - **Rút chữ trong tiến trình riêng.** Tệp hỏng hoặc cố ý phá có thể ngốn bộ nhớ hay chạy
   mãi; tiến trình riêng bị giới hạn 1 GB, 60 giây CPU và bị dừng sau 90 giây mà không
   ảnh hưởng người khác. Tối đa hai tệp được đọc cùng lúc.
@@ -346,31 +397,6 @@ Ghép ngữ cảnh:
   thu còn cạnh dài 2.048 điểm vẫn đọc được chữ và tải lên nhanh hơn.
 - **Tệp tải về không chạy trong trang.** Chỉ ảnh mở trực tiếp; tệp khác luôn là tải
   xuống, vì có thể chứa mã.
-- **Hỏi lại trong cùng một lượt.** Nếu kết thúc lượt rồi coi câu trả lời là câu hỏi mới
-  thì mô hình phải đọc lại từ đầu, dễ quên yêu cầu ban đầu, và câu trả lời bị tách làm
-  hai. Dừng giữa lượt giữ nguyên những gì mô hình đã làm, như các trang đã tìm.
-- **Chờ không giới hạn thời gian.** Người học có thể rời đi rồi quay lại. Lượt đang chờ
-  không giữ kết nối nào tới mô hình. Đổi lại, máy chủ khởi động lại thì lượt thành lỗi,
-  thử lại được, và AI hỏi lại từ đầu.
-- **Chỉ nhận câu trả lời đầu tiên.** Cùng một thẻ có thể mở ở hai nơi; nhận cả hai thì
-  mô hình đọc hai ý trái nhau.
-- **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
-  thể không có ý của người học, và người học không bắt buộc phải trả lời.
-- **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
-  giữ nhất quán.
-- **Trả lời theo ngôn ngữ của câu hỏi, không theo giao diện.** Người học hỏi tiếng Việt
-  hay tiếng Anh thì nhận câu trả lời bằng tiếng đó mà không phải chỉnh gì, kể cả khi
-  giao diện là tiếng khác. Vì vậy không có cài đặt riêng cho ngôn ngữ trả lời.
-- **Mô hình tự nhận ngôn ngữ, không dò bằng mã.** Câu ngắn, tiếng Việt không dấu hay câu
-  trích nhiều tiếng Anh khiến cách dò theo ký tự dễ sai; mô hình đọc được ý của câu hỏi.
-- **Ngôn ngữ cố định vẫn có sẵn** cho nội dung không sinh ra từ một câu hỏi, như của lộ
-  trình.
-- **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
-  trong câu trả lời hiện thành chữ.
-- **Ký tự NUL bị loại trước khi lưu**, vì PostgreSQL không nhận và một ký tự như vậy
-  làm hỏng cả lượt.
-- **Giữ kết nối bằng tín hiệu 25 giây.** Nginx ngắt kết nối im lặng quá 300 giây; tín
-  hiệu cũng giúp web nhận ra kết nối đã chết.
 
 ## 7. Giao diện
 
@@ -378,14 +404,33 @@ Ghép ngữ cảnh:
 |---|---|
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
-| Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
-| Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
+| Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
+| Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
+| Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
+| Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
-| Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
-| Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
 | Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, nút lưu trữ ở từng dòng, xem thêm |
 | Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, khôi phục |
 | Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |
+
+## 8. Cấu hình và giới hạn
+
+| Biến | Ý nghĩa |
+|---|---|
+| `PUBLIC_URL` | Địa chỉ trang web, gửi kèm khi đọc trang khác; có thể để trống |
+| `UPLOAD_MAX_MB` | Kích thước tối đa mỗi tệp (mặc định 20). Giao diện chặn trước từ 20 MB nên tăng thì phải sửa cả ở web; Nginx và proxy của web nhận tới 50 MB |
+
+Những điều hiện chưa làm được:
+
+- Chạy nhiều tiến trình backend: một lượt chỉ dừng được ở tiến trình đang chạy nó.
+- Lượt đang viết hoặc đang chờ người học không sống qua lần khởi động lại; người học bấm
+  thử lại.
+- Đổi tên, xóa hẳn cuộc trò chuyện; ô tìm cuộc trò chuyện trên giao diện (API tìm đã có).
+- Đọc PDF quét: phải gửi dưới dạng ảnh. Tệp dài quá 500.000 ký tự chỉ giữ phần đầu; cuộc
+  trò chuyện cũ dài quá thì giữ phần cuối.
+- Dọn tệp đã tải lên mà không gửi.
+- Tìm web khi nhóm chưa có dịch vụ nào có khóa dựa vào DuckDuckGo, có lúc không trả kết
+  quả.
