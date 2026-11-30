@@ -431,7 +431,7 @@ Xem lại và lưu trữ:
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
-| Chọn mô hình | Nút hiện tên mô hình ở ô nhập; mở ra dòng Mặc định và các mô hình kèm nhà cung cấp, độ dài ngữ cảnh |
+| Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra dòng Mặc định và các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
 | Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; tên mô hình đã trả lời; báo khi đã bị dừng |
