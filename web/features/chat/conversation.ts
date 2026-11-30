@@ -30,6 +30,8 @@ export interface LiveTurn {
   rounds: { callId: string | null; text: string }[];
   retracted: string[];
   steps: ToolStep[];
+  /** The learner's answer to the open card: on its way, or not taken. */
+  reply?: "sending" | "refused";
   stopping: boolean;
 }
 
@@ -187,8 +189,11 @@ export function applyEvent(conversation: Conversation, event: TurnEvent): Conver
       ),
     };
   }
-  if (event.type === "tool_call" || event.type === "tool_result") {
-    next.steps = applyStep(turn.steps, event);
+  const written = event.type === "progress" ? Array.from(liveText(turn)).length : 0;
+  const steps = applyStep(turn.steps, event, written);
+  if (steps !== turn.steps) {
+    next.steps = steps;
+    if (metadata.ask_user_resolved) next.reply = undefined;
     return { ...conversation, turn: next };
   }
   if (event.type === "content") {

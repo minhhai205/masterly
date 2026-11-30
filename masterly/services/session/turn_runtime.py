@@ -73,6 +73,8 @@ class _Execution:
     # that can be cancelled.
     task: asyncio.Task[None] | None = None
     answering: asyncio.Task[None] | None = None
+    # Set while the turn waits for the learner's answer to a card.
+    reply: asyncio.Future[dict[str, Any]] | None = None
     cancel_requested: bool = False
     shutting_down: bool = False
 
@@ -251,7 +253,10 @@ class TurnRuntime:
             language=execution.language,
             # What is remembered about the learner joins here (memory_context),
             # and the sources attached to the question (source_manifest).
-            runtime=TurnRuntimeContext(turn_id=execution.turn_id),
+            runtime=TurnRuntimeContext(
+                turn_id=execution.turn_id,
+                wait_for_user_reply=lambda: self._wait_for_reply(execution),
+            ),
             metadata={"turn_id": execution.turn_id},
         )
         outcome = _Outcome()
@@ -358,11 +363,27 @@ class TurnRuntime:
                 outcome.retryable = bool(event.metadata.get("retryable", True))
                 # ``_finish`` reports the failure once, with its code.
                 continue
-            if event.type == StreamEventType.TOOL_CALL:
+            if event.type == StreamEventType.TOOL_CALL or event.metadata.get("ask_user_resolved"):
                 # A reload rebuilds the answer from its saved text; this mark
-                # says where in it the tool row belongs.
+                # says where in it the tool row, or the learner's reply, belongs.
                 event.metadata.setdefault("assistant_content_offset", len(answer.text))
             self._publish(execution, event)
+
+    async def _wait_for_reply(self, execution: _Execution) -> dict[str, Any]:
+        """Hold the turn until the learner answers, or stops it."""
+        # Ready before the card can be answered from anywhere.
+        reply = execution.reply = asyncio.get_running_loop().create_future()
+        try:
+            await execution.store.transition_turn(
+                execution.turn_id, "waiting_input", expected_status="running"
+            )
+            answer = await reply
+        finally:
+            execution.reply = None
+        await execution.store.transition_turn(
+            execution.turn_id, "running", expected_status="waiting_input"
+        )
+        return answer
 
     async def _finish(
         self,
@@ -627,6 +648,19 @@ class TurnRuntime:
             # Nothing runs it any more; free the conversation.
             return await store.transition_turn(turn_id, "cancelled")
         execution.stop()
+        return True
+
+    async def submit_reply(
+        self, turn_id: str, *, text: str = "", answers: list[dict[str, str]] | None = None
+    ) -> bool:
+        """Answer the card a turn waits on; false when it waits for none (any more)."""
+        if await get_session_store().get_turn(turn_id) is None:
+            return False
+        execution = self._executions.get(turn_id)
+        reply = execution.reply if execution is not None else None
+        if reply is None or reply.done():
+            return False
+        reply.set_result({"text": text, "answers": answers or []})
         return True
 
     async def close(self, timeout: float = 8.0) -> None:

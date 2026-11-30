@@ -25,6 +25,14 @@ from typing import Any
 
 import json_repair
 
+from masterly.core.tool_protocol import (
+    BaseTool,
+    ToolDefinition,
+    ToolParameter,
+    ToolPromptHints,
+    ToolResult,
+)
+from masterly.tools.prompting import load_prompt_hints
 from masterly.utils.text_display import decode_escaped_unicode_for_display
 
 MAX_QUESTIONS = 4
@@ -381,3 +389,86 @@ __all__ = [
     "build_ask_user_payload",
     "build_ask_user_preview",
 ]
+
+
+class AskUserTool(BaseTool):
+    """Pauses the turn until the user answers a card of questions."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="ask_user",
+            description=(
+                "Pause to ask the user 1-4 clarifying questions, shown as a card with clickable "
+                "options. Only for a decision that is genuinely the user's and changes the "
+                "answer materially; otherwise pick a sensible default and say so. The answers "
+                "come back as this tool's result: then complete the original request."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="questions",
+                    type="array",
+                    description=(
+                        "1-4 questions on one card. Bundle every clarification into this call."
+                    ),
+                    items={
+                        "type": "object",
+                        "properties": {
+                            "prompt": {
+                                "type": "string",
+                                "description": "The complete question.",
+                            },
+                            "header": {
+                                "type": "string",
+                                "description": "Very short label, 12 characters at most.",
+                            },
+                            "options": {
+                                "type": "array",
+                                "description": "2-4 distinct choices; never an 'Other'.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string",
+                                            "description": "The choice, in 1-5 words.",
+                                        },
+                                        "description": {
+                                            "type": "string",
+                                            "description": "What picking it implies.",
+                                        },
+                                    },
+                                    "required": ["label"],
+                                },
+                            },
+                            "multi_select": {
+                                "type": "boolean",
+                                "description": "Whether several choices can be picked.",
+                            },
+                        },
+                        "required": ["prompt"],
+                    },
+                ),
+                ToolParameter(
+                    name="intro",
+                    type="string",
+                    description="Optional line shown above the questions.",
+                    required=False,
+                ),
+            ],
+        )
+
+    def get_prompt_hints(self, language: str = "en") -> ToolPromptHints:
+        return load_prompt_hints(self.name, language)
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        payload, error = build_ask_user_payload(
+            questions=kwargs.get("questions"), intro=kwargs.get("intro")
+        )
+        if payload is None:
+            return ToolResult(content=error or "Invalid ask_user arguments.", success=False)
+        card = payload.to_dict()
+        # The reply replaces this text before the model reads it.
+        return ToolResult(
+            content="[awaiting the user's reply]",
+            metadata={"ask_user": card},
+            pause_for_user=card,
+        )

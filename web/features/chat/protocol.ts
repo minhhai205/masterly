@@ -13,6 +13,13 @@ export type Command =
   | { type: "regenerate"; session_id: string }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
   | { type: "cancel_turn"; turn_id: string; command_id: string }
+  | {
+      type: "submit_reply";
+      turn_id: string;
+      command_id: string;
+      text?: string;
+      answers?: { question_id: string; text: string }[];
+    }
   | { type: "ping" };
 
 export interface EventMetadata {
@@ -35,7 +42,32 @@ export interface EventMetadata {
   success?: boolean;
   /** Where in the answer, in characters, a tool call belongs. */
   assistant_content_offset?: number;
-  tool_metadata?: { sources?: Source[]; unavailable?: string };
+  tool_call_id?: string;
+  tool_metadata?: { sources?: Source[]; unavailable?: string; ask_user?: AskCard };
+  /** A card still being written, under the call it will be dispatched as. */
+  ask_user_draft?: AskCard;
+  draft_call_id?: string;
+  /** The learner's answer to a card. */
+  ask_user_resolved?: boolean;
+  ask_user_tool_call_id?: string;
+  answers?: { questionId: string; text: string }[];
+  reply_preview?: string;
+}
+
+/** Questions the AI asks before it goes on. */
+export interface AskCard {
+  intro: string | null;
+  questions: AskQuestion[];
+}
+
+export interface AskQuestion {
+  id: string;
+  prompt: string;
+  header: string | null;
+  multi_select: boolean;
+  allow_free_text: boolean;
+  placeholder: string | null;
+  options: { label: string; description: string | null }[];
 }
 
 /** A web page an answer can cite as `[number]`. */
@@ -67,7 +99,13 @@ export type ServerMessage =
   | TurnEvent
   | ProtocolError
   | { type: "pong" }
-  | { type: "command_ack"; accepted: boolean; turn_id: string };
+  | {
+      type: "command_ack";
+      command_type: "cancel_turn" | "submit_reply";
+      command_id: string;
+      accepted: boolean;
+      turn_id: string;
+    };
 
 export function isTurnEvent(message: ServerMessage): message is TurnEvent {
   return "seq" in message;
