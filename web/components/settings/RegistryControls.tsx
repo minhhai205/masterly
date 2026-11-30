@@ -216,37 +216,30 @@ function ProbeForm({
         </div>
       )}
       {!listing && (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {CATEGORIES.map((label, i) => {
-              const evidence = result?.capabilities?.find(
-                (c) => c.category === CATEGORY_KEYS[i],
-              );
-              const status =
-                evidence?.evidence === "metadata"
-                  ? "Detected"
-                  : evidence || hints.includes(CATEGORY_KEYS[i])
-                    ? "Provider supports"
-                    : "Unknown";
-              return (
-                <div
-                  key={label}
-                  className="rounded-lg border border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[var(--background)] px-3 py-2"
-                >
-                  <p className="text-xs font-medium">{t(label)}</p>
-                  <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-                    {t(status)}
-                  </p>
-                </div>
-              );
-            })}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {CATEGORIES.map((label, i) => {
+            const evidence = result?.capabilities?.find(
+              (c) => c.category === CATEGORY_KEYS[i],
+            );
+            const status =
+              evidence?.evidence === "metadata"
+                ? "Detected"
+                : evidence || hints.includes(CATEGORY_KEYS[i])
+                  ? "Provider supports"
+                  : "Unknown";
+            return (
+              <div
+                key={label}
+                className="rounded-lg border border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[var(--background)] px-3 py-2"
+              >
+                <p className="text-xs font-medium">{t(label)}</p>
+                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+                  {t(status)}
+                </p>
+              </div>
+            );
+          })}
           </div>
-          <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-            {t(
-              "Detected describes model modalities, not API compatibility. Provider support indicates an available integration; test a specific model to verify your account access.",
-            )}
-          </p>
-        </>
       )}
     </section>
   );
