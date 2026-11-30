@@ -215,8 +215,8 @@ Ngôn ngữ trả lời:
 
 Chọn mô hình:
 
-1. Ai trong nhóm cũng chọn được một trong các mô hình trả lời mà chủ nhóm đã khai báo, hoặc
-   Mặc định. Cuộc trò chuyện mới dùng Mặc định.
+1. Ai trong nhóm cũng chọn được một trong các mô hình trả lời mà chủ nhóm đã khai báo. Cuộc
+   trò chuyện mới dùng mô hình mặc định của nhóm.
 2. Lựa chọn gửi kèm câu hỏi và được nhớ theo cuộc trò chuyện; trả lời lại cũng dùng mô
    hình đang chọn. Cả lượt chạy bằng mô hình đó, kể cả khi ghép ngữ cảnh theo cửa sổ của nó.
 3. Mô hình đã chọn bị xóa thì lượt dùng mô hình mặc định, lựa chọn được bỏ và người học
@@ -345,8 +345,8 @@ Xem lại và lưu trữ:
   không cần phân quyền riêng cho từng mô hình. Đổi lại, người học có thể chọn mô hình tốn
   tiền hơn bằng khóa của chủ nhóm; chủ nhóm chỉ khai báo mô hình chấp nhận cho cả nhóm.
 - **Nhớ mô hình theo cuộc trò chuyện.** Mỗi chủ đề hợp một mô hình khác nhau; nhớ chung cho
-  tài khoản thì đổi ở cuộc này làm đổi cuộc khác. Chọn Mặc định thì khi chủ nhóm đổi mô
-  hình mặc định, cuộc trò chuyện đổi theo.
+  tài khoản thì đổi ở cuộc này làm đổi cuộc khác. Chọn đúng mô hình mặc định
+  được lưu là không chọn, nên khi chủ nhóm đổi mô hình mặc định, cuộc trò chuyện đổi theo.
 - **Mô hình mất thì dùng mặc định, không báo lỗi.** Câu hỏi vẫn đáng được trả lời; người học
   chọn lại sau.
 - **Phần riêng của mô hình lưu kèm câu trả lời.** Gửi lại đúng những gì mô hình đã thấy
@@ -431,7 +431,7 @@ Xem lại và lưu trữ:
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
-| Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra dòng Mặc định và các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
+| Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
 | Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; tên mô hình đã trả lời; báo khi đã bị dừng |
