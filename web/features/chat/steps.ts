@@ -13,6 +13,8 @@ export interface ToolStep {
   sources: Source[];
   /** The first-choice search service, when another had to stand in for it. */
   unavailable?: string;
+  /** On `read_attachment`: what was read. */
+  attachment?: string;
   /** On `ask_user`. The card is being written while the step runs. */
   card?: AskCard;
   reply?: CardReply;
@@ -25,7 +27,7 @@ export interface CardReply {
 }
 
 const ASK = "ask_user";
-const INPUT_OF: Record<string, string> = { web_search: "query", web_fetch: "url", [ASK]: "intro" };
+const INPUT_OF: Record<string, string> = { web_search: "query", web_fetch: "url", read_attachment: "source", [ASK]: "intro" };
 
 /** A draft knows only the first part of the id its call is dispatched under. */
 function callKey(id: string): string {
@@ -98,6 +100,7 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
             state: metadata.success === false ? "failed" : "done",
             sources: metadata.tool_metadata?.sources ?? [],
             unavailable: metadata.tool_metadata?.unavailable,
+            attachment: metadata.tool_metadata?.attachment,
             card: metadata.tool_metadata?.ask_user,
           }
         : step,

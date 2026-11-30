@@ -10,6 +10,7 @@ import { NEW, useChat } from "@/features/chat/ChatProvider";
 import { NO_SOURCES, withSources } from "@/features/chat/citations";
 import { liveText, siblings, sourcesAlong, visiblePath } from "@/features/chat/conversation";
 import { openCard, type CardReply } from "@/features/chat/steps";
+import { useAttachments } from "@/features/chat/useAttachments";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
@@ -34,6 +35,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const refusal = chat.refusals[id];
 
   const [draft, setDraft] = useState("");
+  const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -66,7 +68,10 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const [seenRefusal, setSeenRefusal] = useState(refusal);
   if (seenRefusal !== refusal) {
     setSeenRefusal(refusal);
-    if (refusal && !draft) setDraft(refusal.content);
+    if (refusal && !draft) {
+      setDraft(refusal.content);
+      attachments.restore(refusal.attachments);
+    }
   }
 
   const path = useMemo(() => (conversation ? visiblePath(conversation) : []), [conversation]);
@@ -142,8 +147,10 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
       }
       return;
     }
-    if (chat.ask(id, content)) {
+    const sent = attachments.items.flatMap((item) => item.attachment ?? []);
+    if (chat.ask(id, content, sent)) {
       setDraft("");
+      attachments.clear();
       following.current = true;
     }
   };
@@ -162,6 +169,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         session_not_found: t("This conversation no longer exists."),
         connection_lost: t("The connection was lost before the question was confirmed."),
         server_shutdown: t("The server is restarting. Please try again."),
+        attachment_not_found: t("An attachment no longer exists. Please attach it again."),
       }[refusal.code] ?? t("The question could not be sent. Please try again."))
     : "";
 
@@ -199,6 +207,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         onChange={setDraft}
         onSend={send}
         onStop={() => chat.stop(id)}
+        conversationId={id}
+        attachments={attachments}
         answering={Boolean(turn)}
         replying={asked}
         stopping={turn?.stopping ?? false}
@@ -267,7 +277,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
                     busy={busy || offline || conversation.archived}
                     onEdit={(content) => {
                       following.current = true;
-                      return chat.ask(id, content, message);
+                      return chat.ask(id, content, message.attachments ?? [], message);
                     }}
                     onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
                   />

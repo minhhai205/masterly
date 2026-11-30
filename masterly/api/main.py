@@ -146,7 +146,14 @@ app.add_middleware(
 # Routers are imported only now: they read runtime settings at import time.
 from fastapi import Depends  # noqa: E402
 
-from masterly.api.routers import auth, chat_ws, model_settings, sessions, settings  # noqa: E402
+from masterly.api.routers import (  # noqa: E402
+    attachments,
+    auth,
+    chat_ws,
+    model_settings,
+    sessions,
+    settings,
+)
 
 # The auth router guards its own endpoints: status/login/logout are public.
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
@@ -163,6 +170,12 @@ app.include_router(
     sessions.router, prefix="/api/v1/sessions", tags=["sessions"], dependencies=_auth
 )
 # Authenticates its own handshake.
+app.include_router(
+    attachments.router,
+    prefix="/api/v1/attachments",
+    tags=["attachments"],
+    dependencies=_auth,
+)
 app.include_router(chat_ws.router)
 
 

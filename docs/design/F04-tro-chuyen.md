@@ -9,7 +9,7 @@ Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
 
 Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
 chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn, AI
-hỏi lại người học, ngôn ngữ trả lời.
+hỏi lại người học, ngôn ngữ trả lời, đính kèm.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -25,10 +25,12 @@ Backend
    ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
    ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt
    ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu có, viết câu trả lời
+   ├─ Router đính kèm (/api/v1/attachments): tải lên, tải về, bỏ
+   ├─ Kho đính kèm: tệp gốc, phần chữ, bản ghi; công cụ đọc đính kèm
    ├─ Công cụ web: tìm trên web, đọc một trang; đánh số nguồn
    └─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
    ▼                                          (công cụ web ra Internet)
-PostgreSQL: sessions, messages, turns, turn_events
+PostgreSQL: sessions, messages, turns, turn_events      Lớp lưu tệp: đính kèm
 ```
 
 - REST dùng để đọc những gì đã lưu. WebSocket dùng để chạy lượt: backend đẩy sự kiện
@@ -50,17 +52,23 @@ PostgreSQL: sessions, messages, turns, turn_events
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
 | Công cụ tìm web | Dịch vụ | Tìm bằng dịch vụ chủ nhóm đã chọn (F03), trả về các kết quả có số; dịch vụ lỗi thì chuyển sang dịch vụ khác đã cấu hình |
 | Công cụ đọc trang | Dịch vụ | Tải một trang công khai, lấy phần nội dung chính thành Markdown |
+| Router đính kèm | API | Nhận tệp, sao lại một cuộc trò chuyện cũ, trả tệp gốc, bỏ mục chưa gửi |
+| Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lưu theo tài khoản qua lớp lưu tệp |
+| Bộ rút chữ | Tiến trình riêng | PDF, Word, PowerPoint, Excel, văn bản và mã nguồn; giữ dấu trang |
+| Kệ đính kèm | Dịch vụ | Các mục đính kèm trên nhánh đang hỏi: liệt kê, chữ đi cùng câu hỏi, đọc từng phần, ảnh |
+| Công cụ đọc đính kèm | Dịch vụ | Đọc từ một trang, một vị trí, hoặc quanh một cụm từ |
 | Công cụ hỏi lại | Dịch vụ | Kiểm tra và chuẩn hóa thẻ câu hỏi (1–4 câu, mỗi câu có lựa chọn), yêu cầu dừng lượt |
 | Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
 | Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
+| Bảng đính kèm | Web | Danh sách loại nguồn (tệp, cuộc trò chuyện cũ); thu nhỏ ảnh trước khi gửi; kéo thả, dán |
 | Thẻ câu hỏi | Web | Hiện dần khi mô hình đang viết, nhận lựa chọn, rồi hiện lại những gì đã trả lời |
 | Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
 
-Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06), danh sách nguồn đính kèm
-của câu hỏi, phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
+Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06), bảng đính kèm
+(tài liệu F07, ghi chép F14), phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
 
 ## 3. Dữ liệu
 
@@ -73,6 +81,15 @@ của câu hỏi, phần mở rộng của vòng trả lời (công cụ, lời 
 
 Nguồn của một câu trả lời (số, địa chỉ, tên trang) lưu trong phần phụ của tin nhắn đó.
 Các bước đã làm không lưu riêng: chúng đọc lại từ sự kiện của lượt.
+
+Câu hỏi giữ bản ghi của các mục đính kèm (mã, loại, tên, kích thước, số trang) trong
+phần phụ của tin nhắn. Nội dung nằm ở lớp lưu tệp, theo tài khoản:
+
+| Khóa | Nội dung |
+|---|---|
+| `<nhóm>/<tài khoản>/attachments/<mã>.<đuôi>` | Tệp gốc; cuộc trò chuyện cũ không có |
+| `…/<mã>.text` | Phần chữ, tối đa 500.000 ký tự; ảnh không có |
+| `…/<mã>.record` | Bản ghi, ghi sau cùng |
 
 Phần riêng của mô hình (tin nhắn đầy đủ của lượt, trạng thái suy luận mà nhà cung cấp
 yêu cầu gửi lại) nằm trong phần phụ của câu trả lời và không bao giờ gửi ra trình duyệt.
@@ -112,6 +129,11 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện của tài kho�
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
 
+| `POST /api/v1/attachments` | tệp | bản ghi; bị từ chối thì kèm mã lý do (trống, quá lớn, loại chưa hỗ trợ, không đọc được, có mật khẩu, không có chữ) |
+| `POST /api/v1/attachments/conversation` | cuộc trò chuyện | bản ghi của bản sao |
+| `GET /api/v1/attachments/{id}` | | tệp gốc |
+| `DELETE /api/v1/attachments/{id}` | | đã bỏ; đã thuộc một câu hỏi thì 409 |
+
 ### 4.2. WebSocket `/ws`
 
 Lệnh nào cũng kèm `protocol_version`; lệnh lạ, sai trường hoặc sai phiên bản bị từ chối
@@ -119,7 +141,7 @@ và kết nối vẫn giữ.
 
 | Lệnh | Vào | Tác dụng |
 |---|---|---|
-| `start_turn` | câu hỏi (tối đa 100.000 ký tự), cuộc trò chuyện và tin nhắn cha (tùy chọn) | Lưu câu hỏi, chạy lượt, theo dõi lượt. Không có cuộc trò chuyện thì tạo mới |
+| `start_turn` | câu hỏi (tối đa 100.000 ký tự), cuộc trò chuyện và tin nhắn cha (tùy chọn), tối đa 10 mục đính kèm | Lưu câu hỏi, chạy lượt, theo dõi lượt. Không có cuộc trò chuyện thì tạo mới |
 | `regenerate` | cuộc trò chuyện | Trả lời lại câu hỏi cuối |
 | `subscribe_turn`, `unsubscribe` | lượt, `seq` cuối đã có | Nhận các sự kiện còn thiếu rồi theo dõi tiếp; thôi theo dõi |
 | `cancel_turn` | lượt | Dừng, trả về có nhận lệnh không |
@@ -141,7 +163,7 @@ Sự kiện của thẻ câu hỏi: `progress` mang thẻ đang viết dở, `to
 chỉnh, `progress` mang câu trả lời đã nhận.
 
 Lỗi từ chối: `turn_active`, `session_not_found`, `session_archived`,
-`message_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
+`message_not_found`, `attachment_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
 
 ## 5. Luồng chính
 
@@ -212,6 +234,20 @@ AI hỏi lại:
    trả lời thành kết quả của công cụ và mô hình viết tiếp trong cùng câu trả lời.
 5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
 6. Các lượt sau thấy câu hỏi và câu trả lời ở đúng chỗ của chúng trong lịch sử.
+
+Đính kèm:
+
+1. Chọn tệp thì web tải lên ngay. Backend nhận loại ảnh theo nội dung, loại tài liệu
+   theo đuôi; rút chữ trong một tiến trình riêng rồi trả bản ghi. Mục lỗi hiện lý do và
+   phải bỏ đi mới gửi được câu hỏi.
+2. Câu hỏi gửi kèm mã các mục. Sửa câu hỏi hay trả lời lại thì các mục đi theo.
+3. Chữ của các mục đi cùng câu hỏi, nguyên vẹn khi tổng không quá 16.000 ký tự; mục dài
+   hơn chỉ có 2.000 ký tự đầu.
+4. Ở mọi lượt sau trên nhánh, mô hình nhận danh sách các mục và tự mở phần cần đọc, mỗi
+   lần tối đa 12.000 ký tự.
+5. Ảnh gửi thẳng cho mô hình và giữ trong tầm nhìn ở các lượt sau, 6 ảnh mới nhất.
+   Mô hình không nhận ảnh thì lượt đó chạy lại không có ảnh.
+6. Cuộc trò chuyện cũ được sao lại lúc đính kèm, theo nhánh mới nhất của nó.
 
 Ngôn ngữ trả lời:
 
@@ -289,6 +325,27 @@ Ghép ngữ cảnh:
   proxy của nhóm, mà người học cũng xem được các bước.
 - **Bước nằm trong câu trả lời, không gom vào một khung riêng.** Mô hình nói sắp làm gì
   rồi mới gọi công cụ, nên đặt bước ngay dưới câu đó thì đọc liền mạch.
+- **Đính kèm không qua kho tài liệu.** Một tệp hỏi ngay không cần chia đoạn hay vector,
+  và không bắt nhóm phải có mô hình embedding. Kho tài liệu (F07) dành cho tài liệu học
+  lâu dài; hai bên dùng chung lớp lưu tệp và phần rút chữ.
+- **Không gửi toàn bộ nội dung ở mọi lượt.** Làm vậy tệp dài chiếm hết ngữ cảnh và tốn
+  tiền ở mỗi câu hỏi. Danh sách cùng công cụ đọc cho phép hỏi tới trang cuối của tệp dài
+  mà không phải cắt bỏ.
+- **Rút chữ trong tiến trình riêng.** Tệp hỏng hoặc cố ý phá có thể ngốn bộ nhớ hay chạy
+  mãi; tiến trình riêng bị giới hạn 1 GB, 60 giây CPU và bị dừng sau 90 giây mà không
+  ảnh hưởng người khác. Tối đa hai tệp được đọc cùng lúc.
+- **Không có bảng riêng cho mục đính kèm.** Bản ghi đi theo câu hỏi, nội dung ở lớp lưu
+  tệp theo tài khoản, nên mã của người khác không tìm thấy gì. Đổi lại, tệp tải lên rồi
+  không gửi và không bỏ thì còn nằm lại trong kho.
+- **Cuộc trò chuyện cũ là bản sao.** Câu trả lời dựa trên những gì có lúc hỏi; cuộc trò
+  chuyện gốc viết tiếp hay bị xóa cũng không đổi nội dung đã dùng.
+- **Ảnh không lưu lại trong lịch sử gửi mô hình.** Lưu cả ảnh thì mỗi câu trả lời chép
+  ảnh thêm một lần vào cơ sở dữ liệu, và ảnh bị đếm như chữ khi đo lịch sử. Lịch sử chỉ
+  giữ một dấu, lúc gửi mới thay lại bằng ảnh.
+- **Thu nhỏ ảnh ở trình duyệt.** Ảnh chụp điện thoại thường quá giới hạn của mô hình;
+  thu còn cạnh dài 2.048 điểm vẫn đọc được chữ và tải lên nhanh hơn.
+- **Tệp tải về không chạy trong trang.** Chỉ ảnh mở trực tiếp; tệp khác luôn là tải
+  xuống, vì có thể chứa mã.
 - **Hỏi lại trong cùng một lượt.** Nếu kết thúc lượt rồi coi câu trả lời là câu hỏi mới
   thì mô hình phải đọc lại từ đầu, dễ quên yêu cầu ban đầu, và câu trả lời bị tách làm
   hai. Dừng giữa lượt giữ nguyên những gì mô hình đã làm, như các trang đã tìm.
@@ -323,6 +380,7 @@ Ghép ngữ cảnh:
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
+| Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |

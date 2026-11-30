@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { randomUuid } from "@/lib/random-uuid";
+import type { Attachment } from "./attachments";
 import { ConversationNotFound, loadConversation } from "./api";
 import {
   addQuestion,
@@ -37,6 +38,7 @@ export const NEW = "new";
 interface Pending {
   temporaryId: number;
   content: string;
+  attachments: Attachment[];
 }
 
 export interface Refusal {
@@ -44,6 +46,7 @@ export interface Refusal {
   message: string;
   /** The question, to put back in the composer. */
   content: string;
+  attachments: Attachment[];
 }
 
 type LoadState = "loading" | "ready" | "not_found" | "error";
@@ -58,7 +61,12 @@ interface ChatContextValue {
   open: (id: string) => void;
   reload: (id: string) => void;
   startNew: () => void;
-  ask: (id: string, content: string, editing?: ChatMessage) => boolean;
+  ask: (
+    id: string,
+    content: string,
+    attachments: Attachment[],
+    editing?: ChatMessage,
+  ) => boolean;
   regenerate: (id: string) => boolean;
   stop: (id: string) => void;
   /** Answer the card the conversation waits on. */
@@ -142,7 +150,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       delete pending.current[id];
       const conversation = latest.current[id];
       if (conversation) update(id, removeMessage(conversation, sent.temporaryId));
-      setRefusals((current) => ({ ...current, [id]: { code, message, content: sent.content } }));
+      setRefusals((current) => ({
+        ...current,
+        [id]: { code, message, content: sent.content, attachments: sent.attachments },
+      }));
     },
     [update],
   );
@@ -264,7 +275,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ask = useCallback(
-    (id: string, content: string, editing?: ChatMessage) => {
+    (id: string, content: string, attachments: Attachment[], editing?: ChatMessage) => {
       const conversation = latest.current[id] ?? { ...EMPTY, id };
       if (conversation.turn || pending.current[id]) return false;
       const path = visiblePath(conversation);
@@ -272,13 +283,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const sent = socket.current?.send({
         type: "start_turn",
         content,
+        attachments: attachments.map((attachment) => attachment.id),
         ...(id === NEW ? {} : { session_id: id, parent_message_id: parentId }),
       });
       if (!sent) return false;
       const temporaryId = -Date.now();
-      pending.current[id] = { temporaryId, content };
+      pending.current[id] = { temporaryId, content, attachments };
       dismissRefusal(id);
-      update(id, addQuestion(conversation, content, parentId, temporaryId));
+      update(id, addQuestion(conversation, content, parentId, temporaryId, attachments));
       return true;
     },
     [dismissRefusal, update],

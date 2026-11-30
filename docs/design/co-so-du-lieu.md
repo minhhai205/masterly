@@ -287,7 +287,9 @@ xếp lịch ôn.
 ```text
 <group_id>/<account_id>/avatar
 <group_id>/<account_id>/documents/<document_id>.<ext>
-<group_id>/<account_id>/attachments/<file_id>.<ext>
+<group_id>/<account_id>/attachments/<file_id>.<ext>      tệp gốc
+<group_id>/<account_id>/attachments/<file_id>.text       phần chữ đã rút
+<group_id>/<account_id>/attachments/<file_id>.record     bản ghi
 ```
 
 - Ảnh đại diện là một tệp duy nhất cho mỗi tài khoản, tải ảnh mới thì ghi đè; loại

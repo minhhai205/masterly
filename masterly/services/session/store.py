@@ -1079,24 +1079,51 @@ class ChatStore:
         self, session_id: str, leaf_message_id: int
     ) -> list[dict[str, Any]]:
         """The numbered sources found on the branch ending at a message."""
+        found = await self._on_branch(
+            session_id, leaf_message_id, Message.extra["metadata"]["sources"]
+        )
+        return [item for items in found for item in items]
+
+    async def get_branch_attachments(
+        self, session_id: str, leaf_message_id: int
+    ) -> list[dict[str, Any]]:
+        """What was attached on the branch ending at a message, oldest first."""
+        found = await self._on_branch(session_id, leaf_message_id, Message.extra["attachments"])
+        return [item for items in reversed(found) for item in items]
+
+    async def uses_attachment(self, attachment_id: str) -> bool:
+        """Whether any question of the account came with this attachment."""
+        async with self._db() as db:
+            found = await db.scalar(
+                select(Message.id)
+                .where(
+                    self._owns_session(Message.session_id),
+                    Message.extra["attachments"].contains([{"id": attachment_id}]),
+                )
+                .limit(1)
+            )
+        return found is not None
+
+    async def _on_branch(
+        self, session_id: str, leaf_message_id: int, column: Any
+    ) -> list[list[dict[str, Any]]]:
+        """A list kept in each message, from the leaf back to the start."""
         async with self._db() as db:
             sid = await self._session_id(db, session_id)
             if sid is None:
                 return []
             rows = await db.execute(
-                select(
-                    Message.id, Message.parent_id, Message.extra["metadata"]["sources"]
-                ).where(Message.session_id == sid)
+                select(Message.id, Message.parent_id, column).where(Message.session_id == sid)
             )
             by_id = {row[0]: row for row in rows}
-        sources: list[dict[str, Any]] = []
+        lists: list[list[dict[str, Any]]] = []
         current: int | None = leaf_message_id
         # A parent is always older than its child, so ids only go down.
         while current is not None and current in by_id:
             _, parent, found = by_id[current]
-            sources.extend(item for item in found or [] if isinstance(item, dict))
+            lists.append([item for item in found or [] if isinstance(item, dict)])
             current = parent if parent is not None and parent < current else None
-        return sources
+        return lists
 
     async def delete_turn_by_message(self, session_id: str, message_id: int) -> dict[str, Any]:
         """Delete a question with its answer (either one named) and their turn.

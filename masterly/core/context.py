@@ -36,6 +36,8 @@ class TurnRuntimeContext:
     model_turn: dict[str, Any] | None = None
     previous_model_turn: dict[str, Any] | None = None
     min_loop_rounds: int = 0
+    # What the learner attached on this branch (``AttachmentShelf``).
+    attachments: Any = None
     # Numbers the pages the turn finds; seeded with the conversation's earlier ones.
     citations: CitationLedger = field(default_factory=CitationLedger)
 

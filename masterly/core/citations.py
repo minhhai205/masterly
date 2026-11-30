@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -42,9 +43,16 @@ class CitationLedger:
         return [dict(self._found[number]) for number in sorted(self._found)]
 
 
+def strip_citation_marks(text: str) -> str:
+    """Drop a text's own ``[3]`` footnote marks: here that names our source 3."""
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.DOTALL)
+    parts[::2] = [re.sub(r"\[\d{1,3}\]", "", part) for part in parts[::2]]
+    return "".join(parts)
+
+
 def _key(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.netloc.lower()}{parts.path.rstrip('/')}?{parts.query}"
 
 
-__all__ = ["CitationLedger", "Source"]
+__all__ = ["CitationLedger", "Source", "strip_citation_marks"]

@@ -83,6 +83,17 @@ def _build_anthropic_image_part(
     }
 
 
+def image_part(base64_data: str, mime_type: str, *, anthropic: bool) -> dict[str, Any]:
+    """An image as the provider takes it in a message's content."""
+    if anthropic:
+        return _build_anthropic_image_part(base64_data=base64_data, mime_type=mime_type)
+    return _build_openai_image_part(base64_data=base64_data, mime_type=mime_type)
+
+
+def is_anthropic_binding(binding: str | None) -> bool:
+    return (binding or "").lower() in ("anthropic", "claude")
+
+
 def _resolve_local_attachment_url(url: str) -> tuple[str, str] | None:
     """Resolve a ``/files/attachments/<sid>/<aid>/<name>`` URL to (base64, mime).
 
@@ -162,7 +173,7 @@ def prepare_multimodal_messages(
     if last_user_idx is None:
         return MultimodalResult(messages=messages)
 
-    is_anthropic = (binding or "").lower() in ("anthropic", "claude")
+    is_anthropic = is_anthropic_binding(binding)
     # Anthropic adapter only emits base64 source blocks, and providers like
     # Moonshot / VolcEngine reject URL form outright. In both cases url-only
     # attachments must be resolved to bytes before injection.
@@ -360,6 +371,8 @@ def should_degrade_to_text(
 __all__ = [
     "MultimodalResult",
     "has_image_parts",
+    "image_part",
+    "is_anthropic_binding",
     "prepare_multimodal_messages",
     "should_degrade_to_text",
     "strip_image_parts",

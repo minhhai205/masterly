@@ -1,4 +1,5 @@
 import { apiFetch, apiUrl } from "@/lib/api";
+import type { Attachment } from "./attachments";
 import { newTurn, type ChatMessage, type Conversation, type Failure } from "./conversation";
 import type { Source, TurnEvent } from "./protocol";
 import { applyStep, settle, type ToolStep } from "./steps";
@@ -9,6 +10,7 @@ interface StoredMessage {
   content: string;
   parent_message_id: number | null;
   events?: TurnEvent[];
+  attachments?: Attachment[];
   metadata?: {
     sources?: Source[];
     orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
@@ -54,6 +56,7 @@ function toMessage(stored: StoredMessage): ChatMessage {
     stopped,
     steps: settle(steps),
     sources: stored.metadata?.sources ?? [],
+    attachments: stored.attachments ?? [],
   };
 }
 

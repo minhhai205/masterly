@@ -389,3 +389,36 @@ def test_a_paused_turn_can_be_stopped_or_cut_by_a_restart(scripted):
         assert after["status"] == "failed" and after["failure_code"] == "server_shutdown"
 
     scripted(scenario, _asks)
+
+
+def test_attachments_reach_the_question_and_stay_known_afterwards(scripted):
+    from masterly.services.attachments import get_attachment_store
+
+    async def scenario(runtime, store):
+        files = get_attachment_store()
+        note = await files.add_file("note.md", b"The secret is 42")
+        image = await files.add_file("a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+        first = await runtime.start_turn("Read it", attachments=[note.id, image.id])
+        await _collect(runtime, first["id"])
+        sid = first["session_id"]
+        context = scripted.seen[-1]
+        assert context.user_message.startswith("Read it\n\n") and "The secret is 42" in context.user_message
+        assert "at-1: note.md" in context.source_manifest
+        assert [a.filename for a in context.attachments] == ["a.png"]
+
+        second = await runtime.start_turn("And now?", session_id=sid)
+        await _collect(runtime, second["id"])
+        context = scripted.seen[-1]
+        assert context.user_message == "And now?" and "at-1: note.md" in context.source_manifest
+        assert (await context.runtime.attachments.read("at-1"))[1].startswith("The secret is 42")
+        # Nothing of the first turn was kept for the model, so the image goes again.
+        assert [a.filename for a in context.attachments] == ["a.png"]
+
+        # A question asked from the start does not see a branch it is not on.
+        third = await runtime.start_turn("Fresh", session_id=sid, branch=True, parent_message_id=None)
+        await _collect(runtime, third["id"])
+        assert scripted.seen[-1].runtime.attachments is None
+        with pytest.raises(TurnRejected):
+            await runtime.start_turn("x", session_id=sid, attachments=["0" * 32])
+
+    scripted(scenario, _hello)

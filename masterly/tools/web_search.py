@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from masterly.core.citations import CitationLedger
+from masterly.core.citations import CitationLedger, strip_citation_marks
 from masterly.core.tool_protocol import (
     BaseTool,
     ToolDefinition,
@@ -90,7 +89,7 @@ class WebSearchTool(_WebTool):
                     for line in (
                         f"[{source['number']}] {source['title'] or url}",
                         url + (f" ({date})" if date else ""),
-                        _without_marks(excerpt)[:_MAX_SNIPPET_CHARS],
+                        strip_citation_marks(excerpt)[:_MAX_SNIPPET_CHARS],
                     )
                     if line
                 )
@@ -148,20 +147,13 @@ class WebFetchTool(_WebTool):
             content="\n\n".join(
                 [
                     f"[{source['number']}] {source['title'] or outcome.url}\n{outcome.url}",
-                    _without_marks(outcome.text),
+                    strip_citation_marks(outcome.text),
                     _CITE.format(example=source["number"]),
                 ]
             ),
             sources=[{"type": "web", **source}],
             metadata={"sources": [source]},
         )
-
-
-def _without_marks(text: str) -> str:
-    """Drop a page's own ``[3]`` footnote marks: here that names our source 3."""
-    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.DOTALL)
-    parts[::2] = [re.sub(r"\[\d{1,3}\]", "", part) for part in parts[::2]]
-    return "".join(parts)
 
 
 def _is_web_address(url: str) -> bool:

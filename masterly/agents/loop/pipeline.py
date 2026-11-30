@@ -44,6 +44,7 @@ from masterly.runtime.agentic.tool_dispatch import (
     tool_error_message_factory,
 )
 from masterly.runtime.registry.tool_registry import get_tool_registry
+from masterly.tools.read_attachment import READ_ATTACHMENT
 from masterly.tools.web_search import CITING_TOOLS
 from masterly.runtime.stream_bus import StreamBus
 from masterly.services.config import get_chat_params
@@ -486,6 +487,9 @@ class AgenticLoopPipeline:
             for tool in self.registry.get_enabled(self.registry.list_tools())
             if tool.is_available()
         ]
+        shelf = context.runtime.attachments
+        if shelf is None or not shelf.has_text:
+            names = [name for name in names if name != READ_ATTACHMENT]
         owned = self._capability_owned_tools(context)
         all_owned = set(capability_tool_names())
         names = [name for name in names if name not in all_owned]
@@ -840,6 +844,8 @@ class AgenticLoopPipeline:
         kwargs = dict(args)
         if tool_name in CITING_TOOLS:
             kwargs["_citations"] = context.runtime.citations
+        if tool_name == READ_ATTACHMENT:
+            kwargs["_attachments"] = context.runtime.attachments
         for cap in self._active_loop_capabilities(context):
             kwargs = cap.augment_kwargs(tool_name, kwargs, context)
         return kwargs

@@ -72,9 +72,10 @@ def get_tool_registry() -> ToolRegistry:
     global _default_registry
     if _default_registry is None:
         from masterly.tools.ask_user import AskUserTool
+        from masterly.tools.read_attachment import ReadAttachmentTool
         from masterly.tools.web_search import WebFetchTool, WebSearchTool
 
         _default_registry = ToolRegistry()
-        for tool in (WebSearchTool(), WebFetchTool(), AskUserTool()):
+        for tool in (WebSearchTool(), WebFetchTool(), ReadAttachmentTool(), AskUserTool()):
             _default_registry.register(tool)
     return _default_registry

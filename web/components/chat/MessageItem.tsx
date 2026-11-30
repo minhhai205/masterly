@@ -9,6 +9,7 @@ import type { ChatMessage, Failure } from "@/features/chat/conversation";
 import type { SourceMap } from "@/features/chat/citations";
 import type { ToolStep } from "@/features/chat/steps";
 import { AnswerBody } from "./AnswerBody";
+import { SentAttachments } from "./Attachments";
 import { CopyButton } from "./Markdown";
 import type { CardActions } from "./QuestionCard";
 
@@ -157,6 +158,9 @@ export function Question({
 
   return (
     <div className="group flex flex-col items-end">
+      {Boolean(message.attachments?.length) && (
+        <SentAttachments attachments={message.attachments ?? []} />
+      )}
       <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-[var(--secondary)] px-4 py-2.5 text-[15px] leading-6">
         {message.content}
       </div>
