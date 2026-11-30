@@ -36,7 +36,9 @@ PostgreSQL: bảng groups
 - Các chức năng khác không đọc cấu hình trực tiếp. Chúng gọi lớp gọi dịch vụ AI,
   lớp này lấy nhà cung cấp và mô hình đang dùng từ danh mục của nhóm có tài khoản
   đang đăng nhập.
-- Chủ nhóm và người học trong nhóm dùng chung một danh mục. Nhóm khác không thấy.
+- Chủ nhóm và người học trong nhóm dùng chung một danh mục. Nhóm khác không thấy. Mô hình
+  mặc định do chủ nhóm đặt; trong trò chuyện, ai cũng chọn được mô hình trả lời khác trong
+  danh mục (F04).
 - Chỉ chủ nhóm vào được các trang này. Người học gọi tới router thì bị từ chối
   (403), trừ đường đọc cài đặt giao diện của F01.
 
