@@ -8,7 +8,8 @@ trên cùng vòng trả lời, chỉ thêm công cụ và lời dẫn riêng. Th
 Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
 
 Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
-chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn.
+chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn, AI
+hỏi lại người học.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -49,10 +50,12 @@ PostgreSQL: sessions, messages, turns, turn_events
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
 | Công cụ tìm web | Dịch vụ | Tìm bằng dịch vụ chủ nhóm đã chọn (F03), trả về các kết quả có số; dịch vụ lỗi thì chuyển sang dịch vụ khác đã cấu hình |
 | Công cụ đọc trang | Dịch vụ | Tải một trang công khai, lấy phần nội dung chính thành Markdown |
+| Công cụ hỏi lại | Dịch vụ | Kiểm tra và chuẩn hóa thẻ câu hỏi (1–4 câu, mỗi câu có lựa chọn), yêu cầu dừng lượt |
 | Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
 | Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
+| Thẻ câu hỏi | Web | Hiện dần khi mô hình đang viết, nhận lựa chọn, rồi hiện lại những gì đã trả lời |
 | Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
 
@@ -77,15 +80,21 @@ yêu cầu gửi lại) nằm trong phần phụ của câu trả lời và khô
 Trạng thái của lượt:
 
 ```text
-running ──► completed   có câu trả lời
+running ◄──► waiting_input   AI hỏi lại; người học trả lời thì về running
+   │
+   ├──────► completed   có câu trả lời
    │
    ├──────► cancelled   người học dừng; giữ phần đã viết
    └──────► failed      lỗi nhà cung cấp, chưa cấu hình mô hình, câu trả lời rỗng,
                         hoặc máy chủ khởi động lại; giữ phần đã viết nếu có
 ```
 
-`queued` và `waiting_input` có trong bảng cho các phần sau; hiện lượt bắt đầu thẳng ở
-`running`.
+Từ `waiting_input` cũng có thể sang `cancelled`, `failed`. Lượt đang chờ vẫn là lượt
+chưa xong, nên cuộc trò chuyện không nhận câu hỏi mới. `queued` có trong bảng cho các
+phần sau; hiện lượt bắt đầu thẳng ở `running`.
+
+Câu trả lời của người học cho thẻ câu hỏi nằm trong sự kiện của lượt, không phải một tin
+nhắn riêng.
 
 ## 4. Giao tiếp
 
@@ -114,6 +123,7 @@ và kết nối vẫn giữ.
 | `regenerate` | cuộc trò chuyện | Trả lời lại câu hỏi cuối |
 | `subscribe_turn`, `unsubscribe` | lượt, `seq` cuối đã có | Nhận các sự kiện còn thiếu rồi theo dõi tiếp; thôi theo dõi |
 | `cancel_turn` | lượt | Dừng, trả về có nhận lệnh không |
+| `submit_reply` | lượt; câu trả lời cho từng câu, hoặc một đoạn chữ chung (tối đa 4.000 ký tự) | Trả lời thẻ câu hỏi, trả về có nhận không |
 | `check_active_turn` | cuộc trò chuyện | Lượt đang chạy, nếu có |
 | `ping` | | `pong` |
 
@@ -126,6 +136,9 @@ Sự kiện của công cụ web: `tool_call` mang tên công cụ, từ khóa h
 trong câu trả lời; `tool_result` mang kết quả có thành công không, các nguồn tìm được,
 và dịch vụ tìm kiếm không trả lời nếu phải dùng dịch vụ khác. Khi mở lại cuộc trò
 chuyện, nội dung `tool_result` được cắt ngắn vì giao diện chỉ cần các nguồn.
+
+Sự kiện của thẻ câu hỏi: `progress` mang thẻ đang viết dở, `tool_result` mang thẻ hoàn
+chỉnh, `progress` mang câu trả lời đã nhận.
 
 Lỗi từ chối: `turn_active`, `session_not_found`, `session_archived`,
 `message_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
@@ -187,6 +200,18 @@ Tìm kiếm web:
    hiện các trang đã xem.
 6. Một lần tìm hay một trang lỗi thì lỗi đó thành kết quả của công cụ: mô hình biết và
    trả lời bằng phần còn lại, người học thấy bước đó không thành công.
+
+AI hỏi lại:
+
+1. Mô hình chỉ hỏi khi có điều thật sự do người học quyết định và làm câu trả lời khác
+   hẳn; mọi điều cần hỏi gộp vào một thẻ.
+2. Thẻ hiện dần khi mô hình viết và chưa bấm được. Viết xong, lượt sang `waiting_input`.
+3. Người học bấm lựa chọn (một hoặc nhiều), tự viết, trả lời bằng ô nhập, hoặc để AI tự
+   quyết. Tải lại trang hay mở ở nơi khác vẫn trả lời được.
+4. Backend kiểm tra lại tài khoản, nhận câu trả lời đầu tiên, đưa lượt về `running`. Câu
+   trả lời thành kết quả của công cụ và mô hình viết tiếp trong cùng câu trả lời.
+5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
+6. Các lượt sau thấy câu hỏi và câu trả lời ở đúng chỗ của chúng trong lịch sử.
 
 Ghép ngữ cảnh:
 
@@ -254,6 +279,16 @@ Ghép ngữ cảnh:
   proxy của nhóm, mà người học cũng xem được các bước.
 - **Bước nằm trong câu trả lời, không gom vào một khung riêng.** Mô hình nói sắp làm gì
   rồi mới gọi công cụ, nên đặt bước ngay dưới câu đó thì đọc liền mạch.
+- **Hỏi lại trong cùng một lượt.** Nếu kết thúc lượt rồi coi câu trả lời là câu hỏi mới
+  thì mô hình phải đọc lại từ đầu, dễ quên yêu cầu ban đầu, và câu trả lời bị tách làm
+  hai. Dừng giữa lượt giữ nguyên những gì mô hình đã làm, như các trang đã tìm.
+- **Chờ không giới hạn thời gian.** Người học có thể rời đi rồi quay lại. Lượt đang chờ
+  không giữ kết nối nào tới mô hình. Đổi lại, máy chủ khởi động lại thì lượt thành lỗi,
+  thử lại được, và AI hỏi lại từ đầu.
+- **Chỉ nhận câu trả lời đầu tiên.** Cùng một thẻ có thể mở ở hai nơi; nhận cả hai thì
+  mô hình đọc hai ý trái nhau.
+- **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
+  thể không có ý của người học, và người học không bắt buộc phải trả lời.
 - **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
   giữ nhất quán. Hiện trả lời theo ngôn ngữ giao diện của tài khoản.
 - **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
@@ -271,9 +306,10 @@ Ghép ngữ cảnh:
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
+| Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
-| Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời |
+| Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
 | Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, nút lưu trữ ở từng dòng, xem thêm |
 | Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, khôi phục |
