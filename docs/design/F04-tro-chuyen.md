@@ -1,0 +1,208 @@
+# F04 – Trò chuyện với AI: ghi chú thiết kế
+
+Ghi chú này viết dần theo từng phần của F04, làm nguyên liệu cho chương 3 (thiết kế).
+F04 dựng lượt hỏi đáp mà các chức năng sau dùng lại: học theo lộ trình (F08, F09) chạy
+trên cùng vòng trả lời, chỉ thêm công cụ và lời dẫn riêng. Thiết kế các bảng nằm ở
+`docs/design/co-so-du-lieu.md`; lớp gọi dịch vụ AI ở `docs/design/F03-cau-hinh-dich-vu.md`.
+
+Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
+
+Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp và màn trò
+chuyện.
+
+## 1. Vị trí trong kiến trúc
+
+```text
+Trình duyệt
+   │  Màn trò chuyện: một kết nối WebSocket cho mọi cuộc trò chuyện đang mở
+   ▼
+Ứng dụng web (proxy chuyển /api và /ws sang backend)
+   ▼
+Backend
+   ├─ Router trò chuyện (/ws): nhận lệnh, gửi sự kiện của lượt
+   ├─ Router cuộc trò chuyện (/api/v1/sessions): đọc danh sách, mở, tìm kiếm
+   ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
+   ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt
+   ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu có, viết câu trả lời
+   └─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
+   ▼
+PostgreSQL: sessions, messages, turns, turn_events
+```
+
+- REST dùng để đọc những gì đã lưu. WebSocket dùng để chạy lượt: backend đẩy sự kiện
+  liên tục và nhận lệnh dừng ngay giữa lúc trả lời.
+- Lượt chạy độc lập với kết nối. Đóng trang chỉ bớt một người nghe; mở lại thì nhận
+  tiếp từ sự kiện cuối đã có.
+
+## 2. Thành phần
+
+| Thành phần | Tầng | Làm gì |
+|---|---|---|
+| Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
+| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở cuộc trò chuyện; xem các bước phía sau một câu trả lời |
+| Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
+| Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
+| Ghép ngữ cảnh | Dịch vụ | Chọn phần lịch sử gửi cho mô hình theo nhánh đang hỏi; tóm tắt phần cũ |
+| Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền |
+| Vòng trả lời | Dịch vụ | Một vòng lặp cho mỗi câu hỏi: gọi mô hình, chạy công cụ được gọi, lặp tới khi mô hình viết câu trả lời (tối đa 8 vòng theo mặc định) |
+| Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
+| Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
+| Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
+| Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
+
+Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06), danh sách nguồn đính kèm
+của câu hỏi, phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
+
+## 3. Dữ liệu
+
+| Bảng | Dùng ở F04 |
+|---|---|
+| `sessions` | Cuộc trò chuyện, gắn với không gian học. Chưa có bộ chọn không gian (F05) nên cuộc trò chuyện mới vào không gian mặc định |
+| `messages` | Câu hỏi và câu trả lời. `parent_id` trỏ tới tin nhắn trước nó trên cùng nhánh; sửa câu hỏi hay trả lời lại thì thêm một tin nhắn cùng cha |
+| `turns` | Một lần trả lời: trạng thái, loại lỗi, có thử lại được không, câu trả lời sinh ra |
+| `turn_events` | Các sự kiện của lượt, đánh số `seq` từ 1, để phát lại |
+
+Phần riêng của mô hình (tin nhắn đầy đủ của lượt, trạng thái suy luận mà nhà cung cấp
+yêu cầu gửi lại) nằm trong phần phụ của câu trả lời và không bao giờ gửi ra trình duyệt.
+
+Trạng thái của lượt:
+
+```text
+running ──► completed   có câu trả lời
+   │
+   ├──────► cancelled   người học dừng; giữ phần đã viết
+   └──────► failed      lỗi nhà cung cấp, chưa cấu hình mô hình, câu trả lời rỗng,
+                        hoặc máy chủ khởi động lại; giữ phần đã viết nếu có
+```
+
+`queued` và `waiting_input` có trong bảng cho các phần sau; hiện lượt bắt đầu thẳng ở
+`running`.
+
+## 4. Giao tiếp
+
+### 4.1. REST
+
+Mọi đường cần phiên đăng nhập; cuộc trò chuyện của tài khoản khác trả về 404.
+
+| Đường API | Vào | Ra |
+|---|---|---|
+| `GET /api/v1/sessions` | không gian học (tùy chọn), phân trang | cuộc trò chuyện chưa lưu trữ, mới nhất trước |
+| `GET /api/v1/sessions/search` | từ khóa | cuộc trò chuyện có tên hoặc tin nhắn chứa từ khóa, kèm đoạn trích |
+| `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
+| `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
+
+### 4.2. WebSocket `/ws`
+
+Lệnh nào cũng kèm `protocol_version`; lệnh lạ, sai trường hoặc sai phiên bản bị từ chối
+và kết nối vẫn giữ.
+
+| Lệnh | Vào | Tác dụng |
+|---|---|---|
+| `start_turn` | câu hỏi (tối đa 100.000 ký tự), cuộc trò chuyện và tin nhắn cha (tùy chọn) | Lưu câu hỏi, chạy lượt, theo dõi lượt. Không có cuộc trò chuyện thì tạo mới |
+| `regenerate` | cuộc trò chuyện | Trả lời lại câu hỏi cuối |
+| `subscribe_turn`, `unsubscribe` | lượt, `seq` cuối đã có | Nhận các sự kiện còn thiếu rồi theo dõi tiếp; thôi theo dõi |
+| `cancel_turn` | lượt | Dừng, trả về có nhận lệnh không |
+| `check_active_turn` | cuộc trò chuyện | Lượt đang chạy, nếu có |
+| `ping` | | `pong` |
+
+Sự kiện chính của một lượt: `session` (mã cuộc trò chuyện, lượt, câu hỏi), `content`
+(một đoạn câu trả lời), `progress`, `tool_call`, `tool_result`, `error` (lỗi làm hỏng
+lượt, kèm mã), `done` (trạng thái cuối, mã câu trả lời), `session_meta` (tên mới của
+cuộc trò chuyện, có thể đến sau `done`).
+
+Lỗi từ chối: `turn_active`, `session_not_found`, `session_archived`,
+`message_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
+
+## 5. Luồng chính
+
+Hỏi và nhận câu trả lời:
+
+1. Người học gửi câu hỏi. Web hiện ngay câu hỏi và gửi `start_turn`, kèm tin nhắn cuối
+   của nhánh đang xem.
+2. Backend kiểm tra tài khoản còn hiệu lực, tạo lượt (từ chối nếu cuộc trò chuyện đang
+   có lượt), lưu câu hỏi, rồi chạy lượt thành tác vụ riêng.
+3. Sự kiện `session` cho web mã thật; cuộc trò chuyện mới được chuyển tới trang riêng.
+4. Ghép ngữ cảnh của nhánh, gọi vòng trả lời. Mỗi đoạn chữ thành một sự kiện gửi ngay
+   cho người đang theo dõi; sự kiện được ghi xuống cơ sở dữ liệu mỗi giây một đợt.
+5. Xong thì lưu câu trả lời, ghi hết sự kiện, chốt trạng thái lượt, rồi mới gửi `done`.
+6. Cuộc trò chuyện chưa có tên thì sinh tên và gửi `session_meta`.
+
+Tải lại trang hoặc mất kết nối:
+
+1. Web đọc cuộc trò chuyện qua REST; còn lượt đang chạy thì gửi `subscribe_turn` từ
+   `seq` cuối đã có (tải lại trang thì từ đầu).
+2. Backend gửi các sự kiện còn thiếu rồi gửi tiếp sự kiện mới, không lặp, không hụt.
+3. Lượt không còn chạy ở tiến trình này thì đọc từ cơ sở dữ liệu. Thiếu `done` (máy chủ
+   từng bị ngắt đột ngột) thì backend tạo một `done` từ trạng thái đã lưu.
+4. Câu hỏi đã gửi mà chưa được xác nhận khi mất kết nối thì trả lại ô nhập, và tải lại
+   cuộc trò chuyện để biết máy chủ đã nhận hay chưa.
+
+Dừng: web gửi `cancel_turn`; backend hủy phần đang gọi mô hình, lưu phần đã viết, chốt
+lượt `cancelled`. Cuộc trò chuyện dùng tiếp được ngay.
+
+Máy chủ tắt hoặc khởi động lại:
+
+1. Khi tắt bình thường, backend không nhận lượt mới, dừng các lượt, chờ tối đa 8 giây
+   để lưu phần đã viết; lượt thành `failed`, thử lại được.
+2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
+   không bị kẹt.
+
+Ghép ngữ cảnh:
+
+1. Lấy các tin nhắn từ đầu tới tin nhắn cha của câu hỏi, chỉ theo một nhánh.
+2. Lịch sử dùng tối đa 35% cửa sổ ngữ cảnh của mô hình và không quá 131.072 token.
+3. Vượt ngân sách thì tóm tắt phần cũ, giữ nguyên văn phần gần nhất; bản tóm tắt lưu
+   cùng cuộc trò chuyện và dùng lại ở lượt sau. Bản tóm tắt thuộc nhánh khác thì bỏ,
+   tóm tắt lại.
+4. Tóm tắt lỗi thì lượt đó tạm bỏ bớt phần cũ, không đánh dấu là đã tóm tắt.
+
+## 6. Quyết định thiết kế
+
+- **Lượt tách khỏi kết nối.** Nếu lượt sống trong kết nối thì tải lại trang là mất câu
+  trả lời đang viết và vẫn tốn tiền gọi mô hình. Tác vụ riêng cùng sự kiện đánh số cho
+  phép rời đi rồi quay lại.
+- **Ghi sự kiện theo đợt, ghi hết trước `done`.** Mỗi đoạn chữ là một sự kiện, ghi từng
+  cái thì mỗi câu trả lời thành hàng nghìn lần ghi. Một giây một đợt giới hạn phần có
+  thể mất khi máy chủ bị ngắt đột ngột; ghi hết trước `done` bảo đảm ai thấy lượt xong
+  thì đọc lại được toàn bộ.
+- **Một cuộc trò chuyện một lượt.** Hai lượt song song sẽ trộn ngữ cảnh của nhau. Ràng
+  buộc đặt ở cơ sở dữ liệu (chỉ mục duy nhất có điều kiện), nên đúng cả khi có nhiều
+  tiến trình.
+- **Trả lời lại và sửa câu hỏi không xóa bản cũ.** Bản mới nằm cạnh bản cũ, nên lần
+  trả lời lại bị lỗi không làm mất câu trả lời đang có, và người học so sánh được.
+- **Chạy trong một tiến trình, không điều phối nhiều tiến trình.** Khóa thuê và hàng
+  đợi lệnh dùng chung thêm một dịch vụ phải vận hành mà quy mô hiện tại không cần. Đổi
+  lại, dừng lượt chỉ có tác dụng ở tiến trình đang chạy lượt đó; chạy nhiều tiến trình
+  thì phải thêm phần này.
+- **Kho trò chuyện gắn với tài khoản.** Mọi câu truy vấn lọc qua không gian học của tài
+  khoản, nên đoán được mã cũng không đọc, dừng hay hỏi tiếp được cuộc trò chuyện của
+  người khác. Kết nối sống lâu hơn một yêu cầu nên tài khoản được kiểm tra lại trước
+  mỗi lượt.
+- **Trình khách mô hình giữ theo thông tin đăng nhập, đủ chỗ cho nhiều nhóm.** Giữ quá
+  ít thì nhóm này hỏi sẽ đóng kết nối của nhóm kia giữa câu trả lời. Đổi khóa thì tự
+  thành trình khách khác, nên lưu cấu hình không cần đóng trình khách đang dùng.
+- **Một vòng trả lời cho mọi chức năng.** Trò chuyện là vòng không có phần mở rộng; lộ
+  trình thêm công cụ và lời dẫn qua phần mở rộng thay vì một luồng riêng.
+- **Phần riêng của mô hình lưu kèm câu trả lời.** Gửi lại đúng những gì mô hình đã thấy
+  giúp các lượt sau giữ được bộ nhớ đệm của nhà cung cấp và trạng thái suy luận; phần
+  này bị gỡ trước khi trả về trình duyệt.
+- **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
+  giữ nhất quán. Hiện trả lời theo ngôn ngữ giao diện của tài khoản.
+- **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
+  trong câu trả lời hiện thành chữ.
+- **Ký tự NUL bị loại trước khi lưu**, vì PostgreSQL không nhận và một ký tự như vậy
+  làm hỏng cả lượt.
+- **Giữ kết nối bằng tín hiệu 25 giây.** Nginx ngắt kết nối im lặng quá 300 giây; tín
+  hiệu cũng giúp web nhận ra kết nối đã chết.
+
+## 7. Giao diện
+
+| Màn | Nội dung |
+|---|---|
+| Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
+| Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
+| Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
+| Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
+| Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời |
+| Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
+| Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |
