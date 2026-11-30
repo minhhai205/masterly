@@ -313,7 +313,7 @@ Backend:
 | Lưu tệp | `STORAGE_BACKEND` | | `local` hoặc `s3` |
 | | `STORAGE_LOCAL_DIR` | | Thư mục lưu tệp khi `local` |
 | | `S3_BUCKET`, `AWS_REGION` | | Bucket và vùng khi `s3` |
-| Mạng | `PUBLIC_URL` | | Địa chỉ công khai của trang web |
+| Mạng | `PUBLIC_URL` | | Địa chỉ công khai của trang web; gửi kèm khi đọc trang web khác |
 | | `CORS_ORIGINS` | | Nguồn được phép gọi API |
 | | `BACKEND_PORT` | | Cổng backend |
 | Đăng nhập | `SESSION_TTL_HOURS` | | Thời hạn phiên đăng nhập |
