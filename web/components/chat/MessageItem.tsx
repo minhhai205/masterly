@@ -6,7 +6,10 @@ import { ChevronLeft, ChevronRight, Pencil, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChatMessage, Failure } from "@/features/chat/conversation";
-import { CopyButton, Markdown } from "./Markdown";
+import type { SourceMap } from "@/features/chat/citations";
+import type { ToolStep } from "@/features/chat/steps";
+import { AnswerBody } from "./AnswerBody";
+import { CopyButton } from "./Markdown";
 
 const ICON_BUTTON =
   "rounded-md p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] disabled:opacity-35";
@@ -181,15 +184,23 @@ export function Question({
 
 interface AnswerProps extends BranchProps {
   isOwner: boolean;
+  sources?: SourceMap;
   /** Set on the conversation's last answer only. */
   onRegenerate?: () => void;
 }
 
-export function Answer({ message, versions, onSelect, isOwner, onRegenerate }: AnswerProps) {
+export function Answer({
+  message,
+  versions,
+  onSelect,
+  isOwner,
+  sources,
+  onRegenerate,
+}: AnswerProps) {
   const { t } = useTranslation();
   return (
     <div>
-      <Markdown text={message.content} />
+      <AnswerBody text={message.content} steps={message.steps} sources={sources} />
       {message.stopped && (
         <p className="mt-2 text-xs text-[var(--muted-foreground)]">{t("You stopped this answer.")}</p>
       )}
@@ -216,11 +227,19 @@ export function Answer({ message, versions, onSelect, isOwner, onRegenerate }: A
 }
 
 /** The answer being written. */
-export function LiveAnswer({ text }: { text: string }) {
+export function LiveAnswer({
+  text,
+  steps,
+  sources,
+}: {
+  text: string;
+  steps?: ToolStep[];
+  sources?: SourceMap;
+}) {
   const { t } = useTranslation();
   return (
     <div aria-busy="true">
-      {text && <Markdown text={text} />}
+      <AnswerBody text={text} steps={steps} sources={sources} live />
       <p
         role="status"
         className="mt-2 flex items-center gap-2 text-sm text-[var(--muted-foreground)]"

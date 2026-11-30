@@ -29,6 +29,20 @@ export interface EventMetadata {
   user_message_id?: number;
   assistant_message_id?: number;
   error?: string;
+  /** On `tool_call` and `tool_result`. */
+  tool_name?: string;
+  args?: Record<string, unknown>;
+  success?: boolean;
+  /** Where in the answer, in characters, a tool call belongs. */
+  assistant_content_offset?: number;
+  tool_metadata?: { sources?: Source[]; unavailable?: string };
+}
+
+/** A web page an answer can cite as `[number]`. */
+export interface Source {
+  number: number;
+  url: string;
+  title: string;
 }
 
 /** One step of a turn, numbered by `seq` within it. */

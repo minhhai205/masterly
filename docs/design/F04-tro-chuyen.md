@@ -8,7 +8,7 @@ trên cùng vòng trả lời, chỉ thêm công cụ và lời dẫn riêng. Th
 Liên quan đặc tả: UC2.1 – Trò chuyện với AI.
 
 Phần đã có trong ghi chú: lưu trữ cuộc trò chuyện, chạy một lượt hỏi đáp, màn trò
-chuyện, danh sách và lưu trữ các cuộc trò chuyện.
+chuyện, danh sách và lưu trữ các cuộc trò chuyện, tìm kiếm web có dẫn nguồn.
 
 ## 1. Vị trí trong kiến trúc
 
@@ -24,8 +24,9 @@ Backend
    ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
    ├─ Ghép ngữ cảnh: lịch sử trong ngân sách, phần cũ được tóm tắt
    ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu có, viết câu trả lời
+   ├─ Công cụ web: tìm trên web, đọc một trang; đánh số nguồn
    └─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
-   ▼
+   ▼                                          (công cụ web ra Internet)
 PostgreSQL: sessions, messages, turns, turn_events
 ```
 
@@ -46,9 +47,13 @@ PostgreSQL: sessions, messages, turns, turn_events
 | Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
 | Vòng trả lời | Dịch vụ | Một vòng lặp cho mỗi câu hỏi: gọi mô hình, chạy công cụ được gọi, lặp tới khi mô hình viết câu trả lời (tối đa 8 vòng theo mặc định) |
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
+| Công cụ tìm web | Dịch vụ | Tìm bằng dịch vụ chủ nhóm đã chọn (F03), trả về các kết quả có số; dịch vụ lỗi thì chuyển sang dịch vụ khác đã cấu hình |
+| Công cụ đọc trang | Dịch vụ | Tải một trang công khai, lấy phần nội dung chính thành Markdown |
+| Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
 | Kết nối trò chuyện | Web | Tự nối lại, gửi tín hiệu giữ kết nối, xin phát lại sự kiện còn thiếu |
 | Danh sách cuộc trò chuyện | Web | Giữ danh sách của không gian học đang mở, cập nhật theo sự kiện của lượt |
 | Trạng thái cuộc trò chuyện | Web | Áp sự kiện lên cuộc trò chuyện, giữ mọi nhánh đã sửa |
+| Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
 
 Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06), danh sách nguồn đính kèm
@@ -62,6 +67,9 @@ của câu hỏi, phần mở rộng của vòng trả lời (công cụ, lời 
 | `messages` | Câu hỏi và câu trả lời. `parent_id` trỏ tới tin nhắn trước nó trên cùng nhánh; sửa câu hỏi hay trả lời lại thì thêm một tin nhắn cùng cha |
 | `turns` | Một lần trả lời: trạng thái, loại lỗi, có thử lại được không, câu trả lời sinh ra |
 | `turn_events` | Các sự kiện của lượt, đánh số `seq` từ 1, để phát lại |
+
+Nguồn của một câu trả lời (số, địa chỉ, tên trang) lưu trong phần phụ của tin nhắn đó.
+Các bước đã làm không lưu riêng: chúng đọc lại từ sự kiện của lượt.
 
 Phần riêng của mô hình (tin nhắn đầy đủ của lượt, trạng thái suy luận mà nhà cung cấp
 yêu cầu gửi lại) nằm trong phần phụ của câu trả lời và không bao giờ gửi ra trình duyệt.
@@ -114,6 +122,11 @@ Sự kiện chính của một lượt: `session` (mã cuộc trò chuyện, lư
 lượt, kèm mã), `done` (trạng thái cuối, mã câu trả lời), `session_meta` (tên mới của
 cuộc trò chuyện, có thể đến sau `done`).
 
+Sự kiện của công cụ web: `tool_call` mang tên công cụ, từ khóa hoặc địa chỉ, và vị trí
+trong câu trả lời; `tool_result` mang kết quả có thành công không, các nguồn tìm được,
+và dịch vụ tìm kiếm không trả lời nếu phải dùng dịch vụ khác. Khi mở lại cuộc trò
+chuyện, nội dung `tool_result` được cắt ngắn vì giao diện chỉ cần các nguồn.
+
 Lỗi từ chối: `turn_active`, `session_not_found`, `session_archived`,
 `message_not_found`, `nothing_to_regenerate`, `not_signed_in`, `server_shutdown`.
 
@@ -159,6 +172,21 @@ Xem lại và lưu trữ:
    sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
 3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
    Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
+
+Tìm kiếm web:
+
+1. Mô hình tự quyết định có tìm hay không, được dặn chỉ tìm khi câu trả lời phụ thuộc
+   thông tin mới, cần chính xác, còn tranh cãi, hoặc người học yêu cầu nguồn. Chủ nhóm
+   tắt tìm kiếm ở cấu hình thì mô hình không thấy công cụ này.
+2. Mỗi kết quả có số, tên trang, địa chỉ và đoạn trích. Nhiều lần tìm trong một vòng
+   chạy song song. Một dịch vụ có tối đa 15 giây, cả lần tìm tối đa 45 giây.
+3. Đoạn trích chưa đủ thì mô hình đọc trang, tối đa 20.000 ký tự nếu không xin thêm.
+4. Mô hình ghi số nguồn ngay sau ý dùng nguồn đó. Web đổi số thành liên kết; số không
+   ứng với nguồn nào, số trong mã và trong công thức giữ nguyên.
+5. Dưới câu trả lời là các nguồn được trích dẫn. Mô hình không trích dẫn nguồn nào thì
+   hiện các trang đã xem.
+6. Một lần tìm hay một trang lỗi thì lỗi đó thành kết quả của công cụ: mô hình biết và
+   trả lời bằng phần còn lại, người học thấy bước đó không thành công.
 
 Ghép ngữ cảnh:
 
@@ -206,6 +234,26 @@ Ghép ngữ cảnh:
 - **Phần riêng của mô hình lưu kèm câu trả lời.** Gửi lại đúng những gì mô hình đã thấy
   giúp các lượt sau giữ được bộ nhớ đệm của nhà cung cấp và trạng thái suy luận; phần
   này bị gỡ trước khi trả về trình duyệt.
+- **Số nguồn chạy suốt cuộc trò chuyện.** Đánh số theo từng lần tìm thì hai lần tìm
+  song song đều có nguồn 1, và câu trả lời sau không nhắc lại được nguồn cũ. Số lấy
+  tiếp từ các nguồn trên nhánh đang hỏi; cùng một trang luôn cùng một số. Số chú thích
+  có sẵn trong trang bị bỏ, vì sẽ trùng với số của mình.
+- **Mô hình chọn nguồn, hệ thống giữ địa chỉ.** Mô hình chỉ viết số; địa chỉ lấy từ kết
+  quả tìm kiếm nên liên kết không thể là địa chỉ mô hình bịa ra.
+- **Đưa đoạn trích, không đưa câu trả lời viết sẵn của dịch vụ tìm kiếm.** Một số dịch
+  vụ tự tóm tắt, nhưng bản tóm tắt không cho biết ý nào từ trang nào.
+- **Đọc trang chỉ tới được Internet công khai.** Địa chỉ do mô hình chọn và có thể bị
+  một trang web dẫn dắt, nên phải chặn mạng nội bộ của máy chủ. Mọi tên miền, kể cả sau
+  mỗi lần chuyển hướng, được phân giải và kiểm tra; kết nối tới đúng địa chỉ IP đã kiểm
+  tra để tên miền không kịp trỏ sang chỗ khác; chứng chỉ vẫn kiểm tra theo tên miền.
+  Chỉ nhận cổng 80, 443, trang dạng chữ, tối đa 4 MB và 30 giây.
+- **Tự nhận diện khi đọc trang.** Một số trang, như Wikipedia, từ chối chương trình
+  không cho biết nó từ đâu tới, nên yêu cầu kèm địa chỉ trang web của hệ thống
+  (`PUBLIC_URL`, có thể để trống).
+- **Lý do lỗi tìm kiếm chỉ ghi vào nhật ký.** Lý do có thể chứa địa chỉ máy chủ hoặc
+  proxy của nhóm, mà người học cũng xem được các bước.
+- **Bước nằm trong câu trả lời, không gom vào một khung riêng.** Mô hình nói sắp làm gì
+  rồi mới gọi công cụ, nên đặt bước ngay dưới câu đó thì đọc liền mạch.
 - **Lời dẫn bằng tiếng Anh, ngôn ngữ trả lời là một chỉ dẫn riêng.** Một bộ lời dẫn dễ
   giữ nhất quán. Hiện trả lời theo ngôn ngữ giao diện của tài khoản.
 - **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
@@ -222,6 +270,8 @@ Ghép ngữ cảnh:
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
+| Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
+| Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; báo khi đã bị dừng |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |

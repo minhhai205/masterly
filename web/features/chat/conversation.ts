@@ -1,4 +1,6 @@
-import type { EventMetadata, TurnEvent } from "./protocol";
+import type { EventMetadata, Source, TurnEvent } from "./protocol";
+import { withSources, NO_SOURCES, type SourceMap } from "./citations";
+import { applyStep, settle, type ToolStep } from "./steps";
 
 export interface Failure {
   message: string;
@@ -15,6 +17,9 @@ export interface ChatMessage {
   /** On a question: its last attempt failed. On an answer: it broke off. */
   failure?: Failure;
   stopped?: boolean;
+  /** On an answer: the tools it used and the web pages they found. */
+  steps?: ToolStep[];
+  sources?: Source[];
 }
 
 /** The answer being written. */
@@ -24,6 +29,7 @@ export interface LiveTurn {
   lastSeq: number;
   rounds: { callId: string | null; text: string }[];
   retracted: string[];
+  steps: ToolStep[];
   stopping: boolean;
 }
 
@@ -86,6 +92,20 @@ export function selectSibling(conversation: Conversation, message: ChatMessage):
   };
 }
 
+/**
+ * What each message may cite: the pages found up to and including it. Numbers
+ * run through the whole conversation, so a later answer can cite an earlier page.
+ */
+export function sourcesAlong(path: ChatMessage[]): Map<number, SourceMap> {
+  const result = new Map<number, SourceMap>();
+  let known = NO_SOURCES;
+  for (const message of path) {
+    known = withSources(known, message.sources ?? []);
+    result.set(message.id, known);
+  }
+  return result;
+}
+
 export function liveText(turn: LiveTurn): string {
   return turn.rounds
     .filter((round) => !round.callId || !turn.retracted.includes(round.callId))
@@ -94,7 +114,7 @@ export function liveText(turn: LiveTurn): string {
 }
 
 export function newTurn(id: string, questionId: number): LiveTurn {
-  return { id, questionId, lastSeq: 0, rounds: [], retracted: [], stopping: false };
+  return { id, questionId, lastSeq: 0, rounds: [], retracted: [], steps: [], stopping: false };
 }
 
 export function failureOf(metadata: EventMetadata, message: string): Failure {
@@ -167,6 +187,10 @@ export function applyEvent(conversation: Conversation, event: TurnEvent): Conver
       ),
     };
   }
+  if (event.type === "tool_call" || event.type === "tool_result") {
+    next.steps = applyStep(turn.steps, event);
+    return { ...conversation, turn: next };
+  }
   if (event.type === "content") {
     const callId = metadata.call_id ?? null;
     if (callId && !ANSWER_KINDS.has(metadata.call_kind ?? "")) {
@@ -229,6 +253,8 @@ function finish(
         parentId: turn.questionId,
         failure,
         stopped: metadata.status === "cancelled",
+        steps: settle(turn.steps),
+        sources: turn.steps.flatMap((step) => step.sources),
       },
     ];
   } else if (!answerId && metadata.status === "failed") {

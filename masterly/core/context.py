@@ -6,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .citations import CitationLedger
+
 
 @dataclass
 class Attachment:
@@ -34,6 +36,8 @@ class TurnRuntimeContext:
     model_turn: dict[str, Any] | None = None
     previous_model_turn: dict[str, Any] | None = None
     min_loop_rounds: int = 0
+    # Numbers the pages the turn finds; seeded with the conversation's earlier ones.
+    citations: CitationLedger = field(default_factory=CitationLedger)
 
 
 @dataclass

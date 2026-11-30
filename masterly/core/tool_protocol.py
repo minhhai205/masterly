@@ -255,6 +255,10 @@ class BaseTool(ABC):
         """Run the tool with the given keyword arguments."""
         ...
 
+    def is_available(self) -> bool:
+        """Whether the current group's settings let this tool work at all."""
+        return True
+
     def get_prompt_hints(self, language: str = "en") -> ToolPromptHints:
         """Return prompt-level metadata for dynamic prompt assembly."""
         definition = self.get_definition()

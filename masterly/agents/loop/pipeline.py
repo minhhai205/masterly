@@ -44,6 +44,7 @@ from masterly.runtime.agentic.tool_dispatch import (
     tool_error_message_factory,
 )
 from masterly.runtime.registry.tool_registry import get_tool_registry
+from masterly.tools.web_search import CITING_TOOLS
 from masterly.runtime.stream_bus import StreamBus
 from masterly.services.config import get_chat_params
 from masterly.services.llm import get_llm_config, prepare_multimodal_messages
@@ -475,9 +476,14 @@ class AgenticLoopPipeline:
         """The turn's tools: the registered ones the request allows, then capability-owned.
 
         ``enabled_tools`` of ``None`` means every registered tool; a list keeps
-        only those named. A capability's own tools are always added.
+        only those named. Tools the group's settings turn off are left out. A
+        capability's own tools are always added.
         """
-        names = self.registry.list_tools()
+        names = [
+            tool.name
+            for tool in self.registry.get_enabled(self.registry.list_tools())
+            if tool.is_available()
+        ]
         owned = self._capability_owned_tools(context)
         all_owned = set(capability_tool_names())
         names = [name for name in names if name not in all_owned]
@@ -830,6 +836,8 @@ class AgenticLoopPipeline:
     ) -> dict[str, Any]:
         """Server-owned arguments added to a tool call; capabilities add theirs."""
         kwargs = dict(args)
+        if tool_name in CITING_TOOLS:
+            kwargs["_citations"] = context.runtime.citations
         for cap in self._active_loop_capabilities(context):
             kwargs = cap.augment_kwargs(tool_name, kwargs, context)
         return kwargs

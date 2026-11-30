@@ -19,6 +19,7 @@ import logging
 import time
 from typing import Any
 
+from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
 from masterly.core.trace import ANSWER_BEARING_CALL_KINDS
@@ -334,6 +335,11 @@ class TurnRuntime:
                 on_event=forward,
                 leaf_message_id=execution.parent_id,
             )
+            context.runtime.citations = CitationLedger(
+                await execution.store.get_branch_sources(
+                    execution.session_id, execution.parent_id
+                )
+            )
             context.conversation_history = history.conversation_history
             context.runtime.model_history = history.model_history
             context.runtime.previous_model_turn = history.previous_model_turn
@@ -377,7 +383,7 @@ class TurnRuntime:
                     "assistant",
                     text,
                     capability=execution.capability,
-                    metadata=self._private_metadata(context),
+                    metadata=self._answer_metadata(context),
                     parent_message_id=execution.question_id,
                 )
                 await store.link_turn_message(execution.turn_id, answer_id)
@@ -438,14 +444,19 @@ class TurnRuntime:
             await self._name_session(execution, text if outcome.status == "completed" else "")
 
     @staticmethod
-    def _private_metadata(context: UnifiedContext) -> dict[str, Any] | None:
-        """What the next turn replays to the model; never sent to the browser."""
+    def _answer_metadata(context: UnifiedContext) -> dict[str, Any] | None:
+        """The answer's sources, and what the next turn replays to the model.
+
+        Only the sources are ever sent to the browser.
+        """
         state = normalize_provider_response_state(context.runtime.provider_response_state)
         metadata: dict[str, Any] = {}
         if state:
             metadata["provider_response_state"] = state
         if context.runtime.model_turn:
             metadata["model_turn"] = context.runtime.model_turn
+        if sources := context.runtime.citations.found:
+            metadata["sources"] = sources
         return metadata or None
 
     async def _name_session(self, execution: _Execution, answer: str) -> None:
