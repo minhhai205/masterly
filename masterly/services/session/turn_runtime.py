@@ -26,11 +26,12 @@ from masterly.services.llm import clean_thinking_tags
 
 from .context_builder import ContextBuilder
 from .provider_response_state import normalize_provider_response_state
-from .session_title import generate_title
+from .session_title import fallback_title, generate_title
 from .store import (
     ACTIVE_TURN_STATUSES,
     DEFAULT_TITLE,
     ChatStore,
+    SessionArchived,
     get_session_store,
 )
 
@@ -144,8 +145,6 @@ class TurnRuntime:
             session = await store.get_session(session_id)
             if session is None:
                 raise TurnRejected("session_not_found", "Conversation not found.")
-            if session["archived_at"] is not None:
-                raise TurnRejected("session_archived", "This conversation is archived.")
         else:
             try:
                 session = await store.create_session(workspace_id=workspace_id)
@@ -161,7 +160,7 @@ class TurnRuntime:
             last = await store.get_last_message(sid)
             parent = last["id"] if last else None
 
-        turn = await store.begin_turn(sid, capability)
+        turn = await self._begin(store, sid, capability)
         try:
             question_id = await store.add_message(
                 sid,
@@ -196,7 +195,7 @@ class TurnRuntime:
             question = await store.get_message(session_id, last["parent_message_id"])
         if question is None or question["role"] != "user":
             raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
-        turn = await store.begin_turn(session_id, question["capability"] or "chat")
+        turn = await self._begin(store, session_id, question["capability"] or "chat")
         self._launch(
             store,
             turn,
@@ -205,6 +204,13 @@ class TurnRuntime:
             question["parent_message_id"],
         )
         return turn
+
+    @staticmethod
+    async def _begin(store: ChatStore, session_id: str, capability: str) -> dict[str, Any]:
+        try:
+            return await store.begin_turn(session_id, capability)
+        except SessionArchived as exc:
+            raise TurnRejected("session_archived", "This conversation is archived.") from exc
 
     def _ensure_accepting(self) -> None:
         if not self._accepting:
@@ -428,8 +434,8 @@ class TurnRuntime:
             retryable=outcome.retryable,
         )
         self._send(execution, payload)
-        if outcome.status == "completed" and not execution.shutting_down:
-            await self._name_session(execution, text)
+        if not execution.shutting_down:
+            await self._name_session(execution, text if outcome.status == "completed" else "")
 
     @staticmethod
     def _private_metadata(context: UnifiedContext) -> dict[str, Any] | None:
@@ -443,12 +449,20 @@ class TurnRuntime:
         return metadata or None
 
     async def _name_session(self, execution: _Execution, answer: str) -> None:
-        """Title a conversation that still has none, after its first answer."""
+        """Title a conversation that still has none, after its first turn.
+
+        Without a finished answer the question itself serves, so a stopped or
+        failed start can still be told apart in the list.
+        """
         try:
             session = await execution.store.get_session(execution.session_id)
             if session is None or session["title"] != DEFAULT_TITLE:
                 return
-            title = await generate_title(execution.question, answer, execution.language)
+            title = (
+                await generate_title(execution.question, answer, execution.language)
+                if answer
+                else fallback_title(execution.question)
+            )
             if not title or not await execution.store.update_session_title(
                 execution.session_id, title
             ):

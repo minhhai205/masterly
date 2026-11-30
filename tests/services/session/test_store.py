@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from masterly.db.engine import dispose_engine
-from masterly.services.session.store import ActiveTurnConflict, ChatStore
+from masterly.services.session.store import ActiveTurnConflict, ChatStore, SessionArchived
 from tests.conftest import new_learner, new_owner
 
 
@@ -179,9 +179,9 @@ def test_archive_restore_search_and_delete(store):
         await store.add_message(kept, "user", "How do leaves make sugar?")
         gone = (await store.create_session("Old"))["id"]
 
-        assert await store.soft_delete_session(gone)
+        assert await store.archive_session(gone)
         assert [s["id"] for s in await store.list_sessions()] == [kept]
-        assert [s["id"] for s in await store.list_deleted_sessions()] == [gone]
+        assert [s["id"] for s in await store.list_archived_sessions()] == [gone]
         assert await store.hard_delete_session(kept) is False  # not archived
         assert await store.restore_session(gone)
 
@@ -189,9 +189,31 @@ def test_archive_restore_search_and_delete(store):
         assert found["total"] == 1 and found["sessions"][0]["id"] == kept
         assert "sugar" in found["sessions"][0]["match_excerpt"].lower()
 
-        await store.soft_delete_session(gone)
+        await store.archive_session(gone)
         assert await store.hard_delete_session(gone)
         assert await store.get_session(gone) is None
+
+    run(work)
+
+
+def test_archiving_waits_for_the_answer_and_blocks_new_ones(store):
+    async def work():
+        older = (await store.create_session("Older"))["id"]
+        await store.create_session("Newer")
+        turn = await store.begin_turn(older, "chat")
+        with pytest.raises(ActiveTurnConflict):
+            await store.archive_session(older)
+        await store.transition_turn(turn["id"], "completed")
+
+        before = (await store.get_session(older))["updated_at"]
+        assert await store.archive_session(older)
+        assert await store.archive_session(older)  # again changes nothing
+        with pytest.raises(SessionArchived):
+            await store.begin_turn(older, "chat")
+        assert await store.restore_session(older)
+        assert (await store.get_session(older))["updated_at"] == before
+        assert [s["title"] for s in await store.list_sessions()] == ["Newer", "Older"]
+        assert await store.archive_session("not-a-uuid") is False
 
     run(work)
 

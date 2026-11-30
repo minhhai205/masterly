@@ -71,6 +71,22 @@ def test_an_account_lists_opens_and_replays_its_conversation(app, needs_db):
         assert found["total"] == 1
 
 
+def test_archive_and_restore(app, needs_db):
+    owner = new_owner()
+    sid, _answer = _seed(owner)
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        assert client.post(f"/api/v1/sessions/{sid}/archive").json() == {"archived": True}
+        assert client.get("/api/v1/sessions").json()["sessions"] == []
+        archived = client.get("/api/v1/sessions/archived").json()["sessions"]
+        assert [s["id"] for s in archived] == [sid]
+        # Still readable, and back where it was once restored.
+        assert client.get(f"/api/v1/sessions/{sid}").json()["archived_at"] is not None
+        assert client.post(f"/api/v1/sessions/{sid}/restore").status_code == 200
+        assert [s["id"] for s in client.get("/api/v1/sessions").json()["sessions"]] == [sid]
+        assert client.get("/api/v1/sessions/archived").json()["sessions"] == []
+
+
 def test_another_account_gets_not_found(app, needs_db):
     owner = new_owner()
     sid, answer = _seed(owner)
@@ -79,4 +95,6 @@ def test_another_account_gets_not_found(app, needs_db):
         _login(client, learner.email, "learner-pass")
         assert client.get("/api/v1/sessions").json()["sessions"] == []
         assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
+        assert client.post(f"/api/v1/sessions/{sid}/archive").status_code == 404
+        assert client.post(f"/api/v1/sessions/{sid}/restore").status_code == 404
         assert client.get(f"/api/v1/sessions/{sid}/messages/{answer}/events").status_code == 404
