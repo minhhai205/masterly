@@ -25,6 +25,7 @@ import {
   type ChatMessage,
   type Conversation,
 } from "./conversation";
+import type { ModelChoice } from "./models";
 import { setArchived } from "./history-api";
 import { useHistory } from "./HistoryProvider";
 import { isTurnEvent, type ServerMessage } from "./protocol";
@@ -68,6 +69,8 @@ interface ChatContextValue {
     editing?: ChatMessage,
   ) => boolean;
   regenerate: (id: string) => boolean;
+  /** Answer the next questions with this model; null for the group's default. */
+  setModel: (id: string, model: ModelChoice | null) => void;
   stop: (id: string) => void;
   /** Answer the card the conversation waits on. */
   reply: (id: string, reply: CardReply) => boolean;
@@ -87,6 +90,7 @@ const EMPTY: Conversation = {
   messages: [],
   selected: {},
   turn: null,
+  model: null,
 };
 
 /**
@@ -284,22 +288,34 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         type: "start_turn",
         content,
         attachments: attachments.map((attachment) => attachment.id),
+        model: conversation.model,
         ...(id === NEW ? {} : { session_id: id, parent_message_id: parentId }),
       });
       if (!sent) return false;
       const temporaryId = -Date.now();
       pending.current[id] = { temporaryId, content, attachments };
       dismissRefusal(id);
-      update(id, addQuestion(conversation, content, parentId, temporaryId, attachments));
+      const asked = { ...conversation, modelReset: false };
+      update(id, addQuestion(asked, content, parentId, temporaryId, attachments));
       return true;
     },
     [dismissRefusal, update],
   );
 
   const regenerate = useCallback((id: string) => {
-    if (latest.current[id]?.turn || pending.current[id]) return false;
-    return socket.current?.send({ type: "regenerate", session_id: id }) ?? false;
+    const conversation = latest.current[id];
+    if (!conversation || conversation.turn || pending.current[id]) return false;
+    const { model } = conversation;
+    return socket.current?.send({ type: "regenerate", session_id: id, model }) ?? false;
   }, []);
+
+  const setModel = useCallback(
+    (id: string, model: ModelChoice | null) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id };
+      update(id, { ...conversation, model, modelReset: false });
+    },
+    [update],
+  );
 
   const stop = useCallback(
     (id: string) => {
@@ -389,6 +405,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       startNew,
       ask,
       regenerate,
+      setModel,
       stop,
       reply,
       select,
@@ -407,6 +424,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       startNew,
       ask,
       regenerate,
+      setModel,
       stop,
       reply,
       select,

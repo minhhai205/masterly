@@ -38,8 +38,8 @@ def client(monkeypatch, needs_db):
         yield test_client
 
 
-def _login(client, owner) -> None:
-    body = {"email": owner.email, "password": "owner-pass"}
+def _login(client, owner, password: str = "owner-pass") -> None:
+    body = {"email": owner.email, "password": password}
     assert client.post("/api/auth/login", json=body).status_code == 200
 
 
@@ -94,6 +94,7 @@ def test_bad_commands_are_refused_and_the_socket_stays_open(client):
             '{"type": "start_turn", "content": "x"}',
             '{"type": "start_turn", "content": "", "protocol_version": "1.0"}',
             '{"type": "unknown", "protocol_version": "1.0"}',
+            '{"type": "start_turn", "content": "x", "model": {"profile_id": "p"}, "protocol_version": "1.0"}',
             '{"type": "submit_reply", "turn_id": "t", "command_id": "c", "protocol_version": "1.0"}',
         ):
             ws.send_text(bad)

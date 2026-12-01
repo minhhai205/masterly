@@ -159,6 +159,7 @@
   "Maximum results": "Số kết quả tối đa",
   "Medium": "Trung bình",
   "Minimal": "Rất thấp",
+  "Model": "Mô hình",
   "Model ID": "Mã mô hình",
   "Model capabilities": "Khả năng của mô hình",
   "Model catalog (models.dev)": "Danh mục mô hình (models.dev)",
@@ -218,6 +219,7 @@
   "Reading {{page}}…": "Đang đọc {{page}}…",
   "Reasoning": "Suy luận",
   "Reasoning effort": "Mức suy luận",
+  "Reload models": "Tải lại mô hình",
   "Remove model": "Xóa mô hình",
   "Remove photo": "Xóa ảnh",
   "Remove provider": "Xóa nhà cung cấp",
@@ -299,6 +301,7 @@
   "The model behind the calls Masterly makes on its own — titles, suggestions, lookups. Set one for all of them, or give a task its own.": "Mô hình cho các lời gọi Masterly tự thực hiện — đặt tên, gợi ý, tra cứu. Đặt một mô hình cho tất cả, hoặc chọn riêng cho từng việc.",
   "The model behind the calls Masterly makes on its own.": "Mô hình cho các lời gọi Masterly tự thực hiện.",
   "The model returned an empty answer.": "Mô hình trả về câu trả lời rỗng.",
+  "The model you chose is no longer available. The default model is used instead.": "Mô hình đã chọn không còn nữa. Câu này dùng mô hình mặc định.",
   "The previous answer is still being written.": "Câu trả lời trước vẫn đang được viết.",
   "The provider is rate limiting requests. Try again later.": "Nhà cung cấp đang giới hạn số yêu cầu. Hãy thử lại sau.",
   "The provider rejected these credentials. Check the API key and its permissions.": "Nhà cung cấp từ chối thông tin đăng nhập này. Hãy kiểm tra khóa API và quyền của nó.",
@@ -417,5 +420,6 @@
   "{{n}} pages looked at": "{{n}} trang đã xem",
   "{{n}} results": "{{n}} kết quả",
   "{{n}} sources cited": "{{n}} nguồn được trích dẫn",
-  "{{name}} did not answer": "{{name}} không trả lời"
+  "{{name}} did not answer": "{{name}} không trả lời",
+  "{{n}} tokens": "{{n}} token"
 }

@@ -26,7 +26,26 @@ class _Command(BaseModel):
     protocol_version: Literal["1.0"]
 
 
-class StartTurn(_Command):
+class ModelChoice(BaseModel):
+    """One of the group's language models, by its place in the catalog."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: str = Field(min_length=1, max_length=200)
+    model_id: str = Field(min_length=1, max_length=200)
+
+
+class _Asks(_Command):
+    # The model to answer with, from now on: null is the group's default, and
+    # left out is whatever the conversation already uses.
+    model: ModelChoice | None = None
+
+    @property
+    def chooses_model(self) -> bool:
+        return "model" in self.model_fields_set
+
+
+class StartTurn(_Asks):
     """Ask a question.
 
     ``parent_message_id`` left out continues the conversation; given, even as
@@ -49,7 +68,7 @@ class StartTurn(_Command):
         return "parent_message_id" in self.model_fields_set
 
 
-class Regenerate(_Command):
+class Regenerate(_Asks):
     """Answer the last question of the conversation again."""
 
     type: Literal["regenerate"]
