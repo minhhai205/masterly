@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, MessageCircleQuestion } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +18,19 @@ const EMPTY: Draft = { picked: [], own: "" };
 
 function textOf(draft: Draft): string {
   return [...draft.picked, draft.own.trim()].filter(Boolean).join(", ");
+}
+
+/** Bring the rest of a card that is partly in view into view, its top at most at the top. */
+function showWhole(card: HTMLElement) {
+  const scroller = card.closest("[data-chat-scroller]");
+  if (!scroller) return;
+  const view = scroller.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  if (box.top < view.top || box.top >= view.bottom || box.bottom <= view.bottom) return;
+  scroller.scrollBy({
+    top: Math.min(box.bottom - view.bottom, box.top - view.top),
+    behavior: "smooth",
+  });
 }
 
 /** The card while it waits for the learner. */
@@ -131,6 +144,11 @@ export function QuestionCard({
     questionId: question.id,
     text: textOf(drafts[question.id] ?? EMPTY),
   }));
+  const form = useRef<HTMLFormElement>(null);
+  const open = Boolean(actions) && !writing;
+  useEffect(() => {
+    if (open && form.current) showWhole(form.current);
+  }, [open]);
   const frame = "my-4 rounded-2xl border border-[var(--border)] px-4 py-3";
 
   if (reply) {
@@ -154,10 +172,10 @@ export function QuestionCard({
     );
   }
 
-  const open = actions && !writing;
-  const disabled = !open || actions.sending || actions.offline;
+  const disabled = !actions || writing || actions.sending || actions.offline;
   return (
     <form
+      ref={form}
       className={frame}
       onSubmit={(event) => {
         event.preventDefault();
@@ -181,7 +199,7 @@ export function QuestionCard({
           />
         ))}
       </div>
-      {open && (
+      {actions && !writing && (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {actions.refused && (
             <span role="alert" className="mr-auto text-[13px] text-[var(--destructive)]">

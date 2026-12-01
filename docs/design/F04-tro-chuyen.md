@@ -361,6 +361,15 @@ Xem lại và lưu trữ:
   trích nhiều tiếng Anh khiến cách dò theo ký tự dễ sai; mô hình đọc được ý của câu hỏi.
 - **Ngôn ngữ cố định vẫn có sẵn** cho nội dung không sinh ra từ một câu hỏi, như của lộ
   trình.
+- **Màn giữ câu hỏi ở đầu, không chạy theo chữ mới.** Bám đáy thì câu trả lời dài trôi mất
+  phần đầu, người học phải cuộn ngược lên để đọc. Câu hỏi dài chỉ giữ phần cuối trên màn để
+  thấy câu trả lời bắt đầu. Mở lại cuộc trò chuyện thì ở cuối, trừ khi đang trả lời.
+- **Thẻ hỏi lại chỉ tự cuộn cho lộ hết khi đã thấy phần đầu thẻ.** Thẻ còn ở xa bên dưới thì
+  người học đang đọc phần trước nó, màn không nhảy.
+- **Chữ hiện đều, tách khỏi nhịp gửi của mô hình.** Mô hình gửi theo từng cụm; trình duyệt
+  giữ lại rồi cho hiện đều, có giới hạn tốc độ. Viết xong, phần còn lại hiện hết trong tối đa
+  khoảng ba giây để người học không phải chờ lâu; bấm dừng thì hiện ngay phần đã có. Câu
+  hỏi tiếp theo gửi được ngay khi mô hình viết xong.
 - **Chữ của mô hình không bao giờ chạy như HTML.** Markdown được dựng an toàn, thẻ HTML
   trong câu trả lời hiện thành chữ.
 
@@ -429,7 +438,7 @@ Xem lại và lưu trữ:
 | Màn | Nội dung |
 |---|---|
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
-| Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời đang viết hiện dần và tự cuộn theo, trừ khi người học đã cuộn lên |
+| Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; gửi câu hỏi thì câu hỏi lên đầu màn hình, câu trả lời hiện dần đều bên dưới và màn không tự cuộn theo; nút mũi tên đưa xuống cuối |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
 | Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
