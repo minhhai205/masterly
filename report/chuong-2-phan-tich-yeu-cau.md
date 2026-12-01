@@ -277,6 +277,7 @@ Luồng thay thế:
 - Luồng thay thế 1 (Đính kèm tài liệu): tại bước 1 hoặc 3, người học đính kèm tệp hoặc chọn một kho tài liệu đã tải lên (UC2.2). AI trả lời dựa trên tài liệu đó và dẫn nguồn đến phần nội dung đã dùng.
 - Luồng thay thế 2 (Tìm kiếm web): tại bước 2 hoặc 4, khi câu hỏi cần thông tin không có trong cuộc trò chuyện hay tài liệu, AI tự tìm trên web và trả lời kèm đường dẫn nguồn.
 - Luồng thay thế 3 (Tiếp tục cuộc trò chuyện cũ): tại bước 1, người học mở một cuộc trò chuyện trong lịch sử thay vì tạo mới. Hệ thống tải lại toàn bộ nội dung và người học hỏi tiếp từ đó.
+- Luồng thay thế 4 (Chọn mô hình): tại bước 1 hoặc 3, người học chọn một mô hình khác trong danh sách mô hình của nhóm (UC3.2). Cuộc trò chuyện dùng mô hình đó từ câu hỏi tiếp theo; không chọn thì dùng mô hình mặc định của nhóm.
 
 Tiền điều kiện: Người học đã đăng nhập.
 
@@ -431,13 +432,13 @@ Hậu điều kiện: Tài khoản mới đăng nhập được ngay; tài kho�
 
 Tác nhân chính: Chủ nhóm.
 
-Mô tả tóm lược: Hình 2.13 mô tả ca sử dụng chủ nhóm khai báo các dịch vụ AI bên ngoài và chọn mô hình dùng chung cho cả nhóm. Có ba dịch vụ: mô hình ngôn ngữ lớn (LLM) để trả lời câu hỏi, mô hình nhúng (embedding) để xử lý tài liệu, và dịch vụ tìm kiếm web. Chỉ chủ nhóm thấy và sửa được phần cấu hình của nhóm.
+Mô tả tóm lược: Hình 2.13 mô tả ca sử dụng chủ nhóm khai báo các dịch vụ AI bên ngoài và đặt mô hình mặc định cho cả nhóm. Có ba dịch vụ: mô hình ngôn ngữ lớn (LLM) để trả lời câu hỏi, mô hình nhúng (embedding) để xử lý tài liệu, và dịch vụ tìm kiếm web. Chỉ chủ nhóm thấy và sửa được phần cấu hình của nhóm.
 
 ![Hình 2.13. Biểu đồ ca sử dụng UC3.2 - Cấu hình dịch vụ bên ngoài](images/uc3-2-cau-hinh-dich-vu-ben-ngoai.png)
 
 Hình 2.13. Biểu đồ ca sử dụng UC3.2 - Cấu hình dịch vụ bên ngoài
 
-Luồng cơ bản: luồng bắt đầu khi chủ nhóm mở trang cấu hình dịch vụ và kết thúc khi đã chọn mô hình cho các dịch vụ.
+Luồng cơ bản: luồng bắt đầu khi chủ nhóm mở trang cấu hình dịch vụ và kết thúc khi đã đặt mô hình mặc định cho các dịch vụ.
 
 Bảng 2.14. Luồng cơ bản của UC3.2
 
@@ -446,7 +447,7 @@ Bảng 2.14. Luồng cơ bản của UC3.2
 | 1. Mở trang cấu hình dịch vụ. | 2. Hiển thị các nhà cung cấp đã khai báo và mô hình đang dùng cho từng dịch vụ. | Nhà cung cấp, mô hình đang dùng |
 | 3. Thêm nhà cung cấp, nhập địa chỉ và khóa truy cập. | 4. Lưu thông tin; khóa truy cập chỉ hiện một phần. | Nhà cung cấp, khóa truy cập |
 | 5. Chọn kiểm tra kết nối. | 6. Gửi thử yêu cầu tới nhà cung cấp và báo kết quả. | Kết quả kiểm tra |
-| 7. Chọn mô hình cho từng dịch vụ. | 8. Lưu lựa chọn; mọi người trong nhóm dùng mô hình mới từ lượt tiếp theo. | Mô hình của từng dịch vụ |
+| 7. Khai báo mô hình và đặt mô hình mặc định cho từng dịch vụ. | 8. Lưu lựa chọn; mọi người trong nhóm dùng mô hình mặc định mới từ lượt tiếp theo. Riêng mô hình trả lời, mỗi người chọn được mô hình khác trong số đã khai báo (UC2.1). | Mô hình của từng dịch vụ |
 
 Luồng thay thế:
 
