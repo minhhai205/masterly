@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pencil, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { ChatMessage, Failure } from "@/features/chat/conversation";
 import type { SourceMap } from "@/features/chat/citations";
 import type { ToolStep } from "@/features/chat/steps";
+import { useReveal } from "@/features/chat/useReveal";
 import { AnswerBody } from "./AnswerBody";
 import { SentAttachments } from "./Attachments";
 import { CopyButton } from "./Markdown";
@@ -236,23 +237,37 @@ export function Answer({
   );
 }
 
-/** The answer being written. */
+/** The answer being written, and one just written until all of it is on screen. */
 export function LiveAnswer({
   text,
   steps,
   sources,
   cardActions,
+  onShown,
 }: {
   text: string;
   steps?: ToolStep[];
   sources?: SourceMap;
   /** Set while the answer waits for the learner. */
   cardActions?: CardActions;
+  /** Set once the answer is complete: called when all of it is on screen. */
+  onShown?: () => void;
 }) {
   const { t } = useTranslation();
+  const shown = useReveal(text, Boolean(onShown));
+  const done = shown === text;
+  useEffect(() => {
+    if (done) onShown?.();
+  }, [done, onShown]);
+  // A tool or a card waits for the text before it.
+  const shownSteps = useMemo(() => {
+    if (done) return steps;
+    const written = Array.from(shown).length;
+    return steps?.filter((step) => step.offset <= written);
+  }, [done, shown, steps]);
   return (
     <div aria-busy="true">
-      <AnswerBody text={text} steps={steps} sources={sources} live cardActions={cardActions} />
+      <AnswerBody text={shown} steps={shownSteps} sources={sources} live cardActions={cardActions} />
       <p
         role="status"
         className="mt-2 flex items-center gap-2 text-sm text-[var(--muted-foreground)]"

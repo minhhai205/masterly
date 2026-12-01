@@ -8,7 +8,13 @@ import { useTranslation } from "react-i18next";
 
 import { NEW, useChat } from "@/features/chat/ChatProvider";
 import { NO_SOURCES, withSources } from "@/features/chat/citations";
-import { liveText, siblings, sourcesAlong, visiblePath } from "@/features/chat/conversation";
+import {
+  liveText,
+  siblings,
+  sourcesAlong,
+  visiblePath,
+  type ChatMessage,
+} from "@/features/chat/conversation";
 import { openCard, type CardReply } from "@/features/chat/steps";
 import { useAttachments } from "@/features/chat/useAttachments";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
@@ -16,8 +22,12 @@ import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
 
-/** Closer to the bottom than this, new text keeps the view at the bottom. */
-const FOLLOW_PX = 80;
+/** Closer to the bottom than this counts as at the bottom. */
+const BOTTOM_PX = 80;
+/** Left above a question brought to the top; the space over the first one. */
+const TOP_GAP = 24;
+/** The part of the view a long question may keep, so its answer is seen starting. */
+const QUESTION_SHARE = 0.4;
 /** The longest answer to a card the server takes. */
 const MAX_REPLY = 4000;
 
@@ -38,6 +48,9 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
+  const exchange = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  /** The next question answered may move the view to it. */
   const following = useRef(true);
 
   useEffect(() => {
@@ -94,7 +107,38 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   // While an answer is being written it belongs under its question; versions
   // after that question are hidden until it is done.
   const questionIndex = turn ? path.findIndex((message) => message.id === turn.questionId) : -1;
-  const shown = questionIndex >= 0 ? path.slice(0, questionIndex + 1) : path;
+  const liveIndex = turn ? questionIndex : path.findIndex((message) => message.id < 0);
+
+  // A finished answer stays the live one until all of its text has been let out.
+  const [seenTurn, setSeenTurn] = useState({ id, turn: turn?.id });
+  const [settling, setSettling] = useState<{ turn: string; answer: number } | null>(null);
+  if (seenTurn.id !== id || seenTurn.turn !== turn?.id) {
+    const finished = seenTurn.id === id && !turn ? seenTurn.turn : undefined;
+    setSeenTurn({ id, turn: turn?.id });
+    setSettling(
+      finished && last?.role === "assistant" && !last.stopped
+        ? { turn: finished, answer: last.id }
+        : null,
+    );
+  }
+  const settled = useCallback(() => setSettling(null), []);
+  const finishing =
+    settling && !turn && !waiting && last?.id === settling.answer ? last : undefined;
+  const shown =
+    questionIndex >= 0
+      ? path.slice(0, questionIndex + 1)
+      : finishing
+        ? path.slice(0, -1)
+        : path;
+
+  // From the last question answered on this screen on, the messages fill at least
+  // the view, so that question can stay at the top whatever its answer's length.
+  const [exchangeStart, setExchangeStart] = useState({ id, index: -1 });
+  if (exchangeStart.id !== id || (liveIndex >= 0 && exchangeStart.index !== liveIndex)) {
+    setExchangeStart({ id, index: liveIndex });
+  }
+  const hasLive = Boolean(turn || waiting || finishing);
+  const exchangeIndex = exchangeStart.id === id && exchangeStart.index >= 0 ? exchangeStart.index : shown.length;
 
   const liveSources = useMemo(
     () =>
@@ -111,17 +155,45 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     element?.scrollTo({ top: element.scrollHeight, behavior });
   }, []);
 
+  const loaded = load === "ready" && Boolean(conversation);
+  const live = liveIndex >= 0;
+  const opened = useRef<string>(undefined);
   useLayoutEffect(() => {
-    if (following.current) toBottom();
-  }, [text, conversation, load, toBottom]);
+    if (!loaded) return;
+    if (opened.current !== id) {
+      opened.current = id;
+      following.current = true;
+      if (!live) toBottom();
+    }
+    const element = scroller.current;
+    const question = exchange.current?.firstElementChild;
+    if (!live || !following.current || !element || !question) return;
+    // The text then grows below the question: the view never moves on its own.
+    const view = element.getBoundingClientRect();
+    const box = question.getBoundingClientRect();
+    const top = Math.max(
+      box.top - view.top - TOP_GAP,
+      box.bottom - view.top - view.height * QUESTION_SHARE,
+    );
+    element.scrollTop += top;
+  }, [id, loaded, live, liveIndex, toBottom]);
 
-  const onScroll = () => {
+  const measure = useCallback(() => {
     const element = scroller.current;
     if (!element) return;
-    const near = element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOW_PX;
+    const near = element.scrollHeight - element.scrollTop - element.clientHeight < BOTTOM_PX;
     following.current = near;
     setAtBottom(near);
-  };
+  }, []);
+
+  // Text arriving moves the bottom away without any scrolling.
+  const hasContent = path.length > 0;
+  useEffect(() => {
+    if (!content.current) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, [hasContent, load, measure]);
 
   const asked = Boolean(turn && !turn.stopping && openCard(turn.steps));
   const cardActions =
@@ -131,7 +203,6 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
           refused: turn.reply === "refused",
           offline,
           onReply: (reply: CardReply) => {
-            following.current = true;
             chat.reply(id, reply);
           },
         }
@@ -143,7 +214,6 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     if (asked) {
       if (chat.reply(id, { answers: [], text: content.slice(0, MAX_REPLY) })) {
         setDraft("");
-        following.current = true;
       }
       return;
     }
@@ -262,51 +332,76 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     );
   }
 
+  const row = (message: ChatMessage) =>
+    !conversation ? null : message.role === "user" ? (
+      <Question
+        key={message.id}
+        message={message}
+        versions={siblings(conversation, message)}
+        onSelect={(version) => chat.select(id, version)}
+        isOwner={isOwner}
+        busy={busy || offline || conversation.archived}
+        onEdit={(content) => {
+          following.current = true;
+          return chat.ask(id, content, message.attachments ?? [], message);
+        }}
+        onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
+      />
+    ) : (
+      <Answer
+        key={message.id}
+        message={message}
+        versions={siblings(conversation, message)}
+        onSelect={(version) => chat.select(id, version)}
+        isOwner={isOwner}
+        sources={sources.get(message.id)}
+        onRegenerate={message === last ? regenerate : undefined}
+      />
+    );
+
   return (
     <div className="flex h-full flex-col">
       <div className="relative min-h-0 flex-1">
-        <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6">
+        <div
+          ref={scroller}
+          data-chat-scroller
+          onScroll={measure}
+          className="h-full overflow-y-auto [container-type:size] [overflow-anchor:none]"
+        >
+          <div
+            ref={content}
+            className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6"
+          >
             {load === "loading" && !conversation && (
               <p role="status" className="text-center text-sm text-[var(--muted-foreground)]">
                 {t("Loading…")}
               </p>
             )}
-            {conversation &&
-              shown.map((message) =>
-                message.role === "user" ? (
-                  <Question
-                    key={message.id}
-                    message={message}
-                    versions={siblings(conversation, message)}
-                    onSelect={(version) => chat.select(id, version)}
-                    isOwner={isOwner}
-                    busy={busy || offline || conversation.archived}
-                    onEdit={(content) => {
-                      following.current = true;
-                      return chat.ask(id, content, message.attachments ?? [], message);
-                    }}
-                    onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
-                  />
-                ) : (
-                  <Answer
-                    key={message.id}
-                    message={message}
-                    versions={siblings(conversation, message)}
-                    onSelect={(version) => chat.select(id, version)}
-                    isOwner={isOwner}
-                    sources={sources.get(message.id)}
-                    onRegenerate={message === last ? regenerate : undefined}
-                  />
-                ),
-              )}
-            {(turn || waiting) && (
-              <LiveAnswer
-                text={text}
-                steps={steps}
-                sources={liveSources}
-                cardActions={cardActions}
-              />
+            {shown.slice(0, exchangeIndex).map(row)}
+            {(exchangeIndex < shown.length || hasLive) && (
+              <div
+                ref={exchange}
+                className={
+                  exchangeIndex < shown.length ? "min-h-[calc(100cqh-3.5rem)] space-y-6" : "space-y-6"
+                }
+              >
+                {shown.slice(exchangeIndex, exchangeIndex + 1).map(row)}
+                <div
+                  className={exchangeIndex < shown.length ? "min-h-[60cqh] space-y-6" : "space-y-6"}
+                >
+                  {shown.slice(exchangeIndex + 1).map(row)}
+                  {hasLive && (
+                    <LiveAnswer
+                      key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
+                      text={finishing ? finishing.content : text}
+                      steps={finishing ? finishing.steps : steps}
+                      sources={finishing ? sources.get(finishing.id) : liveSources}
+                      cardActions={cardActions}
+                      onShown={finishing ? settled : undefined}
+                    />
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>
