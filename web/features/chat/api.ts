@@ -1,4 +1,5 @@
 import { apiFetch, apiUrl } from "@/lib/api";
+import type { ModelChoice } from "./models";
 import type { Attachment } from "./attachments";
 import { newTurn, type ChatMessage, type Conversation, type Failure } from "./conversation";
 import type { Source, TurnEvent } from "./protocol";
@@ -13,6 +14,7 @@ interface StoredMessage {
   attachments?: Attachment[];
   metadata?: {
     sources?: Source[];
+    model?: string;
     orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
   };
 }
@@ -22,6 +24,7 @@ interface StoredSession {
   title: string;
   archived_at: number | null;
   active_turn_id: string;
+  preferences?: { llm_selection?: ModelChoice | null };
   messages: StoredMessage[];
 }
 
@@ -57,6 +60,7 @@ function toMessage(stored: StoredMessage): ChatMessage {
     steps: settle(steps),
     sources: stored.metadata?.sources ?? [],
     attachments: stored.attachments ?? [],
+    model: stored.metadata?.model,
   };
 }
 
@@ -74,6 +78,7 @@ export async function loadConversation(id: string): Promise<Conversation> {
     archived: session.archived_at !== null,
     messages,
     selected: {},
+    model: session.preferences?.llm_selection ?? null,
     turn: session.active_turn_id ? newTurn(session.active_turn_id, question?.id ?? 0) : null,
   };
 }

@@ -197,6 +197,11 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
           </button>
         </div>
       )}
+      {conversation?.modelReset && (
+        <p role="status" className="mb-2 text-center text-xs text-[var(--muted-foreground)]">
+          {t("The model you chose is no longer available. The default model is used instead.")}
+        </p>
+      )}
       {connection === "lost" && (
         <p role="status" className="mb-2 text-center text-xs text-[var(--muted-foreground)]">
           {t("Connection lost. Reconnecting…")}
@@ -208,6 +213,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         onSend={send}
         onStop={() => chat.stop(id)}
         conversationId={id}
+        model={conversation?.model ?? null}
+        onModel={(model) => chat.setModel(id, model)}
         attachments={attachments}
         answering={Boolean(turn)}
         replying={asked}

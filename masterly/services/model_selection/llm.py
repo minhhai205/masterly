@@ -190,9 +190,25 @@ def apply_llm_selection_to_catalog(
     raise ValueError("Invalid LLM selection: selected profile/model was not found.")
 
 
+def model_name(catalog: dict[str, Any], selection: LLMSelection | None) -> str:
+    """The name of the selected model, or of the group's default; empty when gone."""
+    for option in list_llm_options(catalog)["options"]:
+        if selection is None:
+            found = option["is_active_default"]
+        else:
+            found = (option["profile_id"], option["model_id"]) == (
+                selection.profile_id,
+                selection.model_id,
+            )
+        if found:
+            return str(option["model_name"])
+    return ""
+
+
 __all__ = [
     "LLMSelection",
     "VALID_REASONING_EFFORTS",
     "apply_llm_selection_to_catalog",
     "list_llm_options",
+    "model_name",
 ]

@@ -422,3 +422,88 @@ def test_attachments_reach_the_question_and_stay_known_afterwards(scripted):
             await runtime.start_turn("x", session_id=sid, attachments=["0" * 32])
 
     scripted(scenario, _hello)
+
+
+def _catalog(*models):
+    return {
+        "connections": [],
+        "services": {
+            "llm": {
+                "active_profile_id": "p",
+                "active_model_id": "m1",
+                "profiles": [
+                    {
+                        "id": "p",
+                        "name": "Gateway",
+                        "binding": "openai",
+                        "base_url": "https://api.example.com/v1",
+                        "api_key": "sk-hidden",
+                        "models": [{"id": m, "name": m.upper(), "model": m} for m in models],
+                    }
+                ],
+            }
+        },
+    }
+
+
+class _Catalog:
+    def __init__(self, *models):
+        self.models = models
+
+    def load(self):
+        return _catalog(*self.models)
+
+
+def test_the_chosen_model_answers_and_is_remembered(scripted, monkeypatch):
+    from masterly.services.model_selection import runtime as selection_runtime
+
+    used = []
+    catalog = _Catalog("m1", "m2")
+    monkeypatch.setattr(runtime_module, "get_model_catalog_service", lambda: catalog)
+    monkeypatch.setattr(
+        selection_runtime,
+        "resolve_llm_config_for_selection",
+        lambda selection: LLMConfig(model=selection.model_id, api_key="k", binding="openai"),
+    )
+
+    async def notes_model(_context):
+        scoped = llm_config_module._SCOPED_LLM_CONFIG.get()
+        used.append(scoped.model if scoped else "default")
+        yield _content("ok")
+        yield _done()
+
+    async def scenario(runtime, store):
+        choice = {"profile_id": "p", "model_id": "m2"}
+
+        async def ask(**kwargs):
+            turn = await runtime.start_turn("Q", **kwargs)
+            events = await _collect(runtime, turn["id"])
+            answer = await store.get_last_message(turn["session_id"])
+            return turn["session_id"], events, answer["metadata"]["model"]
+
+        sid, events, model = await ask(model=choice)
+        assert (used[-1], model) == ("m2", "M2")
+        done = next(e for e in events if e["type"] == "done")
+        assert done["metadata"]["model"] == "M2"
+        assert (await store.get_session(sid))["preferences"]["llm_selection"] == choice
+
+        # Left out, it stays; null goes back to the group's default.
+        assert (await ask(session_id=sid))[2] == "M2"
+        again = await runtime.regenerate(sid, model=None)
+        await _collect(runtime, again["id"])
+        assert used[-1] == "default"
+        assert (await store.get_last_message(sid))["metadata"]["model"] == "M1"
+        assert (await store.get_session(sid))["preferences"]["llm_selection"] is None
+        # Another conversation is not affected.
+        assert (await ask())[2] == "M1"
+
+        # A model taken away gives way to the default, and says so once.
+        await ask(session_id=sid, model=choice)
+        catalog.models = ("m1",)
+        _, events, model = await ask(session_id=sid)
+        assert model == "M1" and events[0]["metadata"]["model_reset"] is True
+        _, events, _ = await ask(session_id=sid)
+        assert "model_reset" not in events[0]["metadata"]
+        assert (await ask(session_id=sid, model={"profile_id": "x", "model_id": "m1"}))[2] == "M1"
+
+    scripted(scenario, notes_model)
