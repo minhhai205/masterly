@@ -3,8 +3,10 @@
 The outline, the learner profile, the sources and the computed mastery are one
 JSON document in ``state``; ``revision`` grows with every write. A change reads
 the row under a lock, applies itself and writes back in one transaction, so two
-changes to one path never overwrite each other. Every read and write is limited
-to the account's own workspaces.
+changes to one path never overwrite each other. Graded answers are rows of
+``assessments``: a change that grades loads them all with the path and saves
+both together, and a point that leaves the outline takes its rows with it. Every
+read and write is limited to the account's own workspaces.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 import uuid
 
@@ -20,7 +22,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
+from masterly.db.models import Assessment as AssessmentRow
 from masterly.db.models import LearningPath, Session, Turn, Workspace
+from masterly.learning.ledger import Assessment, AssessmentLedger
 from masterly.learning.models import PathState
 
 T = TypeVar("T")
@@ -68,6 +72,61 @@ def _uuid(value: Any) -> uuid.UUID | None:
 
 def _epoch(value: datetime | None) -> float:
     return value.timestamp() if value is not None else 0.0
+
+
+# Fields of a ledger row kept in the ``question`` and ``detail`` columns.
+_QUESTION_FIELDS = (
+    "question_id",
+    "module_id",
+    "prompt",
+    "question_type",
+    "options",
+    "expected_answer",
+    "explanation",
+    "difficulty",
+    "user_answer",
+)
+_DETAIL_FIELDS = (
+    "turn_id",
+    "quality",
+    "attempt_count",
+    "error_type",
+    "voided",
+    "void_reason",
+    "corrected",
+)
+
+
+def _point_ids(state: PathState) -> set[str]:
+    return {kp.id for module in state.modules for kp in module.knowledge_points}
+
+
+def _from_row(row: AssessmentRow) -> Assessment:
+    return Assessment.model_validate(
+        {
+            **(row.question or {}),
+            **(row.detail or {}),
+            "id": row.id.hex,
+            "knowledge_point_id": row.knowledge_point_id,
+            "session_id": str(row.session_id) if row.session_id else "",
+            "kind": row.kind,
+            "result": row.result,
+            "created_at": _epoch(row.created_at),
+        }
+    )
+
+
+def _columns(entry: Assessment) -> dict[str, Any]:
+    data = entry.model_dump(mode="json")
+    return {
+        "knowledge_point_id": entry.knowledge_point_id,
+        "session_id": _uuid(entry.session_id) if entry.session_id else None,
+        "kind": entry.kind,
+        "result": entry.result,
+        "question": {key: data[key] for key in _QUESTION_FIELDS},
+        "detail": {key: data[key] for key in _DETAIL_FIELDS},
+        "created_at": datetime.fromtimestamp(entry.created_at, tz=UTC),
+    }
 
 
 def _record(row: LearningPath, session_count: int = 0) -> PathRecord:
@@ -179,6 +238,57 @@ class LearningPathStore:
         :class:`PathAnswering`: a turn starts under the same lock, so none can
         begin until this change is saved.
         """
+        return await self._locked(
+            path_id,
+            lambda state, _ledger: change(state),
+            expected_revision=expected_revision,
+            unless_answering=unless_answering,
+            with_assessments=False,
+        )
+
+    async def assess(
+        self,
+        path_id: str,
+        change: Callable[[PathState, AssessmentLedger], T],
+    ) -> tuple[PathRecord, T]:
+        """Like :meth:`mutate`, with the path's graded answers to read and change.
+
+        What *change* adds to or changes in the ledger is saved with the state,
+        in the same transaction.
+        """
+        return await self._locked(path_id, change, with_assessments=True)
+
+    async def assessments(self, path_id: str) -> list[Assessment]:
+        """The graded answers of the path, oldest first; empty for a path not found."""
+        pid = _uuid(path_id)
+        if pid is None:
+            return []
+        async with self._db() as db:
+            owned = await db.scalar(
+                select(LearningPath.id).where(LearningPath.id == pid, self._mine())
+            )
+            if owned is None:
+                return []
+            return [_from_row(row) for row in await self._load_rows(db, pid)]
+
+    @staticmethod
+    async def _load_rows(db: AsyncSession, pid: uuid.UUID) -> list[AssessmentRow]:
+        rows = await db.scalars(
+            select(AssessmentRow)
+            .where(AssessmentRow.path_id == pid)
+            .order_by(AssessmentRow.created_at, AssessmentRow.id)
+        )
+        return list(rows)
+
+    async def _locked(
+        self,
+        path_id: str,
+        change: Callable[[PathState, AssessmentLedger], T],
+        *,
+        expected_revision: int | None = None,
+        unless_answering: bool = False,
+        with_assessments: bool,
+    ) -> tuple[PathRecord, T]:
         pid = _uuid(path_id)
         async with self._db() as db:
             row = (
@@ -206,7 +316,22 @@ class LearningPathStore:
                 if busy is not None:
                     raise PathAnswering(str(busy))
             state = PathState.model_validate(row.state or {})
-            outcome = change(state)
+            points_before = _point_ids(state)
+            ledger = AssessmentLedger(
+                [_from_row(item) for item in await self._load_rows(db, row.id)]
+                if with_assessments
+                else []
+            )
+            outcome = change(state, ledger)
+            await self._save_ledger(db, row.id, ledger)
+            gone = points_before - _point_ids(state)
+            if gone:
+                await db.execute(
+                    delete(AssessmentRow).where(
+                        AssessmentRow.path_id == row.id,
+                        AssessmentRow.knowledge_point_id.in_(gone),
+                    )
+                )
             row.state = state.model_dump(mode="json")
             row.revision += 1
             await db.flush()
@@ -215,6 +340,26 @@ class LearningPathStore:
                 select(func.count(Session.id)).where(Session.path_id == row.id)
             )
             return _record(row, count or 0), outcome
+
+    @staticmethod
+    async def _save_ledger(
+        db: AsyncSession, pid: uuid.UUID, ledger: AssessmentLedger
+    ) -> None:
+        added, changed, removed = ledger.changes()
+        for entry in added:
+            db.add(AssessmentRow(id=uuid.UUID(entry.id), path_id=pid, **_columns(entry)))
+        for entry in changed:
+            found = await db.get(AssessmentRow, uuid.UUID(entry.id))
+            if found is not None and found.path_id == pid:
+                for key, value in _columns(entry).items():
+                    setattr(found, key, value)
+        if removed:
+            await db.execute(
+                delete(AssessmentRow).where(
+                    AssessmentRow.path_id == pid,
+                    AssessmentRow.id.in_([uuid.UUID(item) for item in removed]),
+                )
+            )
 
     async def delete(self, path_id: str) -> bool:
         """Remove the path; its conversations stay, as ordinary conversations."""
