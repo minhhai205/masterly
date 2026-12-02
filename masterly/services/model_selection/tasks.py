@@ -1,7 +1,7 @@
 """The task model — what Masterly runs on when nobody asked it to run.
 
 A handful of calls happen without anyone requesting them: naming a conversation once
-it has its first exchange, naming a mastery goal, writing the lines under a
+it has its first exchange, outlining a long attachment, naming a mastery goal, writing the lines under a
 composer, suggesting a question about the current waypoint. All of them are short,
 frequent and latency-visible, and none benefits from the model a learner picked
 for their actual reasoning — a small fast model writes a four-word title just as
@@ -61,6 +61,7 @@ class TaskKind(StrEnum):
     """
 
     SESSION_TITLE = "session_title"
+    ATTACHMENT_OUTLINE = "attachment_outline"
     CHAT_STARTERS = "chat_starters"
     CHAT_ASK_HINT = "chat_ask_hint"
     MASTERY_ASK_HINT = "mastery_ask_hint"
@@ -79,6 +80,7 @@ class TaskKindSpec:
 # first, then within it the call that runs most often.
 TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.SESSION_TITLE, "chat"),
+    TaskKindSpec(TaskKind.ATTACHMENT_OUTLINE, "chat"),
     TaskKindSpec(TaskKind.CHAT_STARTERS, "chat"),
     TaskKindSpec(TaskKind.CHAT_ASK_HINT, "chat"),
     TaskKindSpec(TaskKind.MASTERY_GOAL_NAME, "mastery"),
