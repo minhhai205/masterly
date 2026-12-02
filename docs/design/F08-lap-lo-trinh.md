@@ -177,10 +177,31 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
 - **Dựng dàn ý đọc ý, không bắt đúng khuôn.** Mô hình nhỏ hay gửi `objectives` thay cho
   `modules`, `title` thay cho `name`, chuỗi thay cho đối tượng, hoặc một danh sách phẳng
   không có phần. Từ chối những dạng đó thì lộ trình trống mà người học không biết vì sao.
+- **Tạo lộ trình là mở luôn cuộc trò chuyện lập dàn ý và tự gửi câu mở đầu.** Nút người học
+  vừa bấm đã là yêu cầu; bắt họ gõ lại "hãy lập dàn ý" là thêm một bước thừa. Cuộc trò chuyện
+  mở thêm từ trang lộ trình thì không tự gửi gì.
+- **Câu hỏi mở cuộc trò chuyện mới bị từ chối thì không để lại cuộc trò chuyện rỗng.** Khi
+  lộ trình đang bận, cuộc trò chuyện vừa tạo cho câu hỏi đó bị xóa ngay.
+- **Dàn ý cạnh cuộc trò chuyện và trang lộ trình tải lại sau mỗi câu trả lời,** không qua
+  một kênh riêng: đổi dàn ý chỉ xảy ra trong một lượt, nên lúc lượt xong là đủ.
 - **Quan hệ giữa các điểm chỉ để mô tả.** Điểm tiên quyết không quyết định thứ tự học; thứ
   tự dàn ý mới quyết định. Chúng chỉ phải hợp lệ.
 
-## 7. Giới hạn
+## 7. Giao diện
+
+| Màn | Nội dung |
+|---|---|
+| Thanh bên | Mục "Lộ trình"; dưới đó danh sách "Lộ trình của bạn" (biểu tượng, tên), mỗi lộ trình đại diện cho các cuộc trò chuyện của nó. Danh sách trò chuyện chung không có cuộc trò chuyện của lộ trình |
+| Danh sách lộ trình | Thẻ từng lộ trình: biểu tượng, tên, mục tiêu, thanh tiến độ, số phần, số điểm đã nắm vững trên tổng, số cuộc trò chuyện; nút "Lộ trình mới"; màn trống mời tạo lộ trình đầu tiên |
+| Tạo lộ trình | Hộp thoại: mục tiêu (tối đa 2.000 ký tự) và biểu tượng; nút "Lập dàn ý cùng gia sư". Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
+| Cuộc trò chuyện của lộ trình | Đầu màn: nút về trang lộ trình, biểu tượng, tên, nhãn "Đang lập dàn ý". Giữa: trò chuyện như F04, các bước của gia sư hiện thành dòng (đã đọc lộ trình, đã ghi lại điều bạn kể, đã dựng dàn ý, đã sửa một phần dàn ý). Bên phải (màn rộng): dàn ý với trạng thái từng điểm, cập nhật sau mỗi câu trả lời |
+| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, nguồn, tiến độ; "Tiếp theo" với điểm kế tiếp và nút lập hoặc chỉnh dàn ý cùng gia sư (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm; "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; xóa lộ trình có hỏi lại |
+| Lộ trình đang bận | Câu hỏi bị từ chối trả lại ô nhập, kèm báo "Một cuộc trò chuyện khác của lộ trình này đang được trả lời" và liên kết mở cuộc trò chuyện đó |
+
+Mở một cuộc trò chuyện của lộ trình bằng đường dẫn chat thường thì được chuyển sang trang
+cuộc trò chuyện của lộ trình.
+
+## 8. Giới hạn
 
 - Mục tiêu tối đa 2.000 ký tự, tên 200 ký tự, biểu tượng 16 ký tự.
 - Lộ trình chỉ nằm ở không gian học mặc định cho tới khi có F05.

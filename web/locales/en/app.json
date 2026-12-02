@@ -40,5 +40,11 @@
   "codex.oauth.shared": "Signs in with one ChatGPT plan for the whole system: every account uses this login.",
   "codex.oauth.signIn": "Sign in with Codex",
   "codex.oauth.title": "OpenAI Codex OAuth",
-  "codex.oauth.waiting": "Waiting for browser authorization…"
+  "codex.oauth.waiting": "Waiting for browser authorization…",
+  "{{count}} conversations_one": "{{count}} conversation",
+  "{{count}} messages_one": "{{count}} message",
+  "{{count}} modules_one": "{{count}} module",
+  "{{count}} conversations_other": "{{count}} conversations",
+  "{{count}} messages_other": "{{count}} messages",
+  "{{count}} modules_other": "{{count}} modules"
 }

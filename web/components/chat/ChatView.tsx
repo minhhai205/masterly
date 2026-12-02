@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown } from "lucide-react";
@@ -17,6 +25,7 @@ import {
 } from "@/features/chat/conversation";
 import { openCard, type CardReply } from "@/features/chat/steps";
 import { useAttachments } from "@/features/chat/useAttachments";
+import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
@@ -31,15 +40,39 @@ const QUESTION_SHARE = 0.4;
 /** The longest answer to a card the server takes. */
 const MAX_REPLY = 4000;
 
+const chatRoute = (id: string) => `/chat/${id}`;
+
+interface ChatViewProps {
+  sessionId?: string;
+  /** Where a new conversation is kept until created: `NEW`, or one on a path. */
+  newKey?: string;
+  /** The page of a conversation, once it has an id. */
+  routeFor?: (id: string) => string;
+  /** Sent on its own as the first question of a new conversation. */
+  opening?: string;
+  /** In place of the greeting above an empty composer. */
+  empty?: ReactNode;
+  /** Called each time an answer finishes. */
+  onAnswered?: () => void;
+}
+
 /** One conversation, or the start of a new one when there is no id. */
-export function ChatView({ sessionId }: { sessionId?: string }) {
+export function ChatView({
+  sessionId,
+  newKey = NEW,
+  routeFor = chatRoute,
+  opening,
+  empty,
+  onAnswered,
+}: ChatViewProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const { isOwner } = useAuthStatus();
   const chat = useChat();
-  const { open, startNew, createdId, connection, dismissRefusal } = chat;
+  const { open, startNew, connection, dismissRefusal } = chat;
+  const createdId = chat.created[newKey] ?? null;
   // Until its own page opens, a conversation just created stays on screen here.
-  const id = sessionId ?? createdId ?? NEW;
+  const id = sessionId ?? createdId ?? newKey;
   const conversation = chat.conversations[id];
   const load = sessionId ? (chat.loads[id] ?? "loading") : "ready";
   const refusal = chat.refusals[id];
@@ -60,9 +93,16 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   // The first question of a new conversation gave it an id: show it there.
   useEffect(() => {
     if (!createdId) return;
-    if (!sessionId) router.replace(`/chat/${createdId}`);
-    else if (sessionId === createdId) startNew();
-  }, [sessionId, createdId, router, startNew]);
+    if (!sessionId) router.replace(routeFor(createdId));
+    else if (sessionId === createdId) startNew(newKey);
+  }, [sessionId, createdId, newKey, routeFor, router, startNew]);
+
+  // A path's conversation opened as an ordinary one belongs on its path's page.
+  const pathId = conversation?.pathId;
+  const onChatPage = routeFor === chatRoute;
+  useEffect(() => {
+    if (sessionId && pathId && onChatPage) router.replace(sessionRoute(pathId, sessionId));
+  }, [sessionId, pathId, onChatPage, router]);
 
   useEffect(() => {
     if (connection === "signed_out") router.replace("/login");
@@ -195,6 +235,22 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     return () => observer.disconnect();
   }, [hasContent, load, measure]);
 
+  // The question a new conversation opens with, sent once.
+  const openingSent = useRef(false);
+  useEffect(() => {
+    if (!opening || sessionId || openingSent.current || connection !== "open") return;
+    if (path.length > 0) return;
+    openingSent.current = chat.ask(newKey, opening, []);
+  }, [opening, sessionId, connection, path.length, chat, newKey]);
+
+  const turnId = turn?.id;
+  const previousTurn = useRef(turnId);
+  useEffect(() => {
+    const before = previousTurn.current;
+    previousTurn.current = turnId;
+    if (before && !turnId) onAnswered?.();
+  }, [turnId, onAnswered]);
+
   const asked = Boolean(turn && !turn.stopping && openCard(turn.steps));
   const cardActions =
     turn && asked
@@ -240,6 +296,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         connection_lost: t("The connection was lost before the question was confirmed."),
         server_shutdown: t("The server is restarting. Please try again."),
         attachment_not_found: t("An attachment no longer exists. Please attach it again."),
+        path_busy: t("Another conversation of this learning path is still being answered."),
+        path_not_found: t("This learning path no longer exists."),
       }[refusal.code] ?? t("The question could not be sent. Please try again."))
     : "";
 
@@ -257,7 +315,20 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
           role="alert"
           className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-[color-mix(in_srgb,var(--destructive)_8%,transparent)] px-3 py-2 text-[13px]"
         >
-          <span>{refusalText}</span>
+          <span>
+            {refusalText}
+            {refusal?.busySessionId && (
+              <>
+                {" "}
+                <Link
+                  href={routeFor(refusal.busySessionId)}
+                  className="underline underline-offset-4"
+                >
+                  {t("Open that conversation")}
+                </Link>
+              </>
+            )}
+          </span>
           <button
             type="button"
             className="shrink-0 underline underline-offset-4"
@@ -323,9 +394,11 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-4 pb-[12vh] sm:px-6">
         <div className="w-full max-w-2xl">
-          <h1 className="mb-6 text-center font-serif text-2xl font-semibold tracking-tight">
-            {t("What would you like to learn today?")}
-          </h1>
+          {empty ?? (
+            <h1 className="mb-6 text-center font-serif text-2xl font-semibold tracking-tight">
+              {t("What would you like to learn today?")}
+            </h1>
+          )}
           {composer}
         </div>
       </div>

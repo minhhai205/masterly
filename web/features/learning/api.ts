@@ -1,0 +1,157 @@
+import { apiFetch, apiUrl } from "@/lib/api";
+
+export type KnowledgeType = "memory" | "procedure" | "concept" | "design";
+export type PointStatus = "new" | "learning" | "mastered";
+
+export interface MapPoint {
+  id: string;
+  name: string;
+  type: KnowledgeType;
+  status: PointStatus;
+  mastery: number;
+  prerequisite_ids: string[];
+  topic_source_ids: string[];
+}
+
+export interface MapModule {
+  id: string;
+  name: string;
+  /** What the learner can do after it. */
+  objective: string;
+  order: number;
+  mastered: number;
+  total: number;
+  knowledge_points: MapPoint[];
+}
+
+export interface PathMap {
+  name: string;
+  counts: { mastered: number; learning: number; new: number; total: number };
+  complete: boolean;
+  modules: MapModule[];
+}
+
+export interface NextStep {
+  action: "probe" | "teach" | "practice" | "assess" | "complete";
+  module_name: string;
+  knowledge_point_id: string;
+  knowledge_point_name: string;
+  reason: string;
+}
+
+export interface LearnerProfile {
+  prior_knowledge: string;
+  target_level: string;
+  time_budget: string;
+  preferences: string;
+  teaching_strategy: "probe_first" | "teach_first";
+  notes: string;
+}
+
+export interface PathSource {
+  id: string;
+  kind: string;
+  label: string;
+  available: boolean;
+}
+
+export interface LearningPath {
+  id: string;
+  name: string;
+  goal: string;
+  emoji: string;
+  revision: number;
+  sources: PathSource[];
+  map: PathMap;
+  next: NextStep;
+  learner_profile: LearnerProfile | null;
+  session_count: number;
+  updated_at: number;
+}
+
+/** A conversation of a path, as its page lists it. */
+export interface PathSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  answering: boolean;
+  messageCount: number;
+  lastMessage: string;
+}
+
+export class PathNotFound extends Error {}
+
+const BASE = "/api/v1/learning-paths";
+
+async function json<T>(response: Response): Promise<T> {
+  if (response.status === 404) throw new PathNotFound();
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as T;
+}
+
+export async function listPaths(): Promise<LearningPath[]> {
+  return (await json<{ paths: LearningPath[] }>(await apiFetch(apiUrl(BASE)))).paths;
+}
+
+export async function getPath(id: string): Promise<LearningPath> {
+  return json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`)));
+}
+
+export async function createPath(goal: string, emoji: string): Promise<LearningPath> {
+  return json(
+    await apiFetch(apiUrl(BASE), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, emoji }),
+    }),
+  );
+}
+
+/** An empty name gives the path back its derived one. */
+export async function renamePath(id: string, name: string): Promise<LearningPath> {
+  return json(
+    await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  );
+}
+
+export async function deletePath(id: string): Promise<void> {
+  await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
+}
+
+interface StoredSession {
+  id: string;
+  title: string;
+  updated_at: number;
+  active_turn_id: string;
+  message_count?: number;
+  last_message?: string;
+}
+
+export async function listPathSessions(pathId: string): Promise<PathSession[]> {
+  const url = apiUrl(`/api/v1/sessions?path_id=${encodeURIComponent(pathId)}&limit=200`);
+  const { sessions } = await json<{ sessions: StoredSession[] }>(await apiFetch(url));
+  return sessions.map((session) => ({
+    id: session.id,
+    title: session.title,
+    updatedAt: session.updated_at,
+    answering: Boolean(session.active_turn_id),
+    messageCount: session.message_count ?? 0,
+    lastMessage: session.last_message ?? "",
+  }));
+}
+
+/** Pages that show paths listen for this to load them again. */
+export const PATHS_CHANGED = "masterly:learning-paths-changed";
+
+export function announcePathsChanged(): void {
+  window.dispatchEvent(new Event(PATHS_CHANGED));
+}
+
+export const pathRoute = (id: string) => `/paths/${id}`;
+export const newSessionRoute = (pathId: string) => `/paths/${pathId}/sessions/new`;
+export const sessionRoute = (pathId: string, sessionId: string) =>
+  `/paths/${pathId}/sessions/${sessionId}`;

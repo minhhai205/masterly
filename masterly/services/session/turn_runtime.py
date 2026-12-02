@@ -42,6 +42,7 @@ from .provider_response_state import normalize_provider_response_state
 from .session_title import fallback_title, generate_title
 from .store import (
     ACTIVE_TURN_STATUSES,
+    ActiveTurnConflict,
     DEFAULT_TITLE,
     ChatStore,
     SessionArchived,
@@ -213,6 +214,7 @@ class TurnRuntime:
                 raise TurnRejected("workspace_not_found", "Workspace not found.") from exc
         sid = session["id"]
         capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        opened = not session_id
 
         if branch:
             parent = parent_message_id
@@ -222,7 +224,14 @@ class TurnRuntime:
             last = await store.get_last_message(sid)
             parent = last["id"] if last else None
 
-        turn = await self._begin(store, sid, capability)
+        try:
+            turn = await self._begin(store, sid, capability)
+        except ActiveTurnConflict:
+            # The path is busy elsewhere: the conversation just opened for this
+            # question would be left empty.
+            if opened:
+                await store.delete_session(sid)
+            raise
         try:
             choice = await self._choose_model(store, session, model)
             question_id = await store.add_message(

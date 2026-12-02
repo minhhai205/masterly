@@ -11,6 +11,7 @@ import { ProfileLink } from "@/components/auth/ProfileLink";
 import { useSidebarDrawer } from "@/components/layout/AppShell";
 import { useAppShell } from "@/context/AppShellContext";
 import { ConversationList } from "./ConversationList";
+import { PathList } from "./PathList";
 import Tooltip from "@/shared/ui/Tooltip";
 import {
   PRIMARY_NAV,
@@ -131,6 +132,7 @@ export default function Sidebar() {
             onNavigate={closeDrawer}
           />
         ))}
+        <PathList onNavigate={closeDrawer} />
         <ConversationList onNavigate={closeDrawer} />
       </nav>
 

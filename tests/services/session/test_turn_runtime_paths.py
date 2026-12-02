@@ -111,6 +111,8 @@ def test_one_turn_at_a_time_across_a_paths_conversations(scripted):
             await runtime.start_turn("Two", path_id=path_id)
         assert busy.value.turn_id == first["id"]
         assert busy.value.session_id == first["session_id"]
+        # The conversation the refused question opened is not left behind.
+        assert [s["id"] for s in await store.list_sessions(path_id=path_id)] == [first["session_id"]]
         scripted.gate["wait"].set()
         await _finish(runtime, first["id"])
         second = await runtime.start_turn("Two", path_id=path_id)
