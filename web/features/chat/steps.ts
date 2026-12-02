@@ -1,4 +1,4 @@
-import type { AskCard, Source, TurnEvent } from "./protocol";
+import type { AskCard, GradeResult, MasteryQuestion, Source, TurnEvent } from "./protocol";
 
 /** A tool the answer used, shown where in the answer it was called. */
 export interface ToolStep {
@@ -18,6 +18,12 @@ export interface ToolStep {
   /** On `ask_user`. The card is being written while the step runs. */
   card?: AskCard;
   reply?: CardReply;
+  /** On `mastery_quiz`: the question card it posed. */
+  question?: MasteryQuestion;
+  /** On `mastery_grade`: the verdict. */
+  grade?: GradeResult;
+  /** On `mastery_skip_question`: the question set aside. */
+  skipped?: string;
 }
 
 /** What the learner answered: each question, or everything in one text. */
@@ -37,10 +43,23 @@ const INPUT_OF: Record<string, string> = {
   mastery_profile: "",
   mastery_build: "",
   mastery_revise: "",
+  mastery_quiz: "",
+  mastery_grade: "",
+  mastery_skip_question: "",
 };
 
 /** The tutor's own tools, shown as what they did to the path. */
-export const TUTOR_TOOLS = new Set(["mastery_status", "mastery_profile", "mastery_build", "mastery_revise"]);
+export const TUTOR_TOOLS = new Set([
+  "mastery_status",
+  "mastery_profile",
+  "mastery_build",
+  "mastery_revise",
+  "mastery_quiz",
+  "mastery_grade",
+  "mastery_skip_question",
+]);
+
+const QUIZ = "mastery_quiz";
 
 /** A draft knows only the first part of the id its call is dispatched under. */
 function callKey(id: string): string {
@@ -115,6 +134,11 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
             unavailable: metadata.tool_metadata?.unavailable,
             attachment: metadata.tool_metadata?.attachment,
             card: metadata.tool_metadata?.ask_user,
+            question: metadata.tool_metadata?.mastery_question,
+            grade: metadata.tool_metadata?.mastery_grade?.result,
+            skipped: metadata.tool_metadata?.mastery_skip_question?.skipped
+              ? metadata.tool_metadata.mastery_skip_question.question_id
+              : undefined,
           }
         : step,
     );
@@ -137,7 +161,8 @@ export function openCard(steps: ToolStep[]): ToolStep | undefined {
 export type AnswerPart =
   | { kind: "text"; text: string }
   | { kind: "steps"; steps: ToolStep[] }
-  | { kind: "card"; step: ToolStep; card: AskCard };
+  | { kind: "card"; step: ToolStep; card: AskCard }
+  | { kind: "question"; step: ToolStep; question: MasteryQuestion };
 
 /** The answer cut where its tools were called, in order. */
 export function answerParts(text: string, steps: ToolStep[]): AnswerPart[] {
@@ -157,10 +182,32 @@ export function answerParts(text: string, steps: ToolStep[]): AnswerPart[] {
       if (step.card) parts.push({ kind: "card", step, card: step.card });
       continue;
     }
+    if (step.tool === QUIZ && step.question) {
+      parts.push({ kind: "question", step, question: step.question });
+      continue;
+    }
     const last = parts.at(-1);
     if (last?.kind === "steps") last.steps.push(step);
     else parts.push({ kind: "steps", steps: [step] });
   }
   pushText(characters.length);
   return parts;
+}
+
+/** What became of each question card: its verdict, or that it was set aside. */
+export interface QuestionOutcome {
+  grade?: GradeResult;
+  skipped?: boolean;
+}
+
+/** The outcome of every question card, from the steps of a whole conversation. */
+export function questionOutcomes(steps: ToolStep[]): Map<string, QuestionOutcome> {
+  const outcomes = new Map<string, QuestionOutcome>();
+  for (const step of steps) {
+    if (step.grade) outcomes.set(step.grade.question_id, { grade: step.grade });
+    else if (step.skipped && !outcomes.has(step.skipped)) {
+      outcomes.set(step.skipped, { skipped: true });
+    }
+  }
+  return outcomes;
 }

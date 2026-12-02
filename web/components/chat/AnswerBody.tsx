@@ -7,8 +7,10 @@ import { useTranslation } from "react-i18next";
 
 import { citedSources, NO_SOURCES, siteOf, type SourceMap } from "@/features/chat/citations";
 import type { Source } from "@/features/chat/protocol";
+import { useQuestionCards } from "@/features/chat/question-cards";
 import { answerParts, openCard, TUTOR_TOOLS, type ToolStep } from "@/features/chat/steps";
 import { Markdown } from "./Markdown";
+import { MasteryQuestionCard } from "./MasteryQuestionCard";
 import { QuestionCard, type CardActions } from "./QuestionCard";
 
 function SourceLink({ source }: { source: Source }) {
@@ -53,6 +55,24 @@ const TUTOR_LABELS: Record<string, [string, string, string, string]> = {
     "Revised part of the outline",
     "Could not revise the outline",
     "Stopped revising the outline",
+  ],
+  mastery_quiz: [
+    "Posing a question…",
+    "Posed a question",
+    "Could not pose the question",
+    "Stopped posing the question",
+  ],
+  mastery_grade: [
+    "Grading your answer…",
+    "Graded your answer",
+    "Could not grade the answer",
+    "Stopped grading the answer",
+  ],
+  mastery_skip_question: [
+    "Setting the question aside…",
+    "Set the question aside",
+    "Could not set the question aside",
+    "Stopped setting the question aside",
   ],
 };
 
@@ -181,6 +201,7 @@ export function AnswerBody({
 }) {
   const parts = useMemo(() => answerParts(text, steps), [text, steps]);
   const waiting = live ? openCard(steps)?.id : undefined;
+  const cards = useQuestionCards();
   return (
     <>
       {parts.map((part, index) =>
@@ -193,6 +214,21 @@ export function AnswerBody({
             reply={part.step.reply}
             writing={live && part.step.state === "running"}
             actions={part.step.id === waiting ? cardActions : undefined}
+          />
+        ) : part.kind === "question" ? (
+          <MasteryQuestionCard
+            key={`question:${part.question.question_id}`}
+            question={part.question}
+            grade={cards?.outcomes.get(part.question.question_id)?.grade}
+            skipped={cards?.outcomes.get(part.question.question_id)?.skipped}
+            sentAnswer={cards?.sent.get(part.question.question_id)?.answer}
+            open={Boolean(
+              cards?.canSend &&
+                cards.latest === part.question.question_id &&
+                !cards.sent.has(part.question.question_id),
+            )}
+            onAnswer={(answer) => cards?.answer(part.question.question_id, answer) ?? false}
+            onSkip={() => cards?.skip(part.question.question_id) ?? false}
           />
         ) : (
           <div key={index} className="my-3 first:mt-0">
