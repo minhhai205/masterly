@@ -22,7 +22,7 @@ class ReadAttachmentTool(BaseTool):
             name=READ_ATTACHMENT,
             description=(
                 "Read part of an attached document or past conversation: from a page, from a "
-                "character offset, or around a phrase."
+                "character offset, or around a phrase; or the outline of a long one."
             ),
             parameters=[
                 ToolParameter(
@@ -38,6 +38,12 @@ class ReadAttachmentTool(BaseTool):
                     name="offset",
                     type="integer",
                     description="Character to start at.",
+                    required=False,
+                ),
+                ToolParameter(
+                    name="outline",
+                    type="boolean",
+                    description="Show the outline of the whole of a long attachment instead.",
                     required=False,
                 ),
                 ToolParameter(
@@ -61,6 +67,7 @@ class ReadAttachmentTool(BaseTool):
             offset=_number(kwargs.get("offset")),
             page=_number(kwargs.get("page")),
             find=str(kwargs.get("find") or ""),
+            outline=str(kwargs.get("outline")).lower() == "true",
         )
         if record is None:
             return ToolResult(content=text, success=False)
