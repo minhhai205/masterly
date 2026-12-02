@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
-from masterly.db.models import Message, Session, Turn, TurnEvent, Workspace
+from masterly.db.models import LearningPath, Message, Session, Turn, TurnEvent, Workspace
 
 from .ask_user_trace import filter_ask_user_events
 from .event_preview import MAX_TRACE_PREVIEW_EVENTS, compact_trace_preview
@@ -49,6 +49,14 @@ class ActiveTurnConflict(RuntimeError):
     def __init__(self, message: str, *, turn_id: str = "") -> None:
         super().__init__(message)
         self.turn_id = turn_id
+
+
+class PathBusy(ActiveTurnConflict):
+    """Another conversation of the same learning path has a turn that has not finished."""
+
+    def __init__(self, message: str, *, turn_id: str = "", session_id: str = "") -> None:
+        super().__init__(message, turn_id=turn_id)
+        self.session_id = session_id
 
 
 class SessionArchived(RuntimeError):
@@ -216,6 +224,7 @@ class ChatStore:
             "session_id": str(session.id),
             "title": session.title or DEFAULT_TITLE,
             "workspace_id": str(session.workspace_id),
+            "path_id": str(session.path_id) if session.path_id else None,
             "created_at": _epoch(session.created_at),
             "updated_at": _epoch(session.updated_at),
             "archived_at": _epoch(session.archived_at),
@@ -237,10 +246,26 @@ class ChatStore:
         session_id: str | None = None,
         *,
         workspace_id: str | None = None,
+        path_id: str | None = None,
+        preferences: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """A new conversation; on a learning path, in the path's own workspace."""
         workspace = _uuid(workspace_id) if workspace_id else None
+        path = _uuid(path_id) if path_id else None
         async with self._db() as db:
-            if workspace is None:
+            if path_id is not None:
+                workspace = (
+                    await db.scalar(
+                        select(LearningPath.workspace_id).where(
+                            LearningPath.id == path, LearningPath.workspace_id.in_(self._my_workspaces())
+                        )
+                    )
+                    if path
+                    else None
+                )
+                if workspace is None:
+                    raise LookupError("No learning path of this account to hold the conversation")
+            elif workspace is None:
                 workspace = await db.scalar(
                     select(Workspace.id).where(
                         Workspace.account_id == self.account_id, Workspace.is_default
@@ -252,7 +277,12 @@ class ChatStore:
                 workspace = None
             if workspace is None:
                 raise LookupError("No workspace of this account to hold the conversation")
-            session = Session(workspace_id=workspace, title=_title(title))
+            session = Session(
+                workspace_id=workspace,
+                title=_title(title),
+                path_id=path,
+                preferences=dict(preferences or {}),
+            )
             if session_id is not None:
                 session.id = _uuid(session_id) or uuid.uuid4()
             db.add(session)
@@ -305,15 +335,24 @@ class ChatStore:
         offset: int = 0,
         *,
         workspace_id: str | None = None,
+        path_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """Conversations not archived, newest activity first.
 
-        Without ``workspace_id`` this lists the account's default workspace.
+        With ``path_id``, the conversations of that learning path. Without it,
+        the conversations of a workspace (the default one when not given) that
+        belong to no path: those are listed with their path.
         """
-        workspace = _uuid(workspace_id) if workspace_id else _uuid(await self.default_workspace_id())
+        if path_id is not None:
+            scope = Session.path_id == _uuid(path_id) if _uuid(path_id) else Session.id.is_(None)
+        else:
+            workspace = (
+                _uuid(workspace_id) if workspace_id else _uuid(await self.default_workspace_id())
+            )
+            scope = and_(Session.workspace_id == workspace, Session.path_id.is_(None))
         query = (
             self._summary_query()
-            .where(Session.workspace_id == workspace, Session.archived_at.is_(None))
+            .where(scope, Session.archived_at.is_(None))
             .order_by(Session.updated_at.desc(), Session.id)
             .limit(limit)
             .offset(offset)
@@ -549,6 +588,7 @@ class ChatStore:
                     raise ActiveTurnConflict(
                         f"Session already has an active turn: {active}", turn_id=str(active)
                     )
+                await self._claim_path(db, sid)
                 turn = Turn(session_id=sid, capability=capability or "", status="running")
                 if turn_id is not None:
                     turn.id = _uuid(turn_id) or uuid.uuid4()
@@ -559,6 +599,32 @@ class ChatStore:
         except IntegrityError as exc:
             # The partial unique index wins a race the read above lost.
             raise ActiveTurnConflict(f"Session already has an active turn: {session_id}") from exc
+
+    @staticmethod
+    async def _claim_path(db: AsyncSession, sid: uuid.UUID) -> None:
+        """One turn at a time across all conversations of a learning path.
+
+        The path's row is locked until the turn is saved, so two conversations of
+        one path cannot both start: the second sees the first's turn and is refused.
+        """
+        path_id = await db.scalar(select(Session.path_id).where(Session.id == sid))
+        if path_id is None:
+            return
+        await db.scalar(select(LearningPath.id).where(LearningPath.id == path_id).with_for_update())
+        busy = (
+            await db.execute(
+                select(Turn.id, Turn.session_id)
+                .join(Session, Session.id == Turn.session_id)
+                .where(Session.path_id == path_id, Turn.status.in_(ACTIVE_TURN_STATUSES))
+                .limit(1)
+            )
+        ).first()
+        if busy is not None:
+            raise PathBusy(
+                f"Learning path already has an active turn: {busy.id}",
+                turn_id=str(busy.id),
+                session_id=str(busy.session_id),
+            )
 
     async def create_turn(self, session_id: str, capability: str = "") -> dict[str, Any]:
         return await self.begin_turn(session_id, capability)
@@ -1243,6 +1309,7 @@ __all__ = [
     "ALL_TURN_STATUSES",
     "ActiveTurnConflict",
     "ChatStore",
+    "PathBusy",
     "SessionArchived",
     "DEFAULT_TITLE",
     "TERMINAL_TURN_STATUSES",

@@ -127,10 +127,12 @@ async def list_sessions(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     workspace_id: str | None = Query(default=None),
+    path_id: str | None = Query(default=None),
 ):
-    """Conversations of a workspace (the default one when not given), newest first."""
+    """Conversations of a workspace (the default one when not given) outside any
+    learning path, newest first; with ``path_id``, those of that path."""
     sessions = await get_session_store().list_sessions(
-        limit=limit, offset=offset, workspace_id=workspace_id
+        limit=limit, offset=offset, workspace_id=workspace_id, path_id=path_id
     )
     return {"sessions": sessions}
 
