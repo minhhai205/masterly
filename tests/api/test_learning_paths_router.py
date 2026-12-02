@@ -84,3 +84,54 @@ def test_another_account_gets_not_found(app, needs_db, named):
         assert client.get(f"/api/v1/learning-paths/{path_id}").status_code == 404
         assert client.get("/api/v1/learning-paths").json() == {"paths": []}
         assert client.delete(f"/api/v1/learning-paths/{path_id}").status_code == 404
+
+
+def test_an_outline_is_edited_by_hand(app, needs_db, named):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
+        url = f"/api/v1/learning-paths/{path['id']}/outline"
+        first = client.put(
+            url,
+            json={
+                "revision": path["revision"],
+                "modules": [{"name": "Basics", "knowledge_points": [{"name": "Limits"}]}],
+            },
+        ).json()
+        module = first["map"]["modules"][0]
+        limits = module["knowledge_points"][0]["id"]
+        body = {
+            "revision": first["revision"],
+            "modules": [
+                {
+                    "id": module["id"],
+                    "name": "Foundations",
+                    "objective": "Explain limits",
+                    "knowledge_points": [
+                        {"name": "Derivatives", "type": "procedure", "prerequisite_ids": [limits]},
+                        {"id": limits, "name": "Limits"},
+                    ],
+                }
+            ],
+        }
+        saved = client.put(url, json=body)
+        assert saved.status_code == 200
+        edited = saved.json()["map"]["modules"][0]
+        assert (edited["id"], edited["name"], edited["objective"]) == (
+            module["id"],
+            "Foundations",
+            "Explain limits",
+        )
+        points = edited["knowledge_points"]
+        assert [p["name"] for p in points] == ["Derivatives", "Limits"]
+        assert points[1]["id"] == limits and points[0]["prerequisite_ids"] == [limits]
+
+        stale = client.put(url, json=body)
+        assert (stale.status_code, stale.json()["detail"]) == (409, "stale")
+        body["revision"] = saved.json()["revision"]
+        body["modules"][0]["knowledge_points"] = []
+        refused = client.put(url, json=body)
+        assert refused.status_code == 422 and "knowledge point" in refused.json()["detail"]
+        assert client.put(url, json={**body, "modules": []}).status_code == 422
+        assert client.put("/api/v1/learning-paths/nope/outline", json=body).status_code == 404

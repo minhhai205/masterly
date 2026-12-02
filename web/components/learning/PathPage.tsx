@@ -3,7 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, Loader2, PencilRuler, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  ListTree,
+  Loader2,
+  PencilRuler,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import Modal from "@/components/common/Modal";
@@ -14,6 +22,7 @@ import {
   renamePath,
   sessionRoute,
 } from "@/features/learning/api";
+import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
 import { ModuleOutline } from "./ModuleOutline";
 import { PathTitle } from "./PathTitle";
@@ -30,6 +39,7 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   if (state === "not_found" || state === "error") {
     return (
@@ -95,17 +105,31 @@ export function PathPage({ pathId }: { pathId: string }) {
             <ArrowLeft size={14} />
             {t("Learning paths")}
           </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setDeleteFailed(false);
-              setConfirming(true);
-            }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
-          >
-            <Trash2 size={14} />
-            <span className="hidden sm:inline">{t("Delete path")}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={t("Edit the outline")}
+              title={t("Edit the outline")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <ListTree size={14} />
+              <span className="hidden sm:inline">{t("Edit the outline")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteFailed(false);
+                setConfirming(true);
+              }}
+              aria-label={t("Delete path")}
+              title={t("Delete path")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
+            >
+              <Trash2 size={14} />
+              <span className="hidden sm:inline">{t("Delete path")}</span>
+            </button>
+          </div>
         </div>
 
         <header className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -212,6 +236,19 @@ export function PathPage({ pathId }: { pathId: string }) {
         </div>
       </div>
 
+      {editing && (
+        <EditOutlineDialog
+          path={path}
+          onClose={() => setEditing(false)}
+          onStale={() => void reload()}
+          onSaved={(next) => {
+            setPath(next);
+            setEditing(false);
+            announcePathsChanged();
+          }}
+        />
+      )}
+
       <Modal
         isOpen={confirming}
         onClose={() => (deleting ? undefined : setConfirming(false))}
@@ -238,16 +275,18 @@ export function PathPage({ pathId }: { pathId: string }) {
           </div>
         }
       >
-        <p className="text-sm leading-6 text-[var(--muted-foreground)]">
-          {t(
-            "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.",
-          )}
-        </p>
-        {deleteFailed && (
-          <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
-            {t("Could not delete the learning path. Try again.")}
+        <div className="px-5 py-4">
+          <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+            {t(
+              "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.",
+            )}
           </p>
-        )}
+          {deleteFailed && (
+            <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
+              {t("Could not delete the learning path. Try again.")}
+            </p>
+          )}
+        </div>
       </Modal>
     </main>
   );

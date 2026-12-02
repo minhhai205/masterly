@@ -132,3 +132,27 @@ def test_deleting_a_path_keeps_its_conversations(owner):
         assert (await chats.get_session(session["id"])) is not None
 
     run(work)
+
+
+def test_a_change_can_wait_for_the_path_to_be_answered(owner):
+    from masterly.services.learning_paths import PathAnswering
+
+    store = LearningPathStore(owner.id)
+    chats = ChatStore(owner.id)
+
+    async def work():
+        record = await store.create("Learn calculus", PathState())
+        session = await chats.create_session(path_id=record.id)
+        turn = await chats.begin_turn(session["id"], "learning_path")
+        with pytest.raises(PathAnswering) as busy:
+            await store.mutate(record.id, lambda state: rename(state, "x"), unless_answering=True)
+        assert busy.value.session_id == session["id"]
+        # Others may still change it: the tutor's own tools run inside the turn.
+        await store.mutate(record.id, lambda state: rename(state, "y"))
+        await chats.transition_turn(turn["id"], "completed")
+        changed, _ = await store.mutate(
+            record.id, lambda state: rename(state, "z"), unless_answering=True
+        )
+        assert changed.state.name == "z"
+
+    run(work)
