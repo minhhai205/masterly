@@ -1,4 +1,5 @@
-"""Keeps what one account attaches: the original, its text and a small record.
+"""Keeps what one account attaches: the original, its text, an outline of a long
+text, and a small record.
 
 Everything sits in the file store under the account's own prefix, so an id from
 another account finds nothing. The message that uses an attachment holds a copy
@@ -74,6 +75,8 @@ class AttachmentRecord:
     chars: int = 0
     pages: int = 0
     truncated: bool = False
+    # A long text: whether an outline of the whole of it was made.
+    outlined: bool = False
     # On a conversation: the one it was taken from.
     session_id: str = ""
 
@@ -126,6 +129,7 @@ class AttachmentStore:
         if ext not in DOCUMENT_EXTENSIONS:
             raise AttachmentError("unsupported")
         text, pages, length = await _extract(data, ext)
+        outline = await _outline(name, text)
         record = AttachmentRecord(
             id=uuid.uuid4().hex,
             kind="document",
@@ -136,8 +140,9 @@ class AttachmentStore:
             chars=len(text),
             pages=pages,
             truncated=length > len(text),
+            outlined=outline is not None,
         )
-        return await self._save(record, data, text)
+        return await self._save(record, data, text, outline)
 
     async def add_conversation(self, session_id: str, title: str, text: str) -> AttachmentRecord:
         """A conversation as it reads now; what is added to it later is not included."""
@@ -145,24 +150,35 @@ class AttachmentStore:
             raise AttachmentError("no_text")
         # The end of a long conversation is what it came to.
         kept = text[-MAX_CHARS:]
+        name = _clean_name(title)
+        outline = await _outline(name, kept)
         record = AttachmentRecord(
             id=uuid.uuid4().hex,
             kind="conversation",
-            name=_clean_name(title),
+            name=name,
             chars=len(kept),
             truncated=len(kept) < len(text),
+            outlined=outline is not None,
             session_id=session_id,
         )
-        return await self._save(record, None, kept)
+        return await self._save(record, None, kept, outline)
 
     async def _save(
-        self, record: AttachmentRecord, data: bytes | None, text: str | None
+        self,
+        record: AttachmentRecord,
+        data: bytes | None,
+        text: str | None,
+        outline: str | None = None,
     ) -> AttachmentRecord:
         if data is not None:
             await self._storage.put(self._key(record.id, record.ext), data, record.mime)
         if text is not None:
             await self._storage.put(
                 self._key(record.id, "text"), text.encode(), "text/plain; charset=utf-8"
+            )
+        if outline is not None:
+            await self._storage.put(
+                self._key(record.id, "outline"), outline.encode(), "text/plain; charset=utf-8"
             )
         # Last: a record exists only when all it names does.
         await self._storage.put(
@@ -187,8 +203,14 @@ class AttachmentStore:
         raw = await self._storage.get(self._key(record.id, "text"))
         return raw.decode() if raw is not None else None
 
+    async def read_outline(self, record: AttachmentRecord) -> str | None:
+        if not record.outlined:
+            return None
+        raw = await self._storage.get(self._key(record.id, "outline"))
+        return raw.decode() if raw is not None else None
+
     async def delete(self, record: AttachmentRecord) -> None:
-        for ext in filter(None, ("record", record.ext, "text")):
+        for ext in filter(None, ("record", record.ext, "text", "outline")):
             await self._storage.delete(self._key(record.id, ext))
 
 
@@ -211,6 +233,19 @@ def sniff_image(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return None
+
+
+async def _outline(name: str, text: str) -> str | None:
+    """An outline of a text too long to go whole with a question; none when it fails."""
+    from .outline import OUTLINE_FROM_CHARS, make_outline
+
+    if len(text) <= OUTLINE_FROM_CHARS:
+        return None
+    try:
+        return await make_outline(name, text)
+    except Exception as exc:
+        logger.warning("Could not outline an attachment: %s", type(exc).__name__)
+        return None
 
 
 async def _extract(data: bytes, ext: str) -> tuple[str, int, int]:

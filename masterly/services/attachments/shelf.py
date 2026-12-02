@@ -1,6 +1,7 @@
 """What a turn can use of the attachments on its branch of the conversation.
 
-Short material goes to the model with its question; the rest is listed, and the
+Short material goes to the model with its question; a long one goes as an outline
+of the whole of it, or its opening when it has none. Everything is listed, and the
 model reads the parts it needs. Images go along too, the latest ones only.
 """
 
@@ -59,13 +60,15 @@ class AttachmentShelf:
             [
                 "Attached to this conversation by the user. Only the id in front is valid for "
                 "`read_attachment`; images are shown in the messages themselves. Bracketed numbers "
-                "inside an attachment are its own: never copy them as citations.",
+                "inside an attachment are its own: never copy them as citations. A long one "
+                "has an outline of the whole of it: `read_attachment` with `outline` shows it.",
                 *lines,
             ]
         )
 
     async def question_text(self, records: list[AttachmentRecord]) -> str:
-        """The text of a question's own attachments, whole while it is short."""
+        """The text of a question's own attachments, whole while it is short;
+        past that, the outline of a long one."""
         blocks: list[str] = []
         left = INLINE_CHARS
         for record in records:
@@ -78,6 +81,8 @@ class AttachmentShelf:
             elif len(text) <= left:
                 left -= len(text)
                 blocks.append(f"[Attached {name}: {record.name}]\n{text}\n[End of {name}]")
+            elif outline := await self._store.read_outline(record):
+                blocks.append(_outline_block(name, record, outline))
             else:
                 blocks.append(
                     f"[Attached {name}: {record.name}] Its opening only; read more with "
@@ -86,15 +91,20 @@ class AttachmentShelf:
         return "\n\n".join(blocks)
 
     async def read(
-        self, name: str, *, offset: int = 0, page: int = 0, find: str = ""
+        self, name: str, *, offset: int = 0, page: int = 0, find: str = "", outline: bool = False
     ) -> tuple[AttachmentRecord | None, str]:
-        """A part of one attachment, or why there is none."""
+        """A part of one attachment, its outline, or why there is none."""
         record = self._records.get(name)
         if record is None:
             known = ", ".join(n for n, r in self._records.items() if r.kind != "image")
             return None, f"There is no attachment {name!r}. Available: {known or 'none'}."
         if record.kind == "image":
             return None, "That is an image: it is shown in the messages, not read."
+        if outline:
+            kept = await self._store.read_outline(record)
+            if kept is None:
+                return None, "It has no outline: read it by page, by offset or with find."
+            return record, _outline_block(name, record, kept)
         text = await self._text(record)
         if text is None:
             return None, "The attachment could not be loaded."
@@ -217,6 +227,16 @@ class AttachmentShelf:
                 return None
             self._images[record.id] = base64.b64encode(data).decode("ascii")
         return self._images[record.id]
+
+
+def _outline_block(name: str, record: AttachmentRecord, outline: str) -> str:
+    return (
+        f"[Attached {name}: {record.name}] Too long to show whole ({_describe(record)}). "
+        "Below is an outline of the whole of it, made by reading every part; it is not the "
+        "text. Read with `read_attachment` the parts your answer needs, by page or offset. "
+        "When an answer rests only on the outline or on some parts, say so.\n"
+        f"{outline}\n[End of the outline of {name}]"
+    )
 
 
 def _marked_id(part: Any) -> str:

@@ -25,7 +25,7 @@ Backend
    ├─ Vòng trả lời: gọi mô hình, gọi công cụ nếu cần, viết câu trả lời
    │     └─ Công cụ: tìm web, đọc trang, đọc đính kèm, hỏi lại người học
    ├─ Kho trò chuyện: cuộc trò chuyện, tin nhắn, lượt, sự kiện của một tài khoản
-   └─ Kho đính kèm: tệp gốc, phần chữ, bản ghi của một tài khoản
+   └─ Kho đính kèm: tệp gốc, phần chữ, mục lục của tệp dài, bản ghi của một tài khoản
    ▼
 PostgreSQL: sessions, messages, turns, turn_events
 Lớp lưu tệp: mục đính kèm
@@ -48,15 +48,16 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, chờ người học, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
 | Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
 | Ghép ngữ cảnh | Dịch vụ | Chọn phần lịch sử gửi cho mô hình theo nhánh đang hỏi; tóm tắt phần cũ |
-| Kệ đính kèm | Dịch vụ | Các mục đính kèm trên nhánh đang hỏi: liệt kê, chữ đi cùng câu hỏi, đọc từng phần, ảnh |
+| Kệ đính kèm | Dịch vụ | Các mục đính kèm trên nhánh đang hỏi: liệt kê, chữ hoặc mục lục đi cùng câu hỏi, đọc từng phần, ảnh |
 | Vòng trả lời | Dịch vụ | Một vòng lặp cho mỗi câu hỏi: gọi mô hình, chạy công cụ được gọi, lặp tới khi mô hình viết câu trả lời (tối đa 8 vòng theo mặc định) |
 | Trình khách mô hình và chạy công cụ | Dịch vụ | Giữ kết nối tới nhà cung cấp, chạy nhiều công cụ song song, đọc dòng trả lời theo luồng |
 | Công cụ tìm web | Dịch vụ | Tìm bằng dịch vụ chủ nhóm đã chọn (F03), trả về các kết quả có số; dịch vụ lỗi thì chuyển sang dịch vụ khác đã cấu hình |
 | Công cụ đọc trang | Dịch vụ | Tải một trang công khai, lấy phần nội dung chính thành Markdown |
 | Sổ trích dẫn | Dịch vụ | Đánh số các trang web tìm được, một số cho mỗi trang trong cả cuộc trò chuyện |
-| Công cụ đọc đính kèm | Dịch vụ | Đọc từ một trang, một vị trí, hoặc quanh một cụm từ |
+| Công cụ đọc đính kèm | Dịch vụ | Đọc từ một trang, một vị trí, hoặc quanh một cụm từ; xem lại mục lục của tệp dài |
 | Công cụ hỏi lại | Dịch vụ | Kiểm tra và chuẩn hóa thẻ câu hỏi (1–4 câu, mỗi câu có lựa chọn), yêu cầu dừng lượt |
-| Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lưu theo tài khoản qua lớp lưu tệp |
+| Kho đính kèm | Dịch vụ | Kiểm tra loại và kích thước, rút chữ, lập mục lục cho tệp dài, lưu theo tài khoản qua lớp lưu tệp |
+| Mục lục tệp dài | Dịch vụ | Chia phần chữ của tệp dài thành từng đoạn, mô hình cho việc nền tóm mỗi đoạn vài dòng kèm trang và vị trí |
 | Bộ rút chữ | Tiến trình riêng | PDF, Word, PowerPoint, Excel, văn bản và mã nguồn; giữ dấu trang |
 | Đặt tên cuộc trò chuyện | Dịch vụ | Sinh tên sau câu trả lời đầu tiên, bằng mô hình cho việc nền; câu đầu bị dừng hoặc lỗi thì lấy phần đầu câu hỏi |
 | Ô chọn mô hình | Web | Danh sách mô hình ở thanh chat; nhớ lựa chọn theo cuộc trò chuyện |
@@ -92,6 +93,7 @@ phần phụ của tin nhắn. Nội dung nằm ở lớp lưu tệp, theo tài 
 |---|---|
 | `<nhóm>/<tài khoản>/attachments/<mã>.<đuôi>` | Tệp gốc; cuộc trò chuyện cũ không có |
 | `…/<mã>.text` | Phần chữ, tối đa 500.000 ký tự; ảnh không có |
+| `…/<mã>.outline` | Mục lục của tệp dài; bản ghi đánh dấu khi có |
 | `…/<mã>.record` | Bản ghi, ghi sau cùng |
 
 Phần riêng của mô hình (tin nhắn đầy đủ của lượt, trạng thái suy luận mà nhà cung cấp
@@ -226,14 +228,21 @@ Chọn mô hình:
 Đính kèm:
 
 1. Chọn tệp thì web tải lên ngay. Backend nhận loại ảnh theo nội dung, loại tài liệu
-   theo đuôi; rút chữ trong một tiến trình riêng rồi trả bản ghi. Mục lỗi hiện lý do và
-   phải bỏ đi mới gửi được câu hỏi.
+   theo đuôi; rút chữ trong một tiến trình riêng. Phần chữ dài hơn 16.000 ký tự (kể cả
+   cuộc trò chuyện cũ) được chia thành từng đoạn khoảng 12.000 ký tự, cắt ở đầu trang
+   hoặc cuối dòng; mô hình cho việc nền tóm mỗi đoạn vài dòng, sáu đoạn cùng lúc, tối
+   đa 150 giây cho cả tệp. Các đoạn ghép thành mục lục, mỗi đoạn ghi trang và vị trí;
+   đoạn không tóm được thì ghi là phải đọc trực tiếp. Xong mới trả bản ghi, nên thẻ đính
+   kèm còn quay và câu hỏi chưa gửi được. Mục lỗi hiện lý do và phải bỏ đi mới gửi được
+   câu hỏi.
 2. Câu hỏi gửi kèm mã các mục. Sửa câu hỏi hay trả lời lại thì các mục đi theo.
-3. Chữ của các mục đi cùng câu hỏi, nguyên vẹn khi tổng không quá 16.000 ký tự; mục dài
-   hơn chỉ có 2.000 ký tự đầu.
+3. Chữ của các mục đi cùng câu hỏi, nguyên vẹn khi tổng không quá 16.000 ký tự. Mục dài
+   hơn đi bằng mục lục, kèm lời dặn: đọc những phần câu trả lời cần, và nói rõ khi câu
+   trả lời chỉ dựa trên mục lục hay một số phần. Mục dài không có mục lục (mô hình việc
+   nền lỗi hết các đoạn) thì chỉ có 2.000 ký tự đầu.
 4. Ở mọi lượt sau trên nhánh, mô hình nhận danh sách các mục và tự mở phần cần đọc, mỗi
-   lần tối đa 12.000 ký tự. Phần đã gửi hay đã đọc còn trong lịch sử cho tới khi được
-   tóm tắt.
+   lần tối đa 12.000 ký tự, hoặc xem lại mục lục. Phần đã gửi hay đã đọc còn trong lịch
+   sử cho tới khi được tóm tắt.
 5. Ảnh gửi thẳng cho mô hình và giữ trong tầm nhìn ở các lượt sau, 6 ảnh mới nhất.
    Mô hình không nhận ảnh thì lượt đó chạy lại không có ảnh.
 6. Cuộc trò chuyện cũ được sao lại lúc đính kèm, theo nhánh mới nhất của nó.
@@ -417,6 +426,15 @@ Xem lại và lưu trữ:
 - **Tệp dài không đi cùng câu hỏi.** Gửi hết thì một tệp chiếm hết ngữ cảnh và tốn tiền ở
   mỗi câu. Danh sách cùng công cụ đọc cho phép hỏi tới trang cuối của tệp mà không phải
   cắt bỏ.
+- **Tệp dài đi bằng mục lục của cả tệp.** Chỉ thấy phần đầu thì mô hình có thể trả lời như
+  đã đọc hết, nhất là khi được hỏi về cả tài liệu. Mục lục cho mô hình biết toàn bộ tệp
+  có gì, ở trang nào, để đọc đúng phần cần.
+- **Mục lục lập một lần lúc tải lên, không đọc lại ở mỗi câu hỏi.** Đọc tài liệu trước mỗi
+  câu trả lời làm câu nào cũng chậm và tốn thêm nhiều lần gọi mô hình, kể cả câu không
+  liên quan tới tệp, mà vẫn chỉ đọc được một phần tệp dài. Mục lục phủ cả tệp, tốn một
+  lần, và lưu lại cho mọi câu hỏi sau. Lập ngay lúc tải lên vì thẻ đính kèm đã có trạng
+  thái đang tải, nên người học thấy đang chờ gì; dùng mô hình cho việc nền vì đây là
+  việc tóm tắt ngắn, lặp nhiều lần.
 - **Rút chữ trong tiến trình riêng.** Tệp hỏng hoặc cố ý phá có thể ngốn bộ nhớ hay chạy
   mãi; tiến trình riêng bị giới hạn 1 GB, 60 giây CPU và bị dừng sau 90 giây mà không
   ảnh hưởng người khác. Tối đa hai tệp được đọc cùng lúc.
@@ -457,7 +475,7 @@ Xem lại và lưu trữ:
 | Biến | Ý nghĩa |
 |---|---|
 | `PUBLIC_URL` | Địa chỉ trang web, gửi kèm khi đọc trang khác; có thể để trống |
-| `UPLOAD_MAX_MB` | Kích thước tối đa mỗi tệp (mặc định 20). Giao diện chặn trước từ 20 MB nên tăng thì phải sửa cả ở web; Nginx và proxy của web nhận tới 50 MB |
+| `UPLOAD_MAX_MB` | Kích thước tối đa mỗi tệp (mặc định 20). Giao diện chặn trước từ 20 MB nên tăng thì phải sửa cả ở web; Nginx và proxy của web nhận tới 50 MB và chờ một lần tải lên tới 300 giây |
 
 Những điều hiện chưa làm được:
 

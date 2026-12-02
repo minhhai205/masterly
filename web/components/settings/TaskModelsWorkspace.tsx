@@ -45,6 +45,10 @@ const TASK_TEXT: Record<string, { label: string; detail: string }> = {
     label: "Conversation titles",
     detail: "Names a conversation from its opening exchange.",
   },
+  attachment_outline: {
+    label: "Attachment outlines",
+    detail: "Reads a long attachment part by part to outline the whole of it.",
+  },
   chat_starters: {
     label: "Starter suggestions",
     detail: "Writes the openings offered under an empty composer.",
