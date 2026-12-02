@@ -159,25 +159,36 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
 
 ## 6. Quyết định thiết kế
 
-- **Bước tiếp theo tính lại mỗi lần, không lưu con trỏ.** Điểm đã nắm vững tự được bỏ qua,
-  nên người học đã biết một điểm thì vượt qua ngay khi chứng minh được, và đổi dàn ý không
-  làm lệch vị trí đang học.
-- **Mã điểm theo nội dung, không theo vị trí.** Đổi thứ tự hay chèn thêm phần không được
-  làm tiến độ của điểm này rơi sang điểm khác. Chỉ giữ mã khi tên và loại khớp duy nhất;
-  trùng tên thì coi là điểm mới để không đoán sai.
-- **Mã đã dùng không cấp lại.** Điểm mới không bao giờ nhận mã từng có tiến độ, kể cả khi
-  điểm cũ đã bị xóa.
-- **Dựng lại dàn ý không đổi tên lộ trình.** Tên do gia sư đặt khi lộ trình chưa có tên,
-  sau đó là của người học; dàn ý là nội dung, tên là lộ trình nào.
-- **Tên do mô hình cho việc nền đặt.** Mục tiêu là một câu dài, tên là nhãn ngắn để nhận
-  ra trong danh sách. Không bắt người học đặt tên khi tạo; lỗi thì không chặn việc tạo.
-- **Hồ sơ người học được gộp, không ghi đè.** Một câu trả lời mới chỉ đổi đúng trường đó.
-  Mỗi trường tối đa 600 ký tự vì cả hồ sơ đi vào mọi lượt của gia sư.
+Dữ liệu và mã:
+
 - **Cả trạng thái trong một cột JSON, ghi khi đang khóa dòng.** Mỗi lần đổi dàn ý chạm tới
   nhiều phần cùng lúc (mã điểm, tiến độ, quan hệ); một dòng một giao dịch giữ chúng khớp
   nhau. Số phiên bản cho phép từ chối một thay đổi dựa trên bản đã cũ.
-- **Xóa lộ trình giữ lại các cuộc trò chuyện của nó,** thành cuộc trò chuyện thường: đó là
-  những gì người học đã hỏi và đã được trả lời.
+- **Mã điểm theo nội dung, không theo vị trí.** Đổi thứ tự hay chèn thêm phần không được
+  làm tiến độ của điểm này rơi sang điểm khác. Gia sư dựng lại cả dàn ý thì chỉ giữ mã khi tên
+  và loại khớp duy nhất, trùng tên thì coi là điểm mới để không đoán sai; sửa tay và sửa một
+  phần gửi kèm mã, giữ mã khi tên và loại không đổi.
+- **Đổi tên hay đổi loại một điểm là điểm mới.** Tiến độ của "Định nghĩa giới hạn" không nên
+  đi theo khi nó thành "Tính giới hạn bằng quy tắc L'Hôpital"; đổi chỗ thì giữ.
+- **Mã đã dùng không cấp lại.** Điểm mới không bao giờ nhận mã từng có tiến độ, kể cả khi
+  điểm cũ đã bị xóa.
+- **Bước tiếp theo tính lại mỗi lần, không lưu con trỏ.** Điểm đã nắm vững tự được bỏ qua,
+  nên người học đã biết một điểm thì vượt qua ngay khi chứng minh được, và đổi dàn ý không
+  làm lệch vị trí đang học.
+- **Quan hệ giữa các điểm chỉ để mô tả.** Điểm tiên quyết không quyết định thứ tự học; thứ
+  tự dàn ý mới quyết định. Chúng chỉ phải hợp lệ.
+- **Hồ sơ người học được gộp, không ghi đè.** Một câu trả lời mới chỉ đổi đúng trường đó.
+  Mỗi trường tối đa 600 ký tự vì cả hồ sơ đi vào mọi lượt của gia sư.
+
+Tên lộ trình:
+
+- **Tên do mô hình cho việc nền đặt.** Mục tiêu là một câu dài, tên là nhãn ngắn để nhận
+  ra trong danh sách. Không bắt người học đặt tên khi tạo; lỗi thì không chặn việc tạo.
+- **Dựng lại dàn ý không đổi tên lộ trình.** Tên do gia sư đặt khi lộ trình chưa có tên,
+  sau đó là của người học; dàn ý là nội dung, tên là lộ trình nào.
+
+Gia sư và lượt:
+
 - **Gia sư là vòng trả lời của chat với lời dẫn riêng,** không phải một máy trạng thái. Mô
   hình quyết hỏi gì, dựng gì; công cụ và luật quyết điều gì được lưu. Lời dẫn mở bằng vai gia
   sư thay cho vai trò chuyện, để "cuộc trò chuyện này dùng để lập dàn ý" là điều đầu tiên mô
@@ -193,20 +204,6 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
 - **Một lộ trình một lượt tại một thời điểm.** Mọi cuộc trò chuyện của lộ trình cùng đọc và
   sửa một dàn ý; hai lượt chạy song song có thể dựng hai dàn ý chồng lên nhau. Khóa nằm ở
   lúc bắt đầu lượt nên lượt thứ hai bị từ chối ngay, kèm cuộc trò chuyện đang chạy để mở tới.
-- **Cuộc trò chuyện của lộ trình gom dưới tên lộ trình ở thanh bên,** không lẫn với những câu
-  hỏi rời: đó là các buổi của một khóa học. Các nhóm đứng đầu danh sách, lộ trình mới dùng ở
-  trên, thu gọn được; danh sách trò chuyện thường tải dần từng trang nên nhóm không xen vào
-  giữa, và chưa có kéo thả để tự sắp thứ tự.
-- **Nguồn của lộ trình là đính kèm có sẵn từ đầu.** Cách đọc, mục lục tệp dài và cách báo
-  phần chưa đọc dùng chung với F04, nên gia sư đọc tài liệu đúng như chat đọc tệp đính kèm.
-  Gia sư đọc phần cần cho từng quyết định, không đọc hết trước.
-- **Tệp tải lên khi tạo và bản sao cuộc trò chuyện thuộc riêng lộ trình,** nên xóa lộ trình
-  thì xóa theo; để lại thì chúng thành dữ liệu không ai thấy và không ai dọn. Cuộc trò chuyện
-  gốc không bị đụng. Tài liệu chọn từ kho (F07) sẽ ở lại kho.
-- **Cuộc trò chuyện cũ được sao chép lúc tạo,** như khi đính kèm vào câu hỏi: dàn ý dựng từ
-  những gì người học đã thấy, không đổi theo khi cuộc trò chuyện đó được hỏi tiếp.
-- **Không báo nguồn mà dàn ý chưa dùng.** Lời dẫn đã yêu cầu gia sư đưa mọi nguồn vào ít
-  nhất một phần, và người học đã chọn nguồn thì gần như cần dùng hết.
 - **Hồ sơ đọc lại ở mọi vòng.** Xem lộ trình trả hồ sơ mỗi lần, vì hồ sơ phải định hình mọi
   vòng (bắt đầu từ đâu, dài bao nhiêu), không chỉ lúc dựng dàn ý.
 - **Dựng dàn ý đọc ý, không bắt đúng khuôn.** Mô hình nhỏ hay gửi `objectives` thay cho
@@ -217,23 +214,47 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
   mở thêm từ trang lộ trình thì không tự gửi gì.
 - **Câu hỏi mở cuộc trò chuyện mới bị từ chối thì không để lại cuộc trò chuyện rỗng.** Khi
   lộ trình đang bận, cuộc trò chuyện vừa tạo cho câu hỏi đó bị xóa ngay.
+
+Nguồn:
+
+- **Nguồn của lộ trình là đính kèm có sẵn từ đầu.** Cách đọc, mục lục tệp dài và cách báo
+  phần chưa đọc dùng chung với F04, nên gia sư đọc tài liệu đúng như chat đọc tệp đính kèm.
+  Gia sư đọc phần cần cho từng quyết định, không đọc hết trước.
+- **Cuộc trò chuyện cũ được sao chép lúc tạo,** như khi đính kèm vào câu hỏi: dàn ý dựng từ
+  những gì người học đã thấy, không đổi theo khi cuộc trò chuyện đó được hỏi tiếp.
+- **Tệp tải lên khi tạo và bản sao cuộc trò chuyện thuộc riêng lộ trình,** nên xóa lộ trình
+  thì xóa theo; để lại thì chúng thành dữ liệu không ai thấy và không ai dọn. Cuộc trò chuyện
+  gốc không bị đụng. Tài liệu chọn từ kho (F07) sẽ ở lại kho.
+- **Xóa lộ trình giữ lại các cuộc trò chuyện của nó,** thành cuộc trò chuyện thường: đó là
+  những gì người học đã hỏi và đã được trả lời.
+- **Không báo nguồn mà dàn ý chưa dùng.** Lời dẫn đã yêu cầu gia sư đưa mọi nguồn vào ít
+  nhất một phần, và người học đã chọn nguồn thì gần như cần dùng hết.
+
+Sửa dàn ý bằng tay:
+
+- **Lưu cả dàn ý cùng một lúc, kèm số phiên bản lúc mở.** Gia sư có thể đổi dàn ý trong lúc
+  người học đang sửa; lưu đè sẽ xóa mất thay đổi đó, nên bản đã cũ bị từ chối và người học mở
+  lại để sửa trên bản mới. Đang có lượt chạy thì cũng từ chối, vì gia sư có thể đang sửa.
+- **Kiểm chặt, không âm thầm bỏ mục nào.** Dàn ý của mô hình được đọc dễ dãi (bỏ mục hỏng,
+  giữ phần dùng được); dàn ý người học bấm lưu thì hoặc lưu đúng như vậy, hoặc báo mục nào sai.
+- **Giữ và cho sửa câu "học xong làm được gì" của từng phần,** vì gia sư dựa vào câu đó khi
+  sửa một phần; mất nó thì những lần sửa sau không còn mốc.
+- **Xóa một điểm thì bỏ nó khỏi tiên quyết của các điểm khác,** thay vì từ chối lưu: xóa nó là
+  câu trả lời của người học cho các quan hệ đó.
+- **Hộp thoại nói trước điều gì giữ, điều gì mất tiến độ,** vì đổi tên một điểm trông như một
+  sửa nhỏ nhưng làm điểm đó tính lại từ đầu.
+
+Giao diện:
+
+- **Cuộc trò chuyện của lộ trình gom dưới tên lộ trình ở thanh bên,** không lẫn với những câu
+  hỏi rời: đó là các buổi của một khóa học. Các nhóm đứng đầu danh sách, lộ trình mới dùng ở
+  trên, thu gọn được; danh sách trò chuyện thường tải dần từng trang nên nhóm không xen vào
+  giữa, và chưa có kéo thả để tự sắp thứ tự.
+- **Dàn ý nằm bên trái cuộc trò chuyện và chỉ hiện trên màn rộng.** Dàn ý là bản đồ của buổi
+  học, đọc trước rồi mới tới trò chuyện; màn hẹp hơn 1280 px không đủ chỗ cho cả hai, và trang
+  lộ trình vẫn hiện đủ dàn ý.
 - **Dàn ý cạnh cuộc trò chuyện và trang lộ trình tải lại sau mỗi câu trả lời,** không qua
-  một kênh riêng: đổi dàn ý chỉ xảy ra trong một lượt, nên lúc lượt xong là đủ.
-- **Sửa tay: đổi tên hay đổi loại một điểm là điểm mới.** Tiến độ của "Định nghĩa giới hạn"
-  không nên đi theo khi nó thành "Tính giới hạn bằng quy tắc L'Hôpital"; đổi chỗ thì giữ. Hộp
-  thoại nói rõ điều này trước khi lưu.
-- **Sửa tay lưu cả dàn ý cùng một lúc, kèm số phiên bản lúc mở.** Gia sư có thể đổi dàn ý
-  trong lúc người học đang sửa; lưu đè sẽ xóa mất thay đổi đó, nên bản đã cũ bị từ chối và người
-  học mở lại để sửa trên bản mới. Đang có lượt chạy thì cũng từ chối, vì gia sư có thể đang sửa.
-- **Sửa tay giữ và cho sửa câu "học xong làm được gì" của từng phần,** vì gia sư dựa vào câu đó
-  khi sửa một phần; mất nó thì những lần sửa sau không còn mốc.
-- **Xóa một điểm trong hộp thoại thì bỏ nó khỏi tiên quyết của các điểm khác,** thay vì từ chối
-  lưu: xóa nó là câu trả lời của người học cho các quan hệ đó.
-- **Sửa tay kiểm chặt, không âm thầm bỏ mục nào.** Dàn ý của mô hình được đọc dễ dãi (bỏ mục
-  hỏng, giữ phần dùng được); dàn ý người học bấm lưu thì hoặc lưu đúng như vậy, hoặc báo mục nào
-  sai.
-- **Quan hệ giữa các điểm chỉ để mô tả.** Điểm tiên quyết không quyết định thứ tự học; thứ
-  tự dàn ý mới quyết định. Chúng chỉ phải hợp lệ.
+  một kênh riêng: đổi dàn ý chỉ xảy ra trong một lượt hoặc khi người học lưu, nên lúc đó là đủ.
 
 ## 7. Giao diện
 
@@ -252,8 +273,10 @@ cuộc trò chuyện của lộ trình.
 
 ## 8. Giới hạn
 
-- Mục tiêu tối đa 2.000 ký tự, tên 200 ký tự, biểu tượng 16 ký tự, tối đa 16 nguồn.
-- Nguồn chỉ là tệp có chữ và cuộc trò chuyện; ảnh không làm nguồn được. Nguồn chọn lúc tạo,
-  chưa thêm bớt được sau đó.
+- Mục tiêu tối đa 2.000 ký tự, tên 200 ký tự, biểu tượng 16 ký tự.
+- Tối đa 16 nguồn. Nguồn chỉ là tệp có chữ và cuộc trò chuyện; ảnh không làm nguồn được.
+  Nguồn chọn lúc tạo, chưa thêm bớt được sau đó.
+- Dàn ý tối đa 20 phần khi sửa tay; mỗi phần tối đa 7 điểm khi sửa tay và khi gia sư sửa một
+  phần.
+- Mỗi trường của hồ sơ người học tối đa 600 ký tự.
 - Lộ trình chỉ nằm ở không gian học mặc định cho tới khi có F05.
-- Mỗi phần tối đa 7 điểm khi sửa một phần và sửa tay; sửa tay tối đa 20 phần; mỗi trường của hồ sơ tối đa 600 ký tự.
