@@ -80,3 +80,33 @@ Kiểm thử:
 8. Đổi mô hình ở ô nhập → câu sau dùng mô hình mới; mở lại cuộc trò chuyện → vẫn giữ mô hình đó.
 9. Lưu trữ một cuộc trò chuyện → biến khỏi thanh bên, có trong "Đã lưu trữ"; khôi phục → quay lại.
 10. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
+
+## F08 – Lập lộ trình
+
+Nhánh `feat/F08-learning-path` (vào `dev` qua #123):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--engine` (#117) | Lõi lộ trình, lưu trữ, API danh sách, tạo, xem, đổi tên, xóa |
+| `--tutor` (#118) | Gia sư lập dàn ý trong cuộc trò chuyện |
+| `--atlas` (#119) | Các màn: danh sách, tạo, trang lộ trình, cuộc trò chuyện lập dàn ý |
+| `--sources` (#120) | Tài liệu của lộ trình (tệp tải lên, cuộc trò chuyện cũ); thanh bên gom theo lộ trình; dàn ý bên trái |
+| `--edit` (#121) | Sửa dàn ý bằng tay |
+| `--design-note` (#122) | Rà ghi chú thiết kế |
+
+Kiểm thử:
+
+1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài và chọn một cuộc trò chuyện cũ
+   → tự mở cuộc trò chuyện và gửi câu mở đầu; lộ trình có tên ngắn do AI đặt.
+2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, dạy trước hay kiểm tra trước)
+   → trả lời xong, mục "Về bạn" ở trang lộ trình có nội dung đó.
+3. Gia sư dựng dàn ý bằng tiếng Việt, các phần bám theo tài liệu đã chọn → dàn ý hiện ở bên trái màn trò chuyện.
+4. Bảo gia sư sửa một phần → chỉ phần đó đổi.
+5. Mở cuộc trò chuyện thứ hai của lộ trình, hỏi khi cuộc thứ nhất đang trả lời
+   → bị từ chối, có liên kết tới cuộc đang trả lời.
+6. Sửa dàn ý bằng tay: đổi thứ tự, đổi tên phần, thêm điểm, lưu → trang lộ trình hiện đúng.
+   Để trống tên một điểm → nút Lưu bị khóa.
+7. Đổi tên lộ trình ngay trên trang; để trống → quay về tên AI đặt.
+8. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
+9. Xóa lộ trình → các cuộc trò chuyện của nó thành cuộc trò chuyện thường; tài liệu tải lên cho nó bị xóa theo.
+10. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
