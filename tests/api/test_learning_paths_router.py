@@ -1,0 +1,85 @@
+"""Learning paths through the API, as the signed-in account only."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+import pytest
+
+from masterly.learning import naming
+from tests.conftest import new_learner, new_owner
+
+
+@pytest.fixture(scope="module")
+def app():
+    from masterly.api.main import app as fastapi_app
+
+    return fastapi_app
+
+
+@pytest.fixture
+def named(monkeypatch):
+    async def name(goal, **_kwargs):
+        return "Calculus" if "calculus" in goal else ""
+
+    monkeypatch.setattr(naming, "suggest_path_name", name)
+    from masterly.api.routers import learning_paths
+
+    monkeypatch.setattr(learning_paths, "suggest_path_name", name)
+
+
+def _login(client, email, password):
+    assert client.post("/api/auth/login", json={"email": email, "password": password}).status_code == 200
+
+
+def test_paths_need_a_session(app, needs_db):
+    with TestClient(app) as client:
+        assert client.get("/api/v1/learning-paths").status_code == 401
+
+
+def test_create_open_rename_delete(app, needs_db, named):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        made = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus", "emoji": "📐"})
+        assert made.status_code == 201
+        path = made.json()
+        assert (path["name"], path["emoji"], path["goal"]) == ("Calculus", "📐", "Learn calculus")
+        assert path["map"]["counts"]["total"] == 0 and path["next"]["action"] == "complete"
+        assert path["learner_profile"] is None and path["sources"] == []
+
+        unnamed = client.post("/api/v1/learning-paths", json={"goal": "Đạo hàm. Cho kỳ thi"}).json()
+        assert unnamed["name"] == "Đạo hàm" and unnamed["emoji"] == "🧭"
+
+        listed = client.get("/api/v1/learning-paths").json()["paths"]
+        assert {p["id"] for p in listed} == {path["id"], unnamed["id"]}
+
+        renamed = client.patch(f"/api/v1/learning-paths/{path['id']}", json={"name": "Giải tích"})
+        assert renamed.json()["name"] == "Giải tích" and renamed.json()["revision"] == 2
+        assert client.get(f"/api/v1/learning-paths/{path['id']}").json()["name"] == "Giải tích"
+
+        assert client.delete(f"/api/v1/learning-paths/{path['id']}").json() == {"deleted": True}
+        assert client.get(f"/api/v1/learning-paths/{path['id']}").status_code == 404
+        assert client.delete(f"/api/v1/learning-paths/{path['id']}").status_code == 404
+
+
+def test_bad_requests_are_refused(app, needs_db, named):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        assert client.post("/api/v1/learning-paths", json={"goal": ""}).status_code == 422
+        assert client.post("/api/v1/learning-paths", json={"goal": "   "}).status_code == 422
+        assert client.post("/api/v1/learning-paths", json={"goal": "x", "extra": 1}).status_code == 422
+        assert client.patch("/api/v1/learning-paths/nope", json={"name": "x"}).status_code == 404
+
+
+def test_another_account_gets_not_found(app, needs_db, named):
+    owner = new_owner()
+    learner = new_learner(owner.group_id)
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        path_id = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()["id"]
+    with TestClient(app) as client:
+        _login(client, learner.email, "learner-pass")
+        assert client.get(f"/api/v1/learning-paths/{path_id}").status_code == 404
+        assert client.get("/api/v1/learning-paths").json() == {"paths": []}
+        assert client.delete(f"/api/v1/learning-paths/{path_id}").status_code == 404
