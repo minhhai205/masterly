@@ -27,7 +27,20 @@ export interface CardReply {
 }
 
 const ASK = "ask_user";
-const INPUT_OF: Record<string, string> = { web_search: "query", web_fetch: "url", read_attachment: "source", [ASK]: "intro" };
+const INPUT_OF: Record<string, string> = {
+  web_search: "query",
+  web_fetch: "url",
+  read_attachment: "source",
+  [ASK]: "intro",
+  // The tutor's tools on a learning path; what they read or change is the path.
+  mastery_status: "",
+  mastery_profile: "",
+  mastery_build: "",
+  mastery_revise: "",
+};
+
+/** The tutor's own tools, shown as what they did to the path. */
+export const TUTOR_TOOLS = new Set(["mastery_status", "mastery_profile", "mastery_build", "mastery_revise"]);
 
 /** A draft knows only the first part of the id its call is dispatched under. */
 function callKey(id: string): string {
@@ -71,7 +84,7 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
   const id = metadata.call_id;
   const tool = metadata.tool_name ?? "";
   const argument = INPUT_OF[tool];
-  if (!id || !argument) return steps;
+  if (!id || argument === undefined) return steps;
   if (event.type === "tool_call") {
     if (steps.some((step) => step.id === id)) return steps;
     const callId = metadata.tool_call_id ?? "";
@@ -84,7 +97,7 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
         id,
         tool,
         callId,
-        input: String(metadata.args?.[argument] ?? ""),
+        input: argument ? String(metadata.args?.[argument] ?? "") : "",
         offset: metadata.assistant_content_offset ?? 0,
         state: "running",
         sources: [],

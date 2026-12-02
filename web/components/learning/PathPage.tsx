@@ -1,0 +1,293 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  ListTree,
+  Loader2,
+  PencilRuler,
+  Trash2,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import Modal from "@/components/common/Modal";
+import {
+  announcePathsChanged,
+  deletePath,
+  newSessionRoute,
+  renamePath,
+  sessionRoute,
+} from "@/features/learning/api";
+import { EditOutlineDialog } from "./EditOutlineDialog";
+import { Emblem } from "./emblems";
+import { ModuleOutline } from "./ModuleOutline";
+import { PathTitle } from "./PathTitle";
+import { ProfileCard } from "./ProfileCard";
+import { SessionList } from "./SessionList";
+import { usePath, usePathSessions } from "./usePath";
+
+/** One learning path: where it stands, its outline, its conversations, its learner. */
+export function PathPage({ pathId }: { pathId: string }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { path, state, reload, setPath } = usePath(pathId);
+  const sessions = usePathSessions(pathId);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  if (state === "not_found" || state === "error") {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="text-sm text-[var(--muted-foreground)]">
+          {state === "not_found"
+            ? t("This learning path no longer exists.")
+            : t("The learning path could not be loaded.")}
+        </p>
+        {state === "error" ? (
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="text-sm underline underline-offset-4"
+          >
+            {t("Try again")}
+          </button>
+        ) : (
+          <Link href="/paths" className="text-sm underline underline-offset-4">
+            {t("All learning paths")}
+          </Link>
+        )}
+      </div>
+    );
+  }
+  if (!path) {
+    return (
+      <div className="flex h-full items-center justify-center text-[var(--muted-foreground)]">
+        <Loader2 size={20} className="animate-spin" />
+      </div>
+    );
+  }
+
+  const { mastered, total } = path.map.counts;
+  const progress = total ? Math.round((mastered / total) * 100) : 0;
+  const noOutline = total === 0;
+  const latest = sessions.sessions?.[0];
+  const designHref = latest ? sessionRoute(pathId, latest.id) : `${newSessionRoute(pathId)}?start=1`;
+
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await deletePath(pathId);
+      announcePathsChanged();
+      router.replace("/paths");
+    } catch {
+      setDeleteFailed(true);
+      setDeleting(false);
+    }
+  };
+  // The goal is shown on its own above them.
+  const materials = path.sources.filter((source) => source.kind !== "goal").slice(0, 5);
+
+  return (
+    <main className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-[1120px] px-4 pb-12 pt-6 sm:px-7">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/paths"
+            prefetch={false}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            <ArrowLeft size={14} />
+            {t("Learning paths")}
+          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={t("Edit the outline")}
+              title={t("Edit the outline")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <ListTree size={14} />
+              <span className="hidden sm:inline">{t("Edit the outline")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteFailed(false);
+                setConfirming(true);
+              }}
+              aria-label={t("Delete path")}
+              title={t("Delete path")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
+            >
+              <Trash2 size={14} />
+              <span className="hidden sm:inline">{t("Delete path")}</span>
+            </button>
+          </div>
+        </div>
+
+        <header className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
+              <Emblem value={path.emoji} size={20} />
+            </span>
+            <div className="min-w-0">
+              <PathTitle
+                name={path.name}
+                onRename={async (name) => {
+                  setPath(await renamePath(pathId, name));
+                  announcePathsChanged();
+                }}
+              />
+              <p className="mt-1 max-w-3xl text-sm text-[var(--muted-foreground)]">{path.goal}</p>
+              {materials.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {materials.map((source) => (
+                    <span
+                      key={source.id}
+                      title={source.label}
+                      className="inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)]"
+                    >
+                      <BookOpen size={12} className="shrink-0" />
+                      <span className="truncate">{source.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-[13px] tabular-nums text-[var(--muted-foreground)]">
+              {t("{{mastered}}/{{total}} knowledge points", { mastered, total })}
+            </span>
+            <div className="h-1 w-24 overflow-hidden rounded-full bg-[var(--muted)]">
+              <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${progress}%` }} />
+            </div>
+            <span className="text-[13px] font-medium tabular-nums">{progress}%</span>
+          </div>
+        </header>
+
+        <section className="mt-6 flex flex-col gap-3 border-y border-[var(--border)] py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-baseline gap-3">
+            <span className="shrink-0 text-[12px] text-[var(--muted-foreground)]">{t("Next up")}</span>
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-medium">
+                {noOutline
+                  ? t("Design the outline")
+                  : path.next.knowledge_point_name || t("Every point is mastered")}
+              </div>
+              <p className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">
+                {noOutline
+                  ? t("This path has no outline yet. The tutor designs it with you in a conversation.")
+                  : path.next.knowledge_point_name
+                    ? t("{{module}} · the outline is ready, {{count}} knowledge points", {
+                        module: path.next.module_name,
+                        count: total,
+                      })
+                    : t("You have mastered the whole outline.")}
+              </p>
+            </div>
+          </div>
+          <Link
+            href={designHref}
+            prefetch={false}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
+          >
+            <PencilRuler size={15} />
+            {noOutline ? t("Design the outline with the tutor") : t("Change the outline with the tutor")}
+            <ArrowRight size={14} />
+          </Link>
+        </section>
+
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {noOutline ? (
+            <section className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] p-8 text-center">
+              <PencilRuler size={32} className="text-[var(--muted-foreground)]" />
+              <h2 className="mt-4 text-lg font-semibold">{t("No outline yet")}</h2>
+              <p className="mt-2 max-w-md text-sm leading-6 text-[var(--muted-foreground)]">
+                {t(
+                  "In a conversation the tutor reads your materials, asks what you already know and how much time you have, then designs the outline with you.",
+                )}
+              </p>
+            </section>
+          ) : (
+            <section>
+              <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
+              <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+            </section>
+          )}
+          <div className="flex flex-col gap-5 lg:sticky lg:top-6">
+            <ProfileCard profile={path.learner_profile} />
+            <div className="max-h-[420px] min-h-0">
+              <SessionList
+                pathId={pathId}
+                sessions={sessions.sessions}
+                failed={sessions.failed}
+                onRetry={() => void sessions.reload()}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {editing && (
+        <EditOutlineDialog
+          path={path}
+          onClose={() => setEditing(false)}
+          onStale={() => void reload()}
+          onSaved={(next) => {
+            setPath(next);
+            setEditing(false);
+            announcePathsChanged();
+          }}
+        />
+      )}
+
+      <Modal
+        isOpen={confirming}
+        onClose={() => (deleting ? undefined : setConfirming(false))}
+        width="sm"
+        title={t("Delete this learning path?")}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setConfirming(false)}
+              className="h-9 rounded-lg px-3 text-sm hover:bg-[var(--accent)]"
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void remove()}
+              className="h-9 rounded-lg bg-[var(--destructive)] px-3 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {deleting ? t("Deleting…") : t("Delete permanently")}
+            </button>
+          </div>
+        }
+      >
+        <div className="px-5 py-4">
+          <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+            {t(
+              "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.",
+            )}
+          </p>
+          {deleteFailed && (
+            <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
+              {t("Could not delete the learning path. Try again.")}
+            </p>
+          )}
+        </div>
+      </Modal>
+    </main>
+  );
+}

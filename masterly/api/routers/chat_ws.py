@@ -17,7 +17,7 @@ from masterly.api.routers.auth import (
     ws_auth_failed,
     ws_require_auth,
 )
-from masterly.services.session.store import ActiveTurnConflict
+from masterly.services.session.store import ActiveTurnConflict, PathBusy
 from masterly.services.session.turn_protocol import (
     PROTOCOL_VERSION,
     CancelTurn,
@@ -161,11 +161,21 @@ class _Connection:
                     workspace_id=command.workspace_id,
                     branch=command.branches,
                     parent_message_id=command.parent_message_id,
+                    path_id=command.path_id,
                     attachments=command.attachments,
                     **chosen,
                 )
             else:
                 turn = await self.turns.regenerate(command.session_id, **chosen)
+        except PathBusy as exc:
+            await self.refuse(
+                "path_busy",
+                "Another conversation of this learning path is still being answered.",
+                session_id=session_id,
+                turn_id=exc.turn_id,
+                busy_session_id=exc.session_id,
+            )
+            return
         except ActiveTurnConflict as exc:
             await self.refuse(
                 "turn_active",

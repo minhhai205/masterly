@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import { ChevronRight, FileText, Globe, Loader2, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, Globe, ListTree, Loader2, TriangleAlert } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { citedSources, NO_SOURCES, siteOf, type SourceMap } from "@/features/chat/citations";
 import type { Source } from "@/features/chat/protocol";
-import { answerParts, openCard, type ToolStep } from "@/features/chat/steps";
+import { answerParts, openCard, TUTOR_TOOLS, type ToolStep } from "@/features/chat/steps";
 import { Markdown } from "./Markdown";
 import { QuestionCard, type CardActions } from "./QuestionCard";
 
@@ -28,7 +28,40 @@ function SourceLink({ source }: { source: Source }) {
   );
 }
 
+/** Running, done, failed or stopped, for each of the tutor's tools. */
+const TUTOR_LABELS: Record<string, [string, string, string, string]> = {
+  mastery_status: [
+    "Reading the learning path…",
+    "Read the learning path",
+    "Could not read the learning path",
+    "Stopped reading the learning path",
+  ],
+  mastery_profile: [
+    "Noting what you said about yourself…",
+    "Noted what you said about yourself",
+    "Could not note what you said about yourself",
+    "Stopped noting what you said about yourself",
+  ],
+  mastery_build: [
+    "Designing the outline…",
+    "Designed the outline",
+    "Could not save the outline",
+    "Stopped designing the outline",
+  ],
+  mastery_revise: [
+    "Revising part of the outline…",
+    "Revised part of the outline",
+    "Could not revise the outline",
+    "Stopped revising the outline",
+  ],
+};
+
 function stepLabel(step: ToolStep, page: string, t: TFunction): string {
+  const tutor = TUTOR_LABELS[step.tool];
+  if (tutor) {
+    const [running, done, failed, stopped] = tutor;
+    return t({ running, done, failed, stopped }[step.state]);
+  }
   if (step.tool === "read_attachment") {
     const name = step.attachment ?? "";
     if (step.state === "failed") return t("Could not read the attachment");
@@ -52,6 +85,7 @@ function stepLabel(step: ToolStep, page: string, t: TFunction): string {
 function StepRow({ step }: { step: ToolStep }) {
   const { t } = useTranslation();
   const reading = step.tool !== "web_search";
+  const tutor = TUTOR_TOOLS.has(step.tool);
   const page = step.sources[0]?.title || siteOf(step.input);
   const label = stepLabel(step, page, t);
   const Icon =
@@ -59,9 +93,11 @@ function StepRow({ step }: { step: ToolStep }) {
       ? Loader2
       : step.state === "failed"
         ? TriangleAlert
-        : reading
-          ? FileText
-          : Globe;
+        : tutor
+          ? ListTree
+          : reading
+            ? FileText
+            : Globe;
   const row = (
     <>
       <Icon size={14} className={`shrink-0 ${step.state === "running" ? "animate-spin" : ""}`} />

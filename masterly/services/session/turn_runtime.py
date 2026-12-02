@@ -19,6 +19,8 @@ import logging
 import time
 from typing import Any
 
+from masterly.capabilities.learning_path.loop import MODE_KEY, PATH_KEY
+from masterly.capabilities.learning_path.mode import DEFAULT_MODE, normalize_mode
 from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
@@ -40,6 +42,7 @@ from .provider_response_state import normalize_provider_response_state
 from .session_title import fallback_title, generate_title
 from .store import (
     ACTIVE_TURN_STATUSES,
+    ActiveTurnConflict,
     DEFAULT_TITLE,
     ChatStore,
     SessionArchived,
@@ -47,6 +50,11 @@ from .store import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Turns of a learning path's conversations run on its tutor.
+TUTOR_CAPABILITY = "learning_path"
+# Where a path's conversation keeps its mode, in ``sessions.preferences``.
+LEARNING_MODE = "learning_mode"
 
 _FLUSH_SECONDS = 1.0
 _POLL_SECONDS = 1.0
@@ -86,6 +94,9 @@ class _Execution:
     session_id: str
     store: ChatStore
     capability: str
+    # The learning path the conversation belongs to, and what it is doing.
+    path_id: str | None
+    mode: str
     # The account's interface language: for a question that does not tell its own.
     language: str
     question: str
@@ -144,6 +155,35 @@ class _Answer:
         )
 
 
+async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
+    """The materials chosen for the conversation's learning path, those still kept.
+
+    A path that cannot be read gives none: the turn is still worth answering.
+    """
+    if not execution.path_id:
+        return []
+    from masterly.learning.models import TopicSourceKind
+    from masterly.services.learning_paths import get_path_store
+
+    try:
+        record = await get_path_store().get(execution.path_id)
+    except Exception:
+        logger.warning(
+            "Could not read learning path %s for turn %s", execution.path_id, execution.turn_id
+        )
+        return []
+    if record is None:
+        return []
+    found: list[AttachmentRecord] = []
+    for source in sorted(record.state.sources, key=lambda item: item.position):
+        if source.kind not in (TopicSourceKind.FILE, TopicSourceKind.CHAT) or not source.source_id:
+            continue
+        kept = await execution.attachment_store.get(source.source_id)
+        if kept is not None:
+            found.append(kept)
+    return found
+
+
 def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
     return [record for row in rows if (record := AttachmentRecord.from_dict(row)) is not None]
 
@@ -174,11 +214,14 @@ class TurnRuntime:
         workspace_id: str | None = None,
         branch: bool = False,
         parent_message_id: int | None = None,
-        capability: str = "chat",
+        path_id: str | None = None,
         attachments: list[str] | None = None,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
     ) -> dict[str, Any]:
-        """Save the question and start answering it."""
+        """Save the question and start answering it.
+
+        A conversation on a learning path is answered by its tutor; any other by chat.
+        """
         self._ensure_accepting()
         store = get_session_store()
         records = await self._attached(attachments or [])
@@ -186,12 +229,21 @@ class TurnRuntime:
             session = await store.get_session(session_id)
             if session is None:
                 raise TurnRejected("session_not_found", "Conversation not found.")
+        elif path_id:
+            try:
+                session = await store.create_session(
+                    path_id=path_id, preferences={LEARNING_MODE: DEFAULT_MODE}
+                )
+            except LookupError as exc:
+                raise TurnRejected("path_not_found", "Learning path not found.") from exc
         else:
             try:
                 session = await store.create_session(workspace_id=workspace_id)
             except LookupError as exc:
                 raise TurnRejected("workspace_not_found", "Workspace not found.") from exc
         sid = session["id"]
+        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        opened = not session_id
 
         if branch:
             parent = parent_message_id
@@ -201,7 +253,14 @@ class TurnRuntime:
             last = await store.get_last_message(sid)
             parent = last["id"] if last else None
 
-        turn = await self._begin(store, sid, capability)
+        try:
+            turn = await self._begin(store, sid, capability)
+        except ActiveTurnConflict:
+            # The path is busy elsewhere: the conversation just opened for this
+            # question would be left empty.
+            if opened:
+                await store.delete_session(sid)
+            raise
         try:
             choice = await self._choose_model(store, session, model)
             question_id = await store.add_message(
@@ -218,7 +277,7 @@ class TurnRuntime:
                 turn["id"], "failed", error="The question could not be saved.", retryable=True
             )
             raise
-        self._launch(store, turn, content, question_id, parent, records, choice)
+        self._launch(store, turn, content, question_id, parent, records, choice, session)
         return turn
 
     @staticmethod
@@ -275,7 +334,8 @@ class TurnRuntime:
             question = await store.get_message(session_id, last["parent_message_id"])
         if question is None or question["role"] != "user":
             raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
-        turn = await self._begin(store, session_id, question["capability"] or "chat")
+        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        turn = await self._begin(store, session_id, capability)
         try:
             choice = await self._choose_model(store, session, model)
         except Exception:
@@ -291,6 +351,7 @@ class TurnRuntime:
             question["parent_message_id"],
             _records(question["attachments"]),
             choice,
+            session,
         )
         return turn
 
@@ -314,14 +375,19 @@ class TurnRuntime:
         parent_id: int | None,
         attachments: list[AttachmentRecord],
         model: _ModelChoice,
+        session: dict[str, Any],
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
+        path_id = session.get("path_id")
+        mode = normalize_mode((session.get("preferences") or {}).get(LEARNING_MODE))
         execution = _Execution(
             turn_id=turn["id"],
             session_id=turn["session_id"],
             store=store,
             capability=turn["capability"],
+            path_id=path_id,
+            mode=mode,
             language=get_current_user().language,
             question=question,
             question_id=question_id,
@@ -347,7 +413,14 @@ class TurnRuntime:
                 turn_id=execution.turn_id,
                 wait_for_user_reply=lambda: self._wait_for_reply(execution),
             ),
-            metadata={"turn_id": execution.turn_id},
+            metadata={
+                "turn_id": execution.turn_id,
+                **(
+                    {PATH_KEY: execution.path_id, MODE_KEY: execution.mode}
+                    if execution.path_id
+                    else {}
+                ),
+            },
         )
         outcome = _Outcome()
         usage: dict[str, Any] = {}
@@ -477,9 +550,10 @@ class TurnRuntime:
                 execution.session_id, execution.parent_id
             )
         records = [*_records(earlier), *execution.attachments]
-        if not records:
+        path_sources = await _path_sources(execution)
+        if not records and not path_sources:
             return
-        shelf = AttachmentShelf(execution.attachment_store, records)
+        shelf = AttachmentShelf(execution.attachment_store, records, path_sources=path_sources)
         context.runtime.attachments = shelf
         context.source_manifest = shelf.manifest()
         text = await shelf.question_text(execution.attachments)

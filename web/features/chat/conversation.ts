@@ -53,6 +53,8 @@ export interface Conversation {
   model: ModelChoice | null;
   /** The chosen model was gone when the last question was asked. */
   modelReset?: boolean;
+  /** The learning path the conversation belongs to; its tutor answers it. */
+  pathId?: string | null;
 }
 
 const ROOT = "root";

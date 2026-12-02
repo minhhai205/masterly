@@ -35,6 +35,19 @@ import { ChatSocket, type ConnectionState } from "./socket";
 /** Where the conversation not yet created on the server is kept. */
 export const NEW = "new";
 
+/** Where a new conversation on a learning path is kept until it is created. */
+export function newOnPath(pathId: string): string {
+  return `${NEW}:${pathId}`;
+}
+
+function isNew(id: string): boolean {
+  return id === NEW || id.startsWith(`${NEW}:`);
+}
+
+function pathOf(id: string): string | null {
+  return id.startsWith(`${NEW}:`) ? id.slice(NEW.length + 1) : null;
+}
+
 /** A question sent and not yet confirmed by the server. */
 interface Pending {
   temporaryId: number;
@@ -48,6 +61,8 @@ export interface Refusal {
   /** The question, to put back in the composer. */
   content: string;
   attachments: Attachment[];
+  /** On `path_busy`: the conversation of the path that is being answered. */
+  busySessionId?: string;
 }
 
 type LoadState = "loading" | "ready" | "not_found" | "error";
@@ -57,11 +72,12 @@ interface ChatContextValue {
   conversations: Record<string, Conversation>;
   loads: Record<string, LoadState>;
   refusals: Record<string, Refusal>;
-  /** The id the new conversation was created under, once it has been. */
-  createdId: string | null;
+  /** The id each new conversation (by its key) was created under, once it has been. */
+  created: Record<string, string>;
   open: (id: string) => void;
   reload: (id: string) => void;
-  startNew: () => void;
+  /** Forget what the new conversation under this key became. */
+  startNew: (key?: string) => void;
   ask: (
     id: string,
     content: string,
@@ -102,7 +118,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [conversations, setConversations] = useState<Record<string, Conversation>>({});
   const [loads, setLoads] = useState<Record<string, LoadState>>({});
   const [refusals, setRefusals] = useState<Record<string, Refusal>>({});
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [created, setCreated] = useState<Record<string, string>>({});
   const { touch, remove, refresh } = useHistory();
 
   const socket = useRef<ChatSocket | null>(null);
@@ -148,7 +164,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
 
   const refuse = useCallback(
-    (id: string, code: string, message: string) => {
+    (id: string, code: string, message: string, busySessionId?: string) => {
       const sent = pending.current[id];
       if (!sent) return;
       delete pending.current[id];
@@ -156,17 +172,27 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (conversation) update(id, removeMessage(conversation, sent.temporaryId));
       setRefusals((current) => ({
         ...current,
-        [id]: { code, message, content: sent.content, attachments: sent.attachments },
+        [id]: {
+          code,
+          message,
+          content: sent.content,
+          attachments: sent.attachments,
+          busySessionId,
+        },
       }));
     },
     [update],
   );
 
+  /** The new conversation waiting to be created, if any. */
+  const pendingNew = () => Object.keys(pending.current).find(isNew);
+
   const receive = useCallback(
     (message: ServerMessage) => {
       if (message.type === "protocol_error") {
         const error = message as Extract<ServerMessage, { type: "protocol_error" }>;
-        if (error.turn_id && error.error_code !== "turn_active") {
+        const refusal = error.error_code === "turn_active" || error.error_code === "path_busy";
+        if (error.turn_id && !refusal) {
           const lost = Object.values(latest.current).find(
             (item) => item.turn?.id === error.turn_id,
           );
@@ -176,7 +202,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           }
           return;
         }
-        refuse(error.session_id || NEW, error.error_code, error.message);
+        refuse(
+          error.session_id || pendingNew() || NEW,
+          error.error_code,
+          error.message,
+          error.busy_session_id,
+        );
         // Another tab asked first: show what it is being answered.
         if (error.error_code === "turn_active" && error.session_id) void load(error.session_id);
         return;
@@ -193,7 +224,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (!isTurnEvent(message)) return;
       const id = message.session_id;
       if (message.type === "session") {
-        const key = pending.current[id] ? id : pending.current[NEW] && !latest.current[id] ? NEW : id;
+        const fresh = pendingNew();
+        const key = pending.current[id] ? id : fresh && !latest.current[id] ? fresh : id;
         const sent = pending.current[key];
         let conversation = latest.current[key];
         if (!conversation) return;
@@ -212,19 +244,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           };
         }
         conversation = applyEvent({ ...conversation, id }, message);
-        if (key === NEW) {
-          update(NEW, null);
+        if (isNew(key)) {
+          update(key, null);
           setLoads((current) => ({ ...current, [id]: "ready" }));
-          setCreatedId(id);
+          setCreated((current) => ({ ...current, [key]: id }));
         }
         update(id, conversation);
-        touch(id, { answering: true });
+        // A path's conversations are listed with the path, not in the history.
+        if (!conversation.pathId) touch(id, { answering: true });
         return;
       }
       const conversation = latest.current[id];
       if (!conversation) return;
       const next = applyEvent(conversation, message);
       update(id, next);
+      if (conversation.pathId) return;
       if (conversation.turn && !next.turn) touch(id, { answering: false });
       if (message.type === "session_meta" && message.metadata.title) {
         touch(id, { title: message.metadata.title });
@@ -280,16 +314,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const ask = useCallback(
     (id: string, content: string, attachments: Attachment[], editing?: ChatMessage) => {
-      const conversation = latest.current[id] ?? { ...EMPTY, id };
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       if (conversation.turn || pending.current[id]) return false;
+      // One new conversation at a time: the server's answer names no key.
+      if (isNew(id) && pendingNew()) return false;
       const path = visiblePath(conversation);
       const parentId = editing ? editing.parentId : (path.at(-1)?.id ?? null);
+      const onPath = pathOf(id);
       const sent = socket.current?.send({
         type: "start_turn",
         content,
         attachments: attachments.map((attachment) => attachment.id),
         model: conversation.model,
-        ...(id === NEW ? {} : { session_id: id, parent_message_id: parentId }),
+        ...(isNew(id)
+          ? onPath
+            ? { path_id: onPath }
+            : {}
+          : { session_id: id, parent_message_id: parentId }),
       });
       if (!sent) return false;
       const temporaryId = -Date.now();
@@ -311,7 +352,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const setModel = useCallback(
     (id: string, model: ModelChoice | null) => {
-      const conversation = latest.current[id] ?? { ...EMPTY, id };
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       update(id, { ...conversation, model, modelReset: false });
     },
     [update],
@@ -391,7 +432,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [mark, refresh],
   );
 
-  const startNew = useCallback(() => setCreatedId(null), []);
+  const startNew = useCallback((key: string = NEW) => {
+    setCreated((current) => {
+      if (!(key in current)) return current;
+      const rest = { ...current };
+      delete rest[key];
+      return rest;
+    });
+  }, []);
 
   const value = useMemo<ChatContextValue>(
     () => ({
@@ -399,7 +447,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       conversations,
       loads,
       refusals,
-      createdId,
+      created,
       open,
       reload: (id: string) => void load(id),
       startNew,
@@ -418,7 +466,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       conversations,
       loads,
       refusals,
-      createdId,
+      created,
       open,
       load,
       startNew,
