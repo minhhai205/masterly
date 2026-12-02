@@ -120,6 +120,55 @@ export async function createPath(
   );
 }
 
+/** One module as edited by hand; a new module or point has no id. */
+export interface ModuleEdit {
+  id?: string;
+  name: string;
+  objective: string;
+  knowledge_points: {
+    id?: string;
+    name: string;
+    type: KnowledgeType;
+    prerequisite_ids: string[];
+    topic_source_ids: string[];
+  }[];
+}
+
+/**
+ * Why an edited outline was not saved: `stale` (it changed meanwhile), `path_busy`
+ * (a conversation of the path is being answered) or `invalid` (with the reason).
+ */
+export class OutlineRefused extends Error {
+  constructor(
+    readonly code: "stale" | "path_busy" | "invalid",
+    message: string = code,
+  ) {
+    super(message);
+  }
+}
+
+/** The whole outline, saved only if the path is still at *revision*. */
+export async function editOutline(
+  id: string,
+  revision: number,
+  modules: ModuleEdit[],
+): Promise<LearningPath> {
+  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/outline`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, modules }),
+  });
+  if (response.status === 409 || response.status === 422) {
+    const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+    const detail = typeof body.detail === "string" ? body.detail : "";
+    if (response.status === 409) {
+      throw new OutlineRefused(detail === "stale" ? "stale" : "path_busy");
+    }
+    throw new OutlineRefused("invalid", detail);
+  }
+  return json(response);
+}
+
 /** An empty name gives the path back its derived one. */
 export async function renamePath(id: string, name: string): Promise<LearningPath> {
   return json(
