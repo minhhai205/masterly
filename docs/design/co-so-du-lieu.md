@@ -206,12 +206,13 @@ nối.
 | workspace_id | uuid, FK `workspaces` | |
 | goal | text | Mục tiêu học |
 | status | text | `active` hoặc `archived` |
-| state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
+| state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn và hàng đợi ôn, điểm hoãn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
 | revision | int | Tăng mỗi lần ghi; thay đổi gửi kèm revision lúc đọc thì bị từ chối khi không còn khớp, tránh ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
 
 `assessments`: mỗi câu trả lời đã chấm là một dòng; là căn cứ để xét nắm vững và
-xếp lịch ôn.
+xếp lịch ôn. Câu sai chưa làm đúng lại là lỗi đang mở; không có bảng lỗi riêng. Điểm bị
+bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -221,8 +222,8 @@ xếp lịch ôn.
 | session_id | uuid, FK `sessions`, có thể trống | |
 | kind | text | `quiz`, `qualitative`, `review` |
 | result | text | `correct`, `incorrect`, `partial` |
-| question | jsonb | Câu hỏi, đáp án, câu trả lời của người học, nhận xét của AI |
-| detail | jsonb | Số lần thử, số gợi ý, độ tự tin, thời gian trả lời |
+| question | jsonb | Mã câu, đề, loại, các lựa chọn, đáp án, giải thích, độ khó, câu trả lời được chấm; với phần tự giải thích là nhận xét của AI |
+| detail | jsonb | Lượt, chất lượng câu trả lời (dùng cho lịch ôn), số câu đã làm ở điểm đó, loại lỗi, đã hủy và lý do, đã sửa đáp án |
 | created_at | timestamptz | |
 
 ### 3.5. Tài liệu

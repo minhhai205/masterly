@@ -156,3 +156,92 @@ def test_a_change_can_wait_for_the_path_to_be_answered(owner):
         assert changed.state.name == "z"
 
     run(work)
+
+
+def test_graded_answers_are_saved_with_the_state_and_leave_with_their_point(owner):
+    from masterly.learning.assessing import (
+        grade_question,
+        record_qualitative,
+        register_question,
+        repair_question,
+    )
+    from masterly.learning.models import KnowledgeType, PendingOption, PendingQuestion
+
+    store = LearningPathStore(owner.id)
+    chats = ChatStore(owner.id)
+    other = LearningPathStore(new_learner(owner.group_id).id)
+    outline = [
+        module(
+            kp("mem", type=KnowledgeType.MEMORY),
+            kp("con", type=KnowledgeType.CONCEPT),
+        )
+    ]
+    question = PendingQuestion(
+        question_id="q1",
+        knowledge_point_id="mem",
+        prompt="Thủ đô cũ?",
+        question_type="choice",
+        expected_answer="B",
+        options=[PendingOption(label="A", body="Hà Nội"), PendingOption(label="B", body="Huế")],
+    )
+
+    async def work():
+        made = await store.create("Goal", PathState())
+        session = await chats.create_session(path_id=made.id)
+        await store.mutate(made.id, lambda state: build_outline(state, made.id, outline))
+        await store.mutate(
+            made.id, lambda state: register_question(state, question, session_id=session["id"])
+        )
+
+        def grade(state, ledger):
+            return grade_question(state, ledger, answer="chọn B")
+
+        record, outcome = await store.assess(made.id, grade)
+        assert outcome.is_correct and record.state.active_question is None
+        assert record.state.mastery_levels["mem"] == 0.5
+        [row] = await store.assessments(made.id)
+        assert (row.knowledge_point_id, row.kind, row.result, row.user_answer) == (
+            "mem",
+            "quiz",
+            "correct",
+            "B",
+        )
+        assert row.session_id == session["id"] and row.options[1].body == "Huế"
+        assert row.id == outcome.assessment_id
+
+        # A failed change writes no row.
+        def broken(state, ledger):
+            record_qualitative(state, ledger, "con", passed=True)
+            raise ValueError("no")
+
+        with pytest.raises(ValueError):
+            await store.assess(made.id, broken)
+        assert len(await store.assessments(made.id)) == 1
+
+        await store.assess(
+            made.id, lambda state, ledger: record_qualitative(state, ledger, "con", passed=True)
+        )
+        record, _ = await store.assess(
+            made.id,
+            lambda state, ledger: repair_question(state, ledger, "q1", action="void", reason="Bad"),
+        )
+        rows = await store.assessments(made.id)
+        assert [(r.knowledge_point_id, r.voided) for r in rows] == [("mem", True), ("con", False)]
+        assert record.state.mastery_levels["mem"] == 0.0
+
+        # Another account sees none of it.
+        assert await other.assessments(made.id) == []
+
+        # A point leaving the outline takes its rows.
+        await store.mutate(
+            made.id,
+            lambda state: build_outline(
+                state,
+                made.id,
+                [module(kp("con", type=KnowledgeType.CONCEPT))],
+                identity_mode="explicit",
+            ),
+        )
+        assert [r.knowledge_point_id for r in await store.assessments(made.id)] == ["con"]
+
+    run(work)

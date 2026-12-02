@@ -68,6 +68,8 @@ def _reserved_ids(state: PathState) -> set[str]:
     ids = {kp.id for module in state.modules for kp in module.knowledge_points}
     ids.update(state.mastery_levels)
     ids.update(state.qualitative_mastery)
+    ids.update(state.repetition_states)
+    ids.update(state.deferred_objectives)
     ids.discard("")
     return ids
 
@@ -199,12 +201,30 @@ def _resolve_relations(
 
 
 def replace_modules(state: PathState, modules: list[LearningModule]) -> None:
-    """Install *modules* and drop what the state held for points no longer there."""
-    kept = {kp.id for module in modules for kp in module.knowledge_points}
-    state.mastery_levels = {k: v for k, v in state.mastery_levels.items() if k in kept}
+    """Install *modules* and drop what the state held for points no longer there.
+
+    Their graded answers go too: the store deletes the rows of points that left
+    the outline when it saves.
+    """
+    module_of = {kp.id: module.id for module in modules for kp in module.knowledge_points}
+    state.mastery_levels = {k: v for k, v in state.mastery_levels.items() if k in module_of}
     state.qualitative_mastery = {
-        k: v for k, v in state.qualitative_mastery.items() if k in kept
+        k: v for k, v in state.qualitative_mastery.items() if k in module_of
     }
+    state.repetition_states = {
+        k: v for k, v in state.repetition_states.items() if k in module_of
+    }
+    state.deferred_objectives = {
+        k: v for k, v in state.deferred_objectives.items() if k in module_of
+    }
+    state.review_queue = [t for t in state.review_queue if t.knowledge_point_id in module_of]
+    active = state.active_question
+    if active is not None:
+        kp_id = active.question.knowledge_point_id
+        if kp_id in module_of:
+            active.question.module_id = module_of[kp_id]
+        else:
+            state.active_question = None
     state.modules = list(modules)
 
 
