@@ -9,6 +9,7 @@ import zipfile
 import pytest
 
 from masterly.services.attachments import AttachmentError, AttachmentShelf, AttachmentStore
+from masterly.services.attachments import outline as outline_module
 from masterly.services.attachments import store as store_module
 from masterly.services.attachments.shelf import INLINE_CHARS, MAX_IMAGES, READ_CHARS
 from masterly.storage import LocalFileStorage
@@ -45,6 +46,16 @@ def _pdf(text: str) -> bytes:
     out += b"xref\n0 6\n0000000000 65535 f \n"
     out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
     return out + b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % start
+
+
+@pytest.fixture(autouse=True)
+def no_outline_model(monkeypatch):
+    """No model is called: a long text gets no outline unless a test gives one."""
+
+    async def none(_name, _text):
+        return None
+
+    monkeypatch.setattr(outline_module, "make_outline", none)
 
 
 @pytest.fixture
