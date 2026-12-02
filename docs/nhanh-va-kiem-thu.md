@@ -1,0 +1,82 @@
+# Các nhánh và kiểm thử theo chức năng
+
+Mỗi chức năng có một nhánh `feat/Fxx-<tên>`. Các phần của chức năng làm trên nhánh con
+`feat/Fxx-<tên>--<phần>` rồi gộp vào nhánh chức năng. Đủ phần thì nhánh chức năng vào `dev`,
+sau đó `dev` vào `main`. Tệp này chỉ ghi các nhánh con chia lúc làm chức năng, tới lần đầu
+chức năng vào `dev`; nhánh thêm sau và nhánh sửa lỗi không ghi. Số trong ngoặc là số PR.
+
+Một chức năng chỉ được thêm vào tệp này khi đã xác nhận merge vào `dev`.
+
+Phần kiểm thử là các bước thử bằng tay trên giao diện, mỗi dòng gồm việc làm và kết quả
+phải thấy. Mọi chức năng đều thử ở cả nền sáng, nền tối, tiếng Việt, tiếng Anh và trên
+điện thoại.
+
+## F01 – Đăng nhập
+
+Nhánh `feat/F01-login` (#46): làm thẳng trên nhánh chức năng, chưa chia nhánh con.
+
+Kiểm thử:
+
+1. Đăng ký bằng email mới → vào thẳng trang chủ. Đăng ký lại bằng email đó → báo email đã có.
+2. Mật khẩu dưới 8 ký tự, hoặc nhập lại không khớp → không cho tạo.
+3. Đăng nhập sai mật khẩu → báo lỗi. Đăng nhập đúng → vào trang chủ.
+4. Đăng xuất, rồi mở thẳng một trang bên trong → bị đưa về trang đăng nhập.
+5. Hồ sơ: đổi ảnh đại diện bằng ảnh tải lên, rồi bằng biểu tượng và màu → thanh bên đổi theo.
+   Ảnh trên 1 MB → bị từ chối.
+6. Cài đặt: đổi nền tối và ngôn ngữ, tải lại trang → vẫn giữ; đăng nhập trình duyệt khác → vẫn giữ.
+
+## F03 – Cấu hình dịch vụ bên ngoài
+
+Nhánh `feat/F03-services`:
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--ai-clients` (#50) | Lớp gọi dịch vụ AI |
+| `--catalog` (#51) | Danh mục mô hình và API cài đặt |
+| `--probe` (#52) | Kiểm tra kết nối, chạy thử mô hình |
+| `--codex` (#53) | Đăng nhập ChatGPT (Codex) |
+| `--settings-shell` (#54) | Khung trang cài đặt |
+| `--providers-llm` (#55) | Trang nhà cung cấp, mô hình ngôn ngữ, mô hình cho việc nền |
+| `--embedding-search` (#56) | Trang mô hình embedding, tìm kiếm |
+| `--design-note` (#57) | Ghi chú thiết kế |
+
+
+Kiểm thử (đăng nhập bằng chủ nhóm):
+
+1. Thêm nhà cung cấp với khóa đúng, bấm kiểm tra → xanh. Sửa khóa sai → đỏ, kèm lý do.
+2. Thêm mô hình ngôn ngữ, chọn mã từ danh sách lấy về, chạy thử → có câu trả lời. Đặt làm mặc định.
+3. Mô hình cho việc nền: chọn một mô hình chung, rồi chọn riêng một việc → tải lại trang vẫn giữ.
+4. Cấu hình tìm kiếm web, chạy thử → có kết quả.
+5. Sửa một mục rồi rời trang khi chưa lưu → hỏi tiếp tục sửa hay rời đi.
+6. Đăng nhập ChatGPT → mô hình của ChatGPT dùng được trong trò chuyện.
+7. Đăng nhập chủ nhóm của nhóm khác → không thấy cấu hình của nhóm trước.
+
+## F04 – Trò chuyện
+
+Nhánh `feat/F04-chat`:
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--chat-store` (#78) | Lưu cuộc trò chuyện trên PostgreSQL |
+| `--chat-turn` (#93) | Hỏi và nhận câu trả lời hiện dần |
+| `--turn-design-note` (#94) | Ghi chú thiết kế phần lưu trữ và lượt |
+| `--history` (#95) | Xem lại, lưu trữ, khôi phục cuộc trò chuyện |
+| `--web-search` (#96) | Tìm web, trích nguồn |
+| `--ask-user` (#97) | AI hỏi lại bằng thẻ lựa chọn |
+| `--response-language` (#98) | Trả lời bằng ngôn ngữ của câu hỏi |
+| `--attachments` (#101) | Đính kèm tệp, ảnh, cuộc trò chuyện cũ |
+| `--design-note` (#102) | Rà ghi chú thiết kế |
+
+
+Kiểm thử:
+
+1. Hỏi một câu ở trang chủ → chuyển sang trang cuộc trò chuyện, câu trả lời hiện dần, có tên mô hình.
+2. Bấm dừng giữa chừng → câu trả lời dừng và ghi đã bị dừng. Trả lời lại → có bản mới, chuyển qua lại được giữa các bản.
+3. Sửa câu hỏi rồi gửi lại → nhánh mới, bản cũ vẫn còn.
+4. Hỏi tin tức mới → có bước tìm web, số trích dẫn bấm mở được trang gốc.
+5. Hỏi một câu mơ hồ → AI hỏi lại bằng thẻ; chọn đáp án → AI trả lời tiếp.
+6. Hỏi bằng tiếng Anh khi giao diện tiếng Việt → trả lời bằng tiếng Anh.
+7. Đính kèm ảnh, tệp Word, tệp PDF dài 30–50 trang, một cuộc trò chuyện cũ → hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
+8. Đổi mô hình ở ô nhập → câu sau dùng mô hình mới; mở lại cuộc trò chuyện → vẫn giữ mô hình đó.
+9. Lưu trữ một cuộc trò chuyện → biến khỏi thanh bên, có trong "Đã lưu trữ"; khôi phục → quay lại.
+10. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
