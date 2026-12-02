@@ -5,18 +5,37 @@ The outline itself is designed with the tutor in the path's conversations.
 
 from __future__ import annotations
 
-from typing import Any
+import logging
+from typing import Any, Literal
+import uuid
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.learning import policy
 from masterly.learning.edits import rename
-from masterly.learning.models import PathState
+from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.learning.naming import provisional_name, suggest_path_name
+from masterly.services.attachments import AttachmentError, AttachmentRecord, get_attachment_store
+from masterly.services.attachments.conversation import ConversationNotFound, copy_conversation
 from masterly.services.learning_paths import PathNotFound, PathRecord, get_path_store
+from masterly.services.session.store import get_session_store
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Kept by the path alone: an upload made for it, a copy of a conversation.
+_OWN_KINDS = (TopicSourceKind.FILE, TopicSourceKind.CHAT)
+
+
+class SourceChoice(BaseModel):
+    """A file uploaded for the path (its attachment id), or a past conversation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["file", "chat"]
+    id: str = Field(min_length=1, max_length=64)
 
 
 class CreatePath(BaseModel):
@@ -24,6 +43,7 @@ class CreatePath(BaseModel):
 
     goal: str = Field(min_length=1, max_length=2_000)
     emoji: str = Field(default="🧭", max_length=16)
+    sources: list[SourceChoice] = Field(default_factory=list, max_length=16)
 
 
 class RenamePath(BaseModel):
@@ -63,14 +83,71 @@ async def list_paths():
     return {"paths": [path_payload(record) for record in await get_path_store().list_paths()]}
 
 
+async def _kept_sources(choices: list[SourceChoice]) -> list[AttachmentRecord]:
+    """What each chosen source is read from; a conversation is copied as it reads now.
+
+    Refuses with 422 and a code in ``detail``, leaving no copy behind.
+    """
+    store = get_attachment_store()
+    kept: list[AttachmentRecord] = []
+    copies: list[AttachmentRecord] = []
+    try:
+        for choice in choices:
+            if choice.kind == "file":
+                record = await store.get(choice.id)
+                if record is None:
+                    raise HTTPException(status_code=422, detail="attachment_not_found")
+                if record.kind != "document":
+                    raise HTTPException(status_code=422, detail="not_a_document")
+            else:
+                try:
+                    record = await copy_conversation(choice.id)
+                except ConversationNotFound as exc:
+                    raise HTTPException(status_code=422, detail="conversation_not_found") from exc
+                except AttachmentError as exc:
+                    raise HTTPException(status_code=422, detail=exc.code) from exc
+                copies.append(record)
+            if all(item.id != record.id for item in kept):
+                kept.append(record)
+    except Exception:
+        for copy in copies:
+            await store.delete(copy)
+        raise
+    return kept
+
+
+def _topic_sources(goal: str, records: list[AttachmentRecord]) -> list[TopicSource]:
+    sources = [
+        TopicSource(id="source_goal", kind=TopicSourceKind.GOAL, label="Learning goal", excerpt=goal)
+    ]
+    for position, record in enumerate(records, start=1):
+        chat = record.kind == "conversation"
+        sources.append(
+            TopicSource(
+                id=f"source_{uuid.uuid4().hex}",
+                kind=TopicSourceKind.CHAT if chat else TopicSourceKind.FILE,
+                source_id=record.id,
+                label=record.name,
+                position=position,
+                metadata={"session_id": record.session_id} if chat else {},
+            )
+        )
+    return sources
+
+
 @router.post("", status_code=201)
 async def create_path(body: CreatePath):
-    """A path with a goal and no outline yet; the task model names it."""
+    """A path with a goal, its materials and no outline yet; the task model names it."""
     goal = body.goal.strip()
     if not goal:
         raise HTTPException(status_code=422, detail="The goal is empty")
-    name = await suggest_path_name(goal) or provisional_name(goal)
-    state = PathState(name=name, emoji=body.emoji.strip() or "🧭")
+    records = await _kept_sources(body.sources)
+    name = await suggest_path_name(
+        goal, source_labels=[record.name for record in records]
+    ) or provisional_name(goal)
+    state = PathState(
+        name=name, emoji=body.emoji.strip() or "🧭", sources=_topic_sources(goal, records)
+    )
     record = await get_path_store().create(goal, state)
     return path_payload(record)
 
@@ -94,7 +171,26 @@ async def rename_path(path_id: str, body: RenamePath):
 
 @router.delete("/{path_id}")
 async def delete_path(path_id: str):
-    """Its conversations stay, as ordinary conversations."""
-    if not await get_path_store().delete(path_id):
+    """Its conversations stay, as ordinary conversations; what was kept for it alone
+    goes with it."""
+    store = get_path_store()
+    record = await store.get(path_id)
+    if record is None or not await store.delete(path_id):
         raise HTTPException(status_code=404, detail="Learning path not found")
+    await _discard_sources(record)
     return {"deleted": True}
+
+
+async def _discard_sources(record: PathRecord) -> None:
+    """Uploads and conversation copies made for the path, unless a question used one too."""
+    attachments = get_attachment_store()
+    sessions = get_session_store()
+    for source in record.state.sources:
+        if source.kind not in _OWN_KINDS or not source.source_id:
+            continue
+        try:
+            kept = await attachments.get(source.source_id)
+            if kept is not None and not await sessions.uses_attachment(kept.id):
+                await attachments.delete(kept)
+        except Exception:
+            logger.warning("Could not discard source %s of path %s", source.source_id, record.id)

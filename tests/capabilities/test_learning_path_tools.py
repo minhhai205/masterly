@@ -14,7 +14,7 @@ from masterly.capabilities.learning_path.tools import (
     MasteryStatusTool,
 )
 from masterly.db.engine import dispose_engine
-from masterly.learning.models import PathState
+from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.multi_user.context import current_user_for, set_current_user
 from masterly.services.learning_paths import LearningPathStore
 from tests.conftest import new_owner
@@ -165,5 +165,28 @@ def test_outline_tools_refuse_outside_outline_mode_and_without_a_path(tutor):
         assert not nothing.success
         gone = await MasteryStatusTool().execute(_path_id="00000000-0000-0000-0000-000000000000")
         assert not gone.success
+
+    tutor(scenario)
+
+
+def test_status_says_how_each_source_is_read(tutor):
+    class Shelf:
+        def name_of(self, record_id):
+            return {"a" * 32: "at-1"}.get(record_id, "")
+
+    async def scenario(store, path_id):
+        def add(state):
+            state.sources = [
+                TopicSource(id="source_goal", kind=TopicSourceKind.GOAL, label="Learning goal"),
+                TopicSource(id="s1", kind=TopicSourceKind.FILE, source_id="a" * 32, label="notes.md"),
+                TopicSource(id="s2", kind=TopicSourceKind.FILE, source_id="b" * 32, label="gone.pdf"),
+            ]
+
+        await store.mutate(path_id, add)
+        _, status = await _call(MasteryStatusTool(), path_id, _attachments=Shelf())
+        assert [(s["id"], s["read_as"], s["available"]) for s in status["sources"]] == [
+            ("s1", "at-1", True),
+            ("s2", "", False),
+        ]
 
     tutor(scenario)
