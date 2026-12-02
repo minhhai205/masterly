@@ -10,10 +10,17 @@ Liên quan đặc tả: UC1.1 – Lập lộ trình.
 
 ```text
 Web (Next.js)
-   │  REST /api/v1/learning-paths
+   │  REST /api/v1/learning-paths, /api/v1/sessions?path_id=…
+   │  WebSocket /ws: start_turn kèm path_id
    ▼
 Backend (FastAPI)
    ├─ Router lộ trình: danh sách, tạo, mở, đổi tên, xóa
+   ├─ Bộ chạy lượt: cuộc trò chuyện của lộ trình do gia sư trả lời;
+   │     mỗi lộ trình một lượt tại một thời điểm
+   ├─ Gia sư: vòng trả lời của F04 với lời dẫn riêng
+   │     ├─ Chế độ của cuộc trò chuyện: lập dàn ý (F08), học, ôn (F09)
+   │     └─ Công cụ: xem lộ trình, ghi hồ sơ, dựng dàn ý, sửa một phần
+   │        (cùng các công cụ của chat: hỏi lại, đọc đính kèm, tìm web)
    ├─ Đặt tên lộ trình: mô hình cho việc nền
    ├─ Kho lộ trình: một dòng learning_paths cho mỗi lộ trình, theo tài khoản
    └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
@@ -22,7 +29,7 @@ Backend (FastAPI)
          ├─ Thay đổi: dựng, thêm, sửa dàn ý; ghi hồ sơ; đổi tên
          └─ Quan hệ: điểm tiên quyết, nguồn của từng điểm
    ▼
-PostgreSQL: learning_paths, sessions (path_id)
+PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
 ```
 
 ## 2. Thành phần
@@ -35,6 +42,12 @@ PostgreSQL: learning_paths, sessions (path_id)
 | Luật lộ trình | Lõi | Điểm đã nắm vững chưa, bước tiếp theo, tóm tắt dàn ý kèm trạng thái từng điểm |
 | Thay đổi dàn ý | Lõi | Dựng lại hoặc thêm phần, giữ mã và tiến độ của điểm không đổi; ghi hồ sơ người học; đổi tên |
 | Quan hệ giữa các điểm | Lõi | Kiểm tra điểm tiên quyết (có thật, không vòng) và nguồn (có trong lộ trình, không phải mục tiêu) |
+| Gia sư | Dịch vụ | Chạy lượt của cuộc trò chuyện thuộc lộ trình: vòng trả lời của chat, lời dẫn mở đầu bằng vai gia sư và chế độ của cuộc trò chuyện, thêm bốn công cụ của gia sư |
+| Chế độ | Lõi | Lập dàn ý, học, ôn; công cụ nào thuộc chế độ nào. F08 chỉ có lập dàn ý |
+| Xem lộ trình (`mastery_status`) | Công cụ | Mục tiêu, nguồn, chế độ, hồ sơ và việc còn phải hỏi; lộ trình chưa có dàn ý thì nói rõ việc của cuộc trò chuyện là bản nháp đầu tiên; đã có thì dàn ý và bước tiếp theo |
+| Ghi hồ sơ (`mastery_profile`) | Công cụ | Gộp câu trả lời của người học vào hồ sơ, báo trường nào thật sự đổi |
+| Dựng dàn ý (`mastery_build`) | Công cụ | Dựng mới hoặc thêm phần; đọc được cả những dạng dàn ý lệch khuôn mà mô hình nhỏ hay gửi |
+| Sửa một phần (`mastery_revise`) | Công cụ | Viết lại, thêm, bớt điểm trong một phần, giữ nguyên câu "học xong làm được gì"; từ chối điểm đã nắm vững và điểm còn là tiên quyết của điểm khác |
 
 ## 3. Dữ liệu
 
@@ -55,6 +68,9 @@ Mỗi điểm kiến thức có mã, tên, loại (ghi nhớ, quy trình, khái 
 tiên quyết và các nguồn nó dựa vào. Mã phần là `<mã lộ trình>_m<số>`, mã điểm là
 `<mã phần>_kp<số>`; mã sinh thêm có đuôi ngẫu nhiên.
 
+Cuộc trò chuyện của lộ trình là một dòng `sessions` có `path_id`, nằm trong không gian học
+của lộ trình; chế độ của nó lưu ở `sessions.preferences.learning_mode`, mở ra là `outline`.
+
 Không đổi cấu trúc bảng: `learning_paths`, `assessments` và cột `sessions.path_id` đã có
 từ thiết kế dữ liệu.
 
@@ -67,6 +83,18 @@ từ thiết kế dữ liệu.
 | `GET /api/v1/learning-paths/{id}` | | một lộ trình |
 | `PATCH /api/v1/learning-paths/{id}` | tên (trống là trả về tên tự suy) | lộ trình sau khi đổi |
 | `DELETE /api/v1/learning-paths/{id}` | | `{deleted: true}` |
+
+Cuộc trò chuyện:
+
+| Đường | Gửi | Trả |
+|---|---|---|
+| `GET /api/v1/sessions?path_id=…` | | các cuộc trò chuyện của lộ trình |
+| `GET /api/v1/sessions` | | các cuộc trò chuyện không thuộc lộ trình nào |
+| `/ws` `start_turn` | thêm `path_id` (chỉ khi chưa có `session_id`) | lượt đầu tiên của một cuộc trò chuyện mới trên lộ trình |
+
+Bắt đầu lượt bị từ chối với `path_not_found` khi lộ trình không có hoặc của tài khoản khác,
+và `path_busy` (kèm mã lượt và cuộc trò chuyện đang chạy) khi một cuộc trò chuyện khác của
+cùng lộ trình chưa trả lời xong.
 
 Một lộ trình trả về gồm: mã, tên, mục tiêu, biểu tượng, trạng thái, số phiên bản, nguồn,
 dàn ý kèm trạng thái từng điểm và số đếm (đã nắm vững, đang học, mới, tổng), bước tiếp
@@ -89,6 +117,18 @@ Tạo lộ trình:
 3. Các tham chiếu trong yêu cầu (điểm tiên quyết, nguồn) được đổi sang mã cuối cùng, rồi
    cả dàn ý được kiểm tra. Sai thì báo lỗi và không ghi gì.
 4. Tiến độ của điểm không còn trong dàn ý bị bỏ; dàn ý mới được ghi, phiên bản tăng 1.
+
+Một lượt lập dàn ý:
+
+1. Câu hỏi đầu tiên gửi kèm `path_id`: một cuộc trò chuyện mới gắn với lộ trình được tạo, ở
+   chế độ lập dàn ý. Các câu sau, kể cả trả lời lại, vẫn do gia sư trả lời.
+2. Bắt đầu lượt khóa dòng lộ trình và kiểm tra không có lượt nào đang chạy ở các cuộc trò
+   chuyện khác của lộ trình.
+3. Lời dẫn mở bằng vai gia sư, rồi việc của chế độ hiện tại, rồi cách một vòng chạy và cách
+   làm việc. Máy chủ gắn mã lộ trình, chế độ, cuộc trò chuyện và lượt vào mỗi lời gọi công
+   cụ của gia sư; mô hình không tự điền.
+4. Gia sư gọi xem lộ trình trước tiên. Hồ sơ còn trống thì đọc nguồn, hỏi bằng thẻ hỏi lại,
+   ghi hồ sơ; rồi dựng dàn ý, giải thích từng phần và sửa theo ý người học tới khi xong.
 
 Bước tiếp theo: điểm đầu tiên theo thứ tự dàn ý chưa nắm vững. Điểm mới thì kiểm tra trước,
 hoặc dạy trước nếu hồ sơ chọn vậy; điểm đã hỏi mà chưa đạt thì luyện tiếp (ghi nhớ, quy
@@ -115,6 +155,28 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
   nhau. Số phiên bản cho phép từ chối một thay đổi dựa trên bản đã cũ.
 - **Xóa lộ trình giữ lại các cuộc trò chuyện của nó,** thành cuộc trò chuyện thường: đó là
   những gì người học đã hỏi và đã được trả lời.
+- **Gia sư là vòng trả lời của chat với lời dẫn riêng,** không phải một máy trạng thái. Mô
+  hình quyết hỏi gì, dựng gì; công cụ và luật quyết điều gì được lưu. Lời dẫn mở bằng vai gia
+  sư thay cho vai trò chuyện, để "cuộc trò chuyện này dùng để lập dàn ý" là điều đầu tiên mô
+  hình đọc, không phải một ngoại lệ chêm vào giữa lời dẫn của chat. Công cụ của chat vẫn
+  giữ nguyên, nên vào lộ trình không mất công cụ nào.
+- **Cuộc trò chuyện thuộc lộ trình do máy chủ quyết, không do trình duyệt gửi.** Lượt của
+  cuộc trò chuyện có `path_id` luôn chạy bằng gia sư; trình duyệt chỉ chọn lộ trình lúc mở
+  cuộc trò chuyện mới. Một cuộc trò chuyện thuộc đúng một lộ trình.
+- **Chế độ thuộc cuộc trò chuyện, kiểm lúc gọi công cụ.** Mọi công cụ của gia sư có mặt ở
+  mọi lượt; công cụ không thuộc chế độ hiện tại từ chối khi được gọi và nói chế độ nó cần.
+  Danh sách công cụ của một lượt cố định từ vòng đầu, nên đây là cách duy nhất để một chế độ
+  đổi giữa lượt có hiệu lực ngay (F09).
+- **Một lộ trình một lượt tại một thời điểm.** Mọi cuộc trò chuyện của lộ trình cùng đọc và
+  sửa một dàn ý; hai lượt chạy song song có thể dựng hai dàn ý chồng lên nhau. Khóa nằm ở
+  lúc bắt đầu lượt nên lượt thứ hai bị từ chối ngay, kèm cuộc trò chuyện đang chạy để mở tới.
+- **Cuộc trò chuyện của lộ trình không nằm trong danh sách trò chuyện chung,** mà ở trang
+  lộ trình: đó là các buổi của một khóa học, không phải những câu hỏi rời.
+- **Hồ sơ đọc lại ở mọi vòng.** Xem lộ trình trả hồ sơ mỗi lần, vì hồ sơ phải định hình mọi
+  vòng (bắt đầu từ đâu, dài bao nhiêu), không chỉ lúc dựng dàn ý.
+- **Dựng dàn ý đọc ý, không bắt đúng khuôn.** Mô hình nhỏ hay gửi `objectives` thay cho
+  `modules`, `title` thay cho `name`, chuỗi thay cho đối tượng, hoặc một danh sách phẳng
+  không có phần. Từ chối những dạng đó thì lộ trình trống mà người học không biết vì sao.
 - **Quan hệ giữa các điểm chỉ để mô tả.** Điểm tiên quyết không quyết định thứ tự học; thứ
   tự dàn ý mới quyết định. Chúng chỉ phải hợp lệ.
 
@@ -122,3 +184,4 @@ trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). H�
 
 - Mục tiêu tối đa 2.000 ký tự, tên 200 ký tự, biểu tượng 16 ký tự.
 - Lộ trình chỉ nằm ở không gian học mặc định cho tới khi có F05.
+- Mỗi phần tối đa 7 điểm khi sửa một phần; mỗi trường của hồ sơ tối đa 600 ký tự.
