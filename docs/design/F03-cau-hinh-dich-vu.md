@@ -197,7 +197,8 @@ Kiểm tra mô hình:
   `groups.codex_session`. Mỗi lần ghi chỉ thành công nếu phiên trong cơ sở dữ liệu
   vẫn là bản vừa đọc, nên một lần làm mới đến muộn không ghi đè lần đăng nhập mới
   hay làm sống lại phiên đã đăng xuất.
-- **Mô hình cho việc nền riêng.** Đặt tên cuộc trò chuyện, gợi ý câu hỏi, đặt tên
+- **Mô hình cho việc nền riêng.** Đặt tên cuộc trò chuyện, gợi ý câu hỏi, lập mục lục
+  tệp đính kèm dài, đặt tên
   lộ trình là các lời gọi ngắn và thường xuyên, nên có thể dùng mô hình nhỏ và rẻ
   hơn. Chưa chọn gì thì các việc này dùng mô hình đang trả lời.
 - **Kiểm tra bằng lời gọi thật, báo dần.** Lời gọi tới mô hình có thể mất vài giây;
