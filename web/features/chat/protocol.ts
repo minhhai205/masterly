@@ -9,6 +9,8 @@ export type Command =
       type: "start_turn";
       content: string;
       session_id?: string;
+      /** A new conversation on this learning path; never with `session_id`. */
+      path_id?: string;
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
       attachments?: string[];
@@ -102,6 +104,8 @@ export interface ProtocolError {
   message: string;
   session_id?: string;
   turn_id?: string;
+  /** On `path_busy`: the conversation of the path being answered. */
+  busy_session_id?: string;
 }
 
 export type ServerMessage =
