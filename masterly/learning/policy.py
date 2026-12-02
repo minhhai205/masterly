@@ -1,16 +1,19 @@
 """Decisions over a learning path: what is mastered, what comes next, the whole map.
 
 No model calls, no storage. What comes next is computed from what is mastered
-each time, never kept as a cursor: the first point in outline order that has not
-cleared its gate is the next one, so a point proven early is simply skipped.
+each time, never kept as a cursor: a pending question first, then a review that
+is due, then the first point in outline order that has not cleared its gate, so
+a point proven early is simply skipped.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 from typing import Any
 
-from masterly.learning.models import KnowledgePoint, KnowledgeType, PathState
+from masterly.learning.models import KnowledgePoint, KnowledgeType, PathState, ReviewTask
+from masterly.learning.pending import PublicPendingQuestion, public_pending_question
 
 # Points checked by questions must reach this recency-weighted accuracy.
 QUANTITATIVE_GATE: dict[KnowledgeType, float] = {
@@ -76,13 +79,24 @@ def find_knowledge_point(state: PathState, kp_id: str) -> tuple[KnowledgePoint |
     return None, "", ""
 
 
+def due_reviews(state: PathState, *, now: float | None = None) -> list[ReviewTask]:
+    """Reviews whose time has come, highest forgetting risk first."""
+    from masterly.learning.scheduler import review_sort_key
+
+    moment = time.time() if now is None else now
+    due = [task for task in state.review_queue if task.due_at <= moment]
+    due.sort(key=lambda task: review_sort_key(task, now=moment))
+    return due
+
+
 @dataclass(frozen=True)
 class NextStep:
     """What to work on next. ``action`` guides the tutor; the point and its gate bind.
 
-    ``probe`` (a new point: check first), ``teach``
-    (a new point, taught first as the learner asked), ``practice`` (questions
-    below the gate), ``assess`` (an explanation still to judge), ``complete``
+    ``answer_pending`` (a posed question waits for its answer), ``review`` (a
+    review is due), ``probe`` (a new point: check first), ``teach`` (a new
+    point, taught first as the learner asked), ``practice`` (questions below
+    the gate), ``assess`` (an explanation still to judge), ``complete``
     (nothing left, which is also what a path without an outline reports).
     """
 
@@ -97,6 +111,10 @@ class NextStep:
     mastery: float = 0.0
     threshold: float = 0.0
     reason: str = ""
+    forgetting_risk: float = 0.0
+    pending_question: PublicPendingQuestion | None = None
+    #: The conversation the pending question was posed in.
+    session_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,15 +129,76 @@ class NextStep:
             "mastery": round(self.mastery, 3),
             "threshold": round(self.threshold, 3),
             "reason": self.reason,
+            "forgetting_risk": round(self.forgetting_risk, 3),
+            "pending_question": (
+                self.pending_question.to_dict() if self.pending_question is not None else None
+            ),
+            "session_id": self.session_id,
         }
 
 
-def next_objective(state: PathState) -> NextStep:
-    """The first point in outline order that has not cleared its gate."""
+def _pending_step(state: PathState) -> NextStep | None:
+    active = state.active_question
+    if active is None:
+        return None
+    pending = active.question
+    kp, module_id, module_name = find_knowledge_point(state, pending.knowledge_point_id)
+    return NextStep(
+        action="answer_pending",
+        module_id=module_id or pending.module_id,
+        module_name=module_name,
+        knowledge_point_id=pending.knowledge_point_id,
+        knowledge_point_name=kp.name if kp else "",
+        knowledge_point_type=kp.type.value if kp else "",
+        status=objective_status(state, kp) if kp else "learning",
+        gate=gate_kind(kp) if kp else "",
+        mastery=display_mastery(state, kp) if kp else 0.0,
+        threshold=gate_threshold(kp.type) if kp else 0.0,
+        reason="A posed question is waiting for the learner's answer; grade it first.",
+        pending_question=public_pending_question(pending),
+        session_id=active.session_id,
+    )
+
+
+def _review_step(state: PathState, now: float | None) -> NextStep | None:
+    deferred = set(state.deferred_objectives)
+    for task in due_reviews(state, now=now):
+        if task.knowledge_point_id in deferred:
+            continue
+        kp, module_id, module_name = find_knowledge_point(state, task.knowledge_point_id)
+        if kp is None:
+            continue
+        return NextStep(
+            action="review",
+            module_id=module_id,
+            module_name=module_name,
+            knowledge_point_id=kp.id,
+            knowledge_point_name=kp.name,
+            knowledge_point_type=kp.type.value,
+            status=objective_status(state, kp),
+            gate=gate_kind(kp),
+            mastery=display_mastery(state, kp),
+            threshold=gate_threshold(kp.type),
+            reason=task.reason or "This point is due for review.",
+            forgetting_risk=task.forgetting_risk,
+        )
+    return None
+
+
+def next_objective(state: PathState, *, now: float | None = None) -> NextStep:
+    """A pending question, then a due review, then the first point not mastered.
+
+    A deferred point comes only when nothing else is left.
+    """
+    step = _pending_step(state) or _review_step(state, now)
+    if step is not None:
+        return step
     teach_first = (
         state.learner_profile is not None
         and state.learner_profile.teaching_strategy == "teach_first"
     )
+    deferred = set(state.deferred_objectives)
+    deferred_fallback: NextStep | None = None
     for module in sorted(state.modules, key=lambda m: m.order):
         for kp in module.knowledge_points:
             if is_mastered(state, kp):
@@ -136,7 +215,7 @@ def next_objective(state: PathState) -> NextStep:
             else:
                 action = "assess" if gate == "qualitative" else "practice"
                 reason = "The point is below its mastery gate; keep working on it."
-            return NextStep(
+            step = NextStep(
                 action=action,
                 module_id=module.id,
                 module_name=module.name,
@@ -149,10 +228,18 @@ def next_objective(state: PathState) -> NextStep:
                 threshold=gate_threshold(kp.type),
                 reason=reason,
             )
-    return NextStep(action="complete", reason="Every point is mastered.")
+            if kp.id in deferred:
+                deferred_fallback = deferred_fallback or step
+                continue
+            return step
+    if deferred_fallback is not None:
+        return deferred_fallback
+    return NextStep(action="complete", reason="Every point is mastered and no review is due.")
 
 
-def map_summary(state: PathState, fallback_name: str = "") -> dict[str, Any]:
+def map_summary(
+    state: PathState, fallback_name: str = "", *, now: float | None = None
+) -> dict[str, Any]:
     """The whole outline with the status of each point, for the tutor and the pages."""
     counts = {"mastered": 0, "learning": 0, "new": 0, "total": 0}
     modules_out: list[dict[str, Any]] = []
@@ -173,6 +260,7 @@ def map_summary(state: PathState, fallback_name: str = "") -> dict[str, Any]:
                     "topic_source_ids": list(kp.topic_source_ids),
                     "status": status,
                     "mastery": round(display_mastery(state, kp), 3),
+                    "deferred": kp.id in state.deferred_objectives,
                 }
             )
         modules_out.append(
@@ -189,6 +277,7 @@ def map_summary(state: PathState, fallback_name: str = "") -> dict[str, Any]:
     return {
         "name": path_display_name(state, fallback_name),
         "counts": counts,
+        "due_reviews": len(due_reviews(state, now=now)),
         "complete": counts["total"] > 0 and counts["mastered"] == counts["total"],
         "modules": modules_out,
     }
@@ -199,6 +288,7 @@ __all__ = [
     "QUANTITATIVE_GATE",
     "NextStep",
     "display_mastery",
+    "due_reviews",
     "find_knowledge_point",
     "gate_kind",
     "gate_threshold",
