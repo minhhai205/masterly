@@ -20,7 +20,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
-from masterly.db.models import LearningPath, Session, Workspace
+from masterly.db.models import LearningPath, Session, Turn, Workspace
 from masterly.learning.models import PathState
 
 T = TypeVar("T")
@@ -36,6 +36,14 @@ class StaleRevision(RuntimeError):
     def __init__(self, current: int) -> None:
         super().__init__(f"The path is at revision {current}")
         self.current = current
+
+
+class PathAnswering(RuntimeError):
+    """A conversation of the path is being answered; its tutor may change the outline."""
+
+    def __init__(self, session_id: str) -> None:
+        super().__init__(f"The path is being answered in {session_id}")
+        self.session_id = session_id
 
 
 @dataclass(frozen=True)
@@ -161,11 +169,15 @@ class LearningPathStore:
         change: Callable[[PathState], T],
         *,
         expected_revision: int | None = None,
+        unless_answering: bool = False,
     ) -> tuple[PathRecord, T]:
         """Apply *change* to the path's state and save it, under the row's lock.
 
         *change* may raise to leave the path as it was. With *expected_revision*,
-        a path changed since then raises :class:`StaleRevision` instead.
+        a path changed since then raises :class:`StaleRevision` instead. With
+        *unless_answering*, a path with a turn under way raises
+        :class:`PathAnswering`: a turn starts under the same lock, so none can
+        begin until this change is saved.
         """
         pid = _uuid(path_id)
         async with self._db() as db:
@@ -182,6 +194,17 @@ class LearningPathStore:
                 raise PathNotFound(path_id)
             if expected_revision is not None and row.revision != expected_revision:
                 raise StaleRevision(row.revision)
+            if unless_answering:
+                from masterly.services.session.store import ACTIVE_TURN_STATUSES
+
+                busy = await db.scalar(
+                    select(Turn.session_id)
+                    .join(Session, Session.id == Turn.session_id)
+                    .where(Session.path_id == row.id, Turn.status.in_(ACTIVE_TURN_STATUSES))
+                    .limit(1)
+                )
+                if busy is not None:
+                    raise PathAnswering(str(busy))
             state = PathState.model_validate(row.state or {})
             outcome = change(state)
             row.state = state.model_dump(mode="json")
@@ -214,6 +237,7 @@ def get_path_store() -> LearningPathStore:
 
 __all__ = [
     "LearningPathStore",
+    "PathAnswering",
     "PathNotFound",
     "PathRecord",
     "StaleRevision",
