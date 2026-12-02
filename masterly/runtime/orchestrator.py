@@ -24,6 +24,10 @@ def get_capability(name: str) -> TurnCapability | None:
         from masterly.agents.chat.capability import ChatCapability
 
         return ChatCapability()
+    if name == "learning_path":
+        from masterly.agents.learning_path.capability import LearningPathCapability
+
+        return LearningPathCapability()
     return None
 
 

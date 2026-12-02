@@ -105,3 +105,26 @@ def test_bad_commands_are_refused_and_the_socket_stays_open(client):
         assert ws.receive_json()["error_code"] == "turn_not_found"
         ws.send_json({"type": "ping", **V})
         assert ws.receive_json()["type"] == "pong"
+
+
+def test_a_path_is_asked_over_the_socket_and_a_missing_one_refused(client, monkeypatch):
+    from masterly.api.routers import learning_paths
+
+    async def no_name(_goal, **_kwargs):
+        return ""
+
+    monkeypatch.setattr(learning_paths, "suggest_path_name", no_name)
+    _login(client, new_owner())
+    path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "start_turn", "content": "Hi", "path_id": path["id"], **V})
+        events = _until(ws, "session_meta")
+        sid = events[0]["session_id"]
+        ws.send_json(
+            {"type": "start_turn", "content": "x", "path_id": "00000000-0000-0000-0000-000000000000", **V}
+        )
+        assert ws.receive_json()["error_code"] == "path_not_found"
+    listed = client.get("/api/v1/sessions", params={"path_id": path["id"]}).json()["sessions"]
+    assert [(s["id"], s["path_id"]) for s in listed] == [(sid, path["id"])]
+    assert client.get("/api/v1/sessions").json()["sessions"] == []
+    assert client.get(f"/api/v1/learning-paths/{path['id']}").json()["session_count"] == 1
