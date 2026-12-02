@@ -97,12 +97,25 @@ export async function getPath(id: string): Promise<LearningPath> {
   return json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`)));
 }
 
-export async function createPath(goal: string, emoji: string): Promise<LearningPath> {
+/** A file uploaded for the path, or a past conversation (copied as it reads now). */
+export interface SourceChoice {
+  kind: "file" | "chat";
+  id: string;
+}
+
+/** As many as a path keeps. */
+export const MAX_SOURCES = 16;
+
+export async function createPath(
+  goal: string,
+  emoji: string,
+  sources: SourceChoice[] = [],
+): Promise<LearningPath> {
   return json(
     await apiFetch(apiUrl(BASE), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, emoji }),
+      body: JSON.stringify({ goal, emoji, sources }),
     }),
   );
 }

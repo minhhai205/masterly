@@ -45,7 +45,8 @@ def test_create_open_rename_delete(app, needs_db, named):
         path = made.json()
         assert (path["name"], path["emoji"], path["goal"]) == ("Calculus", "📐", "Learn calculus")
         assert path["map"]["counts"]["total"] == 0 and path["next"]["action"] == "complete"
-        assert path["learner_profile"] is None and path["sources"] == []
+        assert path["learner_profile"] is None
+        assert [s["kind"] for s in path["sources"]] == ["goal"]
 
         unnamed = client.post("/api/v1/learning-paths", json={"goal": "Đạo hàm. Cho kỳ thi"}).json()
         assert unnamed["name"] == "Đạo hàm" and unnamed["emoji"] == "🧭"

@@ -49,6 +49,7 @@ def test_the_server_adds_the_path_mode_session_and_turn():
         "_learning_mode": "outline",
         "_session_id": "s1",
         "_turn_id": "t1",
+        "_attachments": None,
     }
     assert loop.augment_kwargs("web_search", {"query": "x"}, context) == {"query": "x"}
     assert loop.augment_kwargs("mastery_build", {}, _context()) == {}

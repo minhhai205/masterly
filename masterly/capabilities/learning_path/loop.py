@@ -41,6 +41,8 @@ class LearningPathLoop:
             "_learning_mode": context.metadata.get(MODE_KEY),
             "_session_id": str(context.session_id or ""),
             "_turn_id": str(context.runtime.turn_id or ""),
+            # Where the path's materials are read, by the id the model knows them by.
+            "_attachments": context.runtime.attachments,
         }
 
     def pre_loop_seed(self, context: UnifiedContext) -> str:

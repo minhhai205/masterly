@@ -80,6 +80,8 @@ export function PathPage({ pathId }: { pathId: string }) {
       setDeleting(false);
     }
   };
+  // The goal is shown on its own above them.
+  const materials = path.sources.filter((source) => source.kind !== "goal").slice(0, 5);
 
   return (
     <main className="h-full overflow-y-auto">
@@ -120,14 +122,16 @@ export function PathPage({ pathId }: { pathId: string }) {
                 }}
               />
               <p className="mt-1 max-w-3xl text-sm text-[var(--muted-foreground)]">{path.goal}</p>
-              {path.sources.length > 0 && (
+              {materials.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {path.sources.map((source) => (
+                  {materials.map((source) => (
                     <span
                       key={source.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)]"
+                      title={source.label}
+                      className="inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)]"
                     >
-                      <BookOpen size={12} /> {source.label}
+                      <BookOpen size={12} className="shrink-0" />
+                      <span className="truncate">{source.label}</span>
                     </span>
                   ))}
                 </div>
@@ -236,7 +240,7 @@ export function PathPage({ pathId }: { pathId: string }) {
       >
         <p className="text-sm leading-6 text-[var(--muted-foreground)]">
           {t(
-            "Its outline and progress are deleted. Its conversations stay, as ordinary conversations.",
+            "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.",
           )}
         </p>
         {deleteFailed && (

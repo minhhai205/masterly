@@ -155,6 +155,35 @@ class _Answer:
         )
 
 
+async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
+    """The materials chosen for the conversation's learning path, those still kept.
+
+    A path that cannot be read gives none: the turn is still worth answering.
+    """
+    if not execution.path_id:
+        return []
+    from masterly.learning.models import TopicSourceKind
+    from masterly.services.learning_paths import get_path_store
+
+    try:
+        record = await get_path_store().get(execution.path_id)
+    except Exception:
+        logger.warning(
+            "Could not read learning path %s for turn %s", execution.path_id, execution.turn_id
+        )
+        return []
+    if record is None:
+        return []
+    found: list[AttachmentRecord] = []
+    for source in sorted(record.state.sources, key=lambda item: item.position):
+        if source.kind not in (TopicSourceKind.FILE, TopicSourceKind.CHAT) or not source.source_id:
+            continue
+        kept = await execution.attachment_store.get(source.source_id)
+        if kept is not None:
+            found.append(kept)
+    return found
+
+
 def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
     return [record for row in rows if (record := AttachmentRecord.from_dict(row)) is not None]
 
@@ -521,9 +550,10 @@ class TurnRuntime:
                 execution.session_id, execution.parent_id
             )
         records = [*_records(earlier), *execution.attachments]
-        if not records:
+        path_sources = await _path_sources(execution)
+        if not records and not path_sources:
             return
-        shelf = AttachmentShelf(execution.attachment_store, records)
+        shelf = AttachmentShelf(execution.attachment_store, records, path_sources=path_sources)
         context.runtime.attachments = shelf
         context.source_manifest = shelf.manifest()
         text = await shelf.question_text(execution.attachments)

@@ -99,6 +99,28 @@ def _store():
     return get_path_store()
 
 
+def _sources(state: PathState, shelf: Any) -> list[dict[str, Any]]:
+    """The path's materials; ``read_as`` is the id ``read_attachment`` takes.
+
+    One no longer kept is reported unavailable, so it is never described as read.
+    """
+    rows = []
+    for source in state.sources:
+        if source.kind == TopicSourceKind.GOAL:
+            continue
+        read_as = shelf.name_of(source.source_id) if shelf and source.source_id else ""
+        rows.append(
+            {
+                "id": source.id,
+                "kind": source.kind.value,
+                "label": source.label,
+                "available": source.available and bool(read_as),
+                "read_as": read_as,
+            }
+        )
+    return rows
+
+
 def _profile_status(state: PathState) -> dict[str, Any]:
     """The profile and whether intake still has to happen; returned on every status read."""
     profile = state.learner_profile
@@ -163,16 +185,7 @@ class MasteryStatusTool(BaseTool):
             "path_id": record.id,
             "path_name": name,
             "goal": record.goal,
-            "sources": [
-                {
-                    "id": source.id,
-                    "kind": source.kind.value,
-                    "label": source.label,
-                    "available": source.available,
-                }
-                for source in state.sources
-                if source.kind != TopicSourceKind.GOAL
-            ],
+            "sources": _sources(state, kwargs.get("_attachments")),
             "mode": _mode(kwargs),
         }
         if not any(module.knowledge_points for module in state.modules):
