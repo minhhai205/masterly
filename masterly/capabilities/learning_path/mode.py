@@ -27,6 +27,9 @@ DEFAULT_MODE = OUTLINE
 TOOL_MODES: dict[str, frozenset[str]] = {
     "mastery_build": frozenset({OUTLINE}),
     "mastery_revise": frozenset({OUTLINE}),
+    "mastery_quiz": frozenset({STUDY, REVIEW}),
+    "mastery_grade": frozenset({STUDY, REVIEW}),
+    "mastery_skip_question": frozenset({STUDY, REVIEW}),
 }
 
 
