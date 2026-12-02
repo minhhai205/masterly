@@ -19,6 +19,8 @@ import logging
 import time
 from typing import Any
 
+from masterly.capabilities.learning_path.loop import MODE_KEY, PATH_KEY
+from masterly.capabilities.learning_path.mode import DEFAULT_MODE, normalize_mode
 from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
@@ -47,6 +49,11 @@ from .store import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Turns of a learning path's conversations run on its tutor.
+TUTOR_CAPABILITY = "learning_path"
+# Where a path's conversation keeps its mode, in ``sessions.preferences``.
+LEARNING_MODE = "learning_mode"
 
 _FLUSH_SECONDS = 1.0
 _POLL_SECONDS = 1.0
@@ -86,6 +93,9 @@ class _Execution:
     session_id: str
     store: ChatStore
     capability: str
+    # The learning path the conversation belongs to, and what it is doing.
+    path_id: str | None
+    mode: str
     # The account's interface language: for a question that does not tell its own.
     language: str
     question: str
@@ -174,11 +184,14 @@ class TurnRuntime:
         workspace_id: str | None = None,
         branch: bool = False,
         parent_message_id: int | None = None,
-        capability: str = "chat",
+        path_id: str | None = None,
         attachments: list[str] | None = None,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
     ) -> dict[str, Any]:
-        """Save the question and start answering it."""
+        """Save the question and start answering it.
+
+        A conversation on a learning path is answered by its tutor; any other by chat.
+        """
         self._ensure_accepting()
         store = get_session_store()
         records = await self._attached(attachments or [])
@@ -186,12 +199,20 @@ class TurnRuntime:
             session = await store.get_session(session_id)
             if session is None:
                 raise TurnRejected("session_not_found", "Conversation not found.")
+        elif path_id:
+            try:
+                session = await store.create_session(
+                    path_id=path_id, preferences={LEARNING_MODE: DEFAULT_MODE}
+                )
+            except LookupError as exc:
+                raise TurnRejected("path_not_found", "Learning path not found.") from exc
         else:
             try:
                 session = await store.create_session(workspace_id=workspace_id)
             except LookupError as exc:
                 raise TurnRejected("workspace_not_found", "Workspace not found.") from exc
         sid = session["id"]
+        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
 
         if branch:
             parent = parent_message_id
@@ -218,7 +239,7 @@ class TurnRuntime:
                 turn["id"], "failed", error="The question could not be saved.", retryable=True
             )
             raise
-        self._launch(store, turn, content, question_id, parent, records, choice)
+        self._launch(store, turn, content, question_id, parent, records, choice, session)
         return turn
 
     @staticmethod
@@ -275,7 +296,8 @@ class TurnRuntime:
             question = await store.get_message(session_id, last["parent_message_id"])
         if question is None or question["role"] != "user":
             raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
-        turn = await self._begin(store, session_id, question["capability"] or "chat")
+        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        turn = await self._begin(store, session_id, capability)
         try:
             choice = await self._choose_model(store, session, model)
         except Exception:
@@ -291,6 +313,7 @@ class TurnRuntime:
             question["parent_message_id"],
             _records(question["attachments"]),
             choice,
+            session,
         )
         return turn
 
@@ -314,14 +337,19 @@ class TurnRuntime:
         parent_id: int | None,
         attachments: list[AttachmentRecord],
         model: _ModelChoice,
+        session: dict[str, Any],
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
+        path_id = session.get("path_id")
+        mode = normalize_mode((session.get("preferences") or {}).get(LEARNING_MODE))
         execution = _Execution(
             turn_id=turn["id"],
             session_id=turn["session_id"],
             store=store,
             capability=turn["capability"],
+            path_id=path_id,
+            mode=mode,
             language=get_current_user().language,
             question=question,
             question_id=question_id,
@@ -347,7 +375,14 @@ class TurnRuntime:
                 turn_id=execution.turn_id,
                 wait_for_user_reply=lambda: self._wait_for_reply(execution),
             ),
-            metadata={"turn_id": execution.turn_id},
+            metadata={
+                "turn_id": execution.turn_id,
+                **(
+                    {PATH_KEY: execution.path_id, MODE_KEY: execution.mode}
+                    if execution.path_id
+                    else {}
+                ),
+            },
         )
         outcome = _Outcome()
         usage: dict[str, Any] = {}

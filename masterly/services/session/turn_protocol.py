@@ -57,6 +57,8 @@ class StartTurn(_Asks):
     content: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     session_id: str | None = None
     workspace_id: str | None = None
+    # A new conversation on this learning path (only without ``session_id``).
+    path_id: str | None = Field(default=None, min_length=1, max_length=64)
     parent_message_id: int | None = None
     # What the question comes with: ids given out by ``/api/v1/attachments``.
     attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
@@ -66,6 +68,12 @@ class StartTurn(_Asks):
     @property
     def branches(self) -> bool:
         return "parent_message_id" in self.model_fields_set
+
+    @model_validator(mode="after")
+    def _path_opens_a_conversation(self) -> StartTurn:
+        if self.path_id is not None and self.session_id is not None:
+            raise ValueError("path_id opens a new conversation; it cannot go with session_id")
+        return self
 
 
 class Regenerate(_Asks):
