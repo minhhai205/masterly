@@ -29,7 +29,9 @@ interface Group {
 
 function readFolded(): Set<string> {
   try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(
+      window.localStorage.getItem(FOLDED_KEY) ?? "[]",
+    );
     return new Set(Array.isArray(stored) ? stored.map(String) : []);
   } catch {
     return new Set();
@@ -93,19 +95,29 @@ export function PathGroups({ onNavigate }: { onNavigate?: () => void }) {
           <li key={path.id}>
             <div
               className={`flex items-center rounded-md transition-colors ${
-                pathname === href ? "bg-[var(--accent)]" : "hover:bg-background/60"
+                pathname === href
+                  ? "bg-[var(--accent)]"
+                  : "hover:bg-background/60"
               }`}
             >
               <button
                 type="button"
                 onClick={() => toggle(path.id)}
                 aria-expanded={!shut}
-                aria-label={t(shut ? "Show conversations of {{name}}" : "Hide conversations of {{name}}", {
-                  name: path.name,
-                })}
+                aria-label={t(
+                  shut
+                    ? "Show conversations of {{name}}"
+                    : "Hide conversations of {{name}}",
+                  {
+                    name: path.name,
+                  },
+                )}
                 className="shrink-0 rounded p-1.5 pl-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               >
-                <ChevronRight size={13} className={`transition-transform ${shut ? "" : "rotate-90"}`} />
+                <ChevronRight
+                  size={13}
+                  className={`transition-transform ${shut ? "" : "rotate-90"}`}
+                />
               </button>
               <Link
                 href={href}
@@ -130,7 +142,9 @@ export function PathGroups({ onNavigate }: { onNavigate?: () => void }) {
                   const route = sessionRoute(path.id, session.id);
                   const active = pathname === route;
                   const title =
-                    session.title === "New conversation" ? t("New conversation") : session.title;
+                    session.title === "New conversation"
+                      ? t("New conversation")
+                      : session.title;
                   return (
                     <li key={session.id}>
                       <Link
