@@ -1,0 +1,130 @@
+# F09 – Học một điểm kiến thức: ghi chú thiết kế
+
+Ghi chú này viết trong lúc làm F09, làm nguyên liệu cho chương 3 (thiết kế). F09 học
+từng điểm kiến thức trong dàn ý F08 dựng: gia sư dạy, hỏi, chấm, và chỉ chuyển điểm khi
+người học đã nắm vững. Thiết kế các bảng nằm ở `docs/design/co-so-du-lieu.md`; lộ trình
+và dàn ý ở `docs/design/F08-lap-lo-trinh.md`.
+
+Liên quan đặc tả: UC1.2 – Học một điểm kiến thức.
+
+## 1. Vị trí trong kiến trúc
+
+```text
+Backend (FastAPI)
+   ├─ Kho lộ trình: khóa dòng learning_paths, nạp các dòng assessments của lộ trình,
+   │     chạy thay đổi, ghi cả hai trong một giao dịch
+   └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
+         ├─ Câu hỏi: đặt câu, ghi câu trả lời, chấm, sửa câu hỏi, hoãn điểm, chấm tự luận
+         ├─ Chấm theo luật: trắc nghiệm, trả lời ngắn, tự luận theo từ khóa
+         ├─ Nắm vững: độ chính xác có trọng số theo độ gần
+         ├─ Lịch ôn: độ bền trí nhớ của từng điểm, hàng đợi ôn
+         └─ Bước tiếp theo: câu đang chờ → ôn đến hạn → điểm chưa nắm vững
+   ▼
+PostgreSQL: learning_paths (state), assessments
+```
+
+## 2. Thành phần
+
+| Thành phần | Việc |
+|---|---|
+| Chấm | So câu trả lời với đáp án lưu sẵn; phân loại lỗi thô (bỏ trống hay làm sai) |
+| Nắm vững | Mức nắm vững 0..1 từ các câu đã chấm của một điểm |
+| Lịch ôn | Cập nhật độ bền trí nhớ sau mỗi câu, tính hạn ôn, dựng hàng đợi ôn |
+| Lựa chọn | Đọc người học chọn phương án nào; bản câu hỏi được phép hiện (không có đáp án) |
+| Sổ chấm | Các câu đã chấm của một lộ trình, trong bộ nhớ, theo thứ tự ghi |
+| Câu hỏi | Đặt, ghi câu trả lời, chấm, sửa, hoãn, chấm tự luận |
+| Bước tiếp theo | Thêm câu đang chờ, ôn đến hạn, điểm hoãn |
+| Kho lộ trình | Chạy thay đổi có sổ chấm; đọc các câu đã chấm của một lộ trình |
+
+## 3. Dữ liệu
+
+Trong `learning_paths.state` thêm:
+
+| Trường | Ý nghĩa |
+|---|---|
+| `active_question` | Câu đang chờ trả lời: đề, loại, lựa chọn, đáp án, giải thích, độ khó; trạng thái (đã đặt, đang hiện cho người học, đã trả lời); câu trả lời đã giữ; cuộc trò chuyện và lượt đặt câu |
+| `repetition_states` | Theo từng điểm: độ bền, độ khó, khả năng nhớ, số lần ôn, số lần quên, hạn ôn kế tiếp |
+| `review_queue` | Mọi điểm đã có lịch, nguy cơ quên cao nhất trước |
+| `deferred_objectives` | Điểm người học xin để sau, kèm ghi chú |
+| `desired_retention` | Mức nhớ lịch ôn nhắm tới, 0,9 |
+
+Mỗi câu đã chấm là một dòng `assessments`:
+
+- `kind`: `quiz` (lần đầu chấm điểm đó), `review` (điểm đã có lịch ôn), `qualitative` (chấm phần tự giải thích).
+- `result`: `correct`, `incorrect`; tự luận chưa đạt là `partial`.
+- `question`: mã câu, học phần, đề, loại, các lựa chọn, đáp án, giải thích, độ khó, câu trả lời được chấm (trắc nghiệm là nhãn phương án).
+- `detail`: lượt, chất lượng (0..1, dùng cho lịch ôn), số câu đã làm ở điểm đó, loại lỗi, đã hủy và lý do, đã sửa đáp án.
+
+Lỗi đang mở không lưu riêng: một câu hỏi có lỗi mở khi lần trả lời cuối của nó (không tính lần đã hủy) là sai.
+
+## 4. Luồng chính
+
+**Đặt câu và chấm.** Gia sư đặt câu: câu vào `active_question`, đáp án ở lại máy chủ.
+Người học trả lời ở lượt sau; câu trả lời được giữ ngay khi tới, trước khi gia sư đọc.
+Chấm: so theo luật, thêm một dòng `assessments`, tính lại nắm vững của điểm, cập nhật
+lịch ôn, dựng lại hàng đợi ôn, xóa câu đang chờ. Mọi việc trong một giao dịch, dưới khóa
+của lộ trình.
+
+**Nắm vững.** Lấy tối đa 5 câu gần nhất của điểm, trọng số 0,5 · 0,7 · 0,85 · 0,95 · 1,0
+(câu mới nặng hơn). Một câu tối đa 0,5, hai câu tối đa 0,8. Điểm ghi nhớ và quy trình cần
+0,9. Điểm khái niệm và thiết kế chấm bằng phần tự giải thích: đạt hay chưa.
+
+**Lịch ôn.** Mỗi điểm có độ bền trí nhớ (số ngày tới khi khả năng nhớ còn `e^-1`). Trả
+lời đúng làm độ bền tăng, càng tăng khi ôn đúng hạn và khi đã sắp quên; trả lời sai làm
+độ bền giảm và hạn ôn gần lại. Hạn ôn là lúc khả năng nhớ dự kiến rơi xuống mức nhắm tới.
+Làm lại trong vòng 6 giờ không tính là một lần nhớ lại mới. Câu đúng sau khi đã sai câu
+đó tính là bằng chứng yếu hơn (chất lượng 0,6 thay vì 1).
+
+**Bước tiếp theo.** Câu đang chờ trả lời trước hết; rồi điểm đến hạn ôn có nguy cơ quên
+cao nhất; rồi điểm đầu tiên theo thứ tự dàn ý chưa nắm vững. Điểm hoãn chỉ quay lại khi
+không còn gì khác.
+
+**Sửa câu hỏi.** Câu hỏi sai đề thì hủy: các dòng của nó không tính nữa, nắm vững và lịch
+ôn của điểm tính lại từ các dòng còn lại. Đáp án sai thì sửa: chấm lại các câu trả lời
+đã có theo đáp án mới rồi tính lại.
+
+**Dàn ý đổi.** Điểm bị bỏ khỏi dàn ý thì các dòng `assessments`, lịch ôn, hoãn của nó bị
+xóa; câu đang chờ của nó bị bỏ. Điểm chuyển sang học phần khác thì câu đang chờ đi theo.
+
+## 5. Quyết định thiết kế
+
+**Mỗi câu đã chấm là một dòng `assessments`, không nằm trong `state`.** Thiết kế dữ liệu
+đã chốt gom kết quả chấm vào một bảng để tra theo điểm và theo thời gian. Câu đang chờ
+vẫn ở `state` vì nó đổi cùng lúc với bước tiếp theo.
+
+**Lỗi sai suy ra từ các dòng, không lưu thành bản ghi riêng.** Một câu trả lời sai đã là
+một dòng; lưu thêm bản ghi lỗi thì hai nơi phải luôn khớp nhau.
+
+**Nạp cả sổ chấm của lộ trình dưới khóa, ghi lại trong cùng giao dịch.** Phần lõi viết
+thuần trên dữ liệu trong bộ nhớ nên kiểm thử không cần database, và nắm vững, lịch ôn
+không bao giờ lệch với các dòng đã ghi. Một lộ trình có vài trăm câu, nạp cả là đủ nhanh.
+
+**Chấm bằng luật, câu trả lời không qua mô hình.** Đáp án lưu ở máy chủ khi đặt câu, nên
+mô hình không phải nhớ lại và không thể tự cho đúng. Chấm trả lời ngắn và tự luận bằng
+luật còn thô; cải tiến ở giai đoạn 3.
+
+**Câu trắc nghiệm không đọc ra đúng một phương án thì không chấm.** Người học gõ "tại sao
+B sai?" là đang hỏi, không phải chọn B; chấm câu đó là sai sẽ làm giảm nắm vững oan.
+Câu gõ tay được đọc bằng tiếng Anh và tiếng Việt ("chọn C", "đáp án là A").
+
+**Chấm lại cùng một câu trả về kết quả cũ.** Lượt có thể chạy lại; chấm hai lần sẽ đếm
+một câu trả lời thành hai.
+
+**Mức nhớ nhắm tới cố định 0,9.** Người học chỉnh ở trang kế hoạch ôn của F10.
+
+**Không có bản ghi theo từng màn khác.** Chỉ cuộc trò chuyện của lộ trình chấm câu hỏi,
+nên lịch ôn không ghi nguồn của từng lần chấm.
+
+## 6. Kiểm thử
+
+- Chấm ba loại câu, phân loại lỗi, công thức nắm vững.
+- Đọc phương án từ câu gõ tay tiếng Anh, tiếng Việt; câu hỏi lại không tính là chọn.
+- Khoảng ôn theo loại điểm, độ bền sau đúng và sai, làm lại trong ngày, hàng đợi ôn; chạy lại từ các dòng ra đúng trạng thái.
+- Bước tiếp theo: câu đang chờ, ôn đến hạn, điểm hoãn.
+- Đặt, giữ, chấm, chấm lại, hủy, sửa đáp án, hoãn, tự luận, dàn ý đổi.
+- Với database: dòng `assessments` ghi cùng `state`, thay đổi lỗi không ghi gì, tài khoản khác không đọc được, điểm rời dàn ý mang theo dòng của nó.
+
+## 7. Giới hạn
+
+- Chưa có công cụ của gia sư và thẻ câu hỏi; phần này chỉ là lõi và lưu trữ.
+- Chấm trả lời ngắn, tự luận theo luật nên dễ sai với cách diễn đạt khác.
