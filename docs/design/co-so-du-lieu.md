@@ -207,7 +207,7 @@ nối.
 | goal | text | Mục tiêu học |
 | status | text | `active` hoặc `archived` |
 | state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
-| revision | int | Tăng mỗi lần ghi; chỉ ghi khi revision khớp, tránh hai lượt ghi đè nhau |
+| revision | int | Tăng mỗi lần ghi; thay đổi gửi kèm revision lúc đọc thì bị từ chối khi không còn khớp, tránh ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
 
 `assessments`: mỗi câu trả lời đã chấm là một dòng; là căn cứ để xét nắm vững và
