@@ -42,7 +42,7 @@ PostgreSQL: learning_paths (state), assessments
 | Kế hoạch ôn (lõi) | Dựng lại hàng đợi ôn tại lúc đọc, không lưu: hạn ôn, đến hạn chưa, nguy cơ quên, khả năng nhớ, số lần quên, có lỗi sai chưa sửa |
 | Mức ghi nhớ (lõi) | Đổi mục tiêu của cả lộ trình (70–99%); với từng điểm giữ độ bền, tính lại khoảng ôn từ lần xếp lịch gần nhất; dựng lại hàng đợi ôn |
 | Đổi mức ghi nhớ | API nhận mức mới, ghi trong giao dịch khóa dòng lộ trình |
-| Khung kế hoạch ôn | Trên trang lộ trình, dưới dàn ý: chọn mức ghi nhớ, số bài đến hạn, danh sách bài ôn, nút ôn ngay từng điểm |
+| Khung kế hoạch ôn | Trên trang lộ trình, dưới dàn ý: chọn mức ghi nhớ, số bài đến hạn, danh sách bài ôn, tên điểm mở chi tiết điểm, nút ôn ngay từng điểm |
 | Nút chính trang lộ trình | Có bài đến hạn thì là "Bắt đầu ôn", mở cuộc mới ở chế độ Ôn |
 | Dải bài đến hạn | Trên danh sách lộ trình, khi có bài đến hạn: tổng số bài, số lộ trình, nút vào thẳng buổi ôn của lộ trình đầu tiên |
 
@@ -137,8 +137,8 @@ không làm lệch lịch.
 mục tiêu, số lần quên, có lỗi sai chưa sửa. Câu lý do do phần lõi soạn chỉ có tiếng Anh, nên màn
 không dùng.
 
-**Tên điểm trong kế hoạch ôn chưa mở chi tiết điểm.** Chi tiết một điểm (các lần làm, lỗi sai)
-thuộc phần theo dõi tiến độ; tới đó tên điểm sẽ mở khung chi tiết. Nút ôn ngay vẫn dùng được.
+**Tên điểm trong kế hoạch ôn mở chi tiết điểm, nút ▶ mở buổi ôn.** Xem vì sao một điểm cần ôn
+và ôn ngay là hai việc khác nhau; chi tiết điểm ghi ở `docs/design/F11-theo-doi-tien-do.md`.
 
 **Có bài đến hạn thì nút chính của trang lộ trình mở buổi ôn, không mở cuộc gần nhất.** Bài
 đến hạn là việc nên làm trước; một cuộc riêng ở chế độ Ôn giữ buổi ôn tách khỏi buổi học.
