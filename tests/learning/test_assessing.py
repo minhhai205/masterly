@@ -13,6 +13,7 @@ from masterly.learning.assessing import (
     defer_objective,
     grade_question,
     mark_question_awaiting,
+    point_report,
     record_qualitative,
     record_question_answer,
     register_question,
@@ -311,3 +312,49 @@ def test_the_review_plan_puts_due_points_first_and_marks_open_mistakes():
 
     later = review_plan(state, ledger, now=START)
     assert [row["due"] for row in later].count(False) >= 1
+
+
+def test_a_point_report_shows_every_counted_answer_its_mistakes_and_its_review():
+    state, ledger = _state(), AssessmentLedger()
+    assert point_report(state, ledger, "nope") is None
+    fresh = point_report(state, ledger, "mem", now=START)
+    assert (fresh["status"], fresh["gate"], fresh["threshold"]) == ("new", "quantitative", 0.9)
+    assert fresh["attempts"] == [] and fresh["review"] is None and fresh["errors"] == []
+
+    _ask_and_grade(state, ledger, _short("q1"), "wrong guess", now=START)
+    _ask_and_grade(state, ledger, _short("q1"), "photosynthesis", now=START + DAY)
+    _ask_and_grade(state, ledger, _short("q2"), "wrong", now=START + 2 * DAY)
+    repair_question(state, ledger, "q2", action="void", reason="Bad question")
+    report = point_report(state, ledger, "mem", now=START + 3 * DAY)
+    assert report["status"] == "learning" and report["module_name"]
+    assert [(a["answer"], a["correct"]) for a in report["attempts"]] == [
+        ("wrong guess", False),
+        ("photosynthesis", True),
+    ]
+    assert report["attempts"][0]["prompt"] == "What makes sugar from light?"
+    assert (report["answered_count"], report["correct_count"]) == (2, 1)
+    assert report["errors"] == [
+        {
+            "question_id": "q1",
+            "prompt": "What makes sugar from light?",
+            "error_type": report["attempts"][0]["error_type"],
+            "retries": 1,
+            "cleared": True,
+            "at": START,
+        }
+    ]
+    review = report["review"]
+    assert review["stability"] > 0 and 0 <= review["retrievability"] <= 1
+    assert review["desired_retention"] == 0.9
+
+
+def test_a_point_report_keeps_the_tutors_account_of_an_explanation():
+    state, ledger = _state(), AssessmentLedger()
+    record_qualitative(state, ledger, "con", passed=True, evidence="Clear, own words", now=START)
+    report = point_report(state, ledger, "con", now=START)
+    assert (report["gate"], report["mastered"], report["mastery"]) == ("qualitative", True, 1.0)
+    assert [(a["kind"], a["answer"], a["correct"]) for a in report["attempts"]] == [
+        ("qualitative", "Clear, own words", True)
+    ]
+    assert report["answered_count"] == 0 and report["errors"] == []
+

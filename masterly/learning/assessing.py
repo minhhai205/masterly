@@ -27,9 +27,13 @@ from masterly.learning.models import (
 from masterly.learning.pending import is_readable_choice_answer, resolve_choice_submission
 from masterly.learning.policy import (
     QUALITATIVE_TYPES,
+    display_mastery,
     find_knowledge_point,
+    gate_kind,
+    gate_threshold,
     is_mastered,
     next_objective,
+    objective_status,
 )
 from masterly.learning.scheduler import (
     ReviewInputs,
@@ -523,6 +527,96 @@ def defer_objective(state: PathState, kp_id: str = "", *, note: str = "") -> dic
     return {"knowledge_point_id": target_id, "note": text, "abandoned_question": abandoned}
 
 
+# -- one point, in full -------------------------------------------------------
+
+
+def point_report(
+    state: PathState, ledger: AssessmentLedger, kp_id: str, *, now: float | None = None
+) -> dict[str, Any] | None:
+    """Everything known about one point: its gate, every counted answer, its review.
+
+    The map stays thin because the tutor reads it every turn; this is read only
+    when the learner opens a point. Answers taken back are left out. ``None``
+    when *kp_id* is not on the path.
+    """
+    kp, module_id, module_name = find_knowledge_point(state, kp_id)
+    if kp is None:
+        return None
+    moment = time.time() if now is None else now
+    rows = sorted(ledger.counted(kp_id), key=lambda row: row.created_at)
+    attempts = [
+        {
+            "id": row.id,
+            "kind": row.kind,
+            "prompt": row.prompt,
+            "question_type": row.question_type,
+            "answer": row.user_answer,
+            "result": row.result,
+            "correct": row.is_correct,
+            "error_type": row.error_type,
+            "corrected": row.corrected,
+            "at": row.created_at,
+        }
+        for row in rows
+    ]
+    answered = [row for row in rows if row.graded_by_question]
+    by_question: dict[str, list[Assessment]] = {}
+    for row in answered:
+        if row.question_id:
+            by_question.setdefault(row.question_id, []).append(row)
+    errors = []
+    for question_rows in by_question.values():
+        wrong = [index for index, row in enumerate(question_rows) if not row.is_correct]
+        if not wrong:
+            continue
+        last_wrong = question_rows[wrong[-1]]
+        errors.append(
+            {
+                "question_id": last_wrong.question_id,
+                "prompt": last_wrong.prompt,
+                "error_type": last_wrong.error_type,
+                "retries": len(question_rows) - wrong[0] - 1,
+                "cleared": question_rows[-1].is_correct,
+                "at": question_rows[wrong[0]].created_at,
+            }
+        )
+    review = next(
+        (item for item in review_plan(state, ledger, now=moment) if item["knowledge_point_id"] == kp_id),
+        None,
+    )
+    repetition = state.repetition_states.get(kp_id)
+    return {
+        "id": kp.id,
+        "name": kp.name,
+        "type": kp.type.value,
+        "module_id": module_id,
+        "module_name": module_name,
+        "status": objective_status(state, kp),
+        "gate": gate_kind(kp),
+        "mastered": is_mastered(state, kp),
+        "mastery": round(display_mastery(state, kp), 3),
+        "threshold": round(gate_threshold(kp.type), 3),
+        "deferred": kp_id in state.deferred_objectives,
+        "attempts": attempts,
+        "answered_count": len(answered),
+        "correct_count": sum(1 for row in answered if row.is_correct),
+        "errors": errors,
+        "review": (
+            {
+                "due_at": review["due_at"],
+                "due": review["due"],
+                "retrievability": review["retrievability"],
+                "forgetting_risk": review["forgetting_risk"],
+                "desired_retention": review["desired_retention"],
+                "lapse_count": review["lapse_count"],
+                "stability": round(repetition.stability, 2),
+            }
+            if review is not None and repetition is not None
+            else None
+        ),
+    }
+
+
 # -- explanations ------------------------------------------------------------
 
 
@@ -599,6 +693,7 @@ __all__ = [
     "review_plan",
     "set_desired_retention",
     "recompute_objective",
+    "point_report",
     "record_qualitative",
     "record_question_answer",
     "register_question",

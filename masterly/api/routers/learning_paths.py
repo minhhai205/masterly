@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.learning import policy
-from masterly.learning.assessing import review_plan, set_desired_retention
+from masterly.learning.assessing import point_report, review_plan, set_desired_retention
 from masterly.learning.ledger import AssessmentLedger
 from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETENTION
 from masterly.learning.edits import (
@@ -225,6 +225,19 @@ async def get_path(path_id: str):
     if record is None:
         raise HTTPException(status_code=404, detail="Learning path not found")
     return path_payload(record, AssessmentLedger(await store.assessments(path_id)))
+
+
+@router.get("/{path_id}/points/{kp_id}")
+async def get_point(path_id: str, kp_id: str):
+    """One knowledge point in full: its gate, every counted answer, its review."""
+    store = get_path_store()
+    record = await store.get(path_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Learning path not found")
+    report = point_report(record.state, AssessmentLedger(await store.assessments(path_id)), kp_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Knowledge point not found")
+    return {"revision": record.revision, "point": report}
 
 
 @router.put("/{path_id}/review-settings")

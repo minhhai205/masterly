@@ -26,7 +26,7 @@ import {
 } from "@/features/learning/api";
 import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
-import { ModuleOutline } from "./ModuleOutline";
+import { ModuleOutline, pointAnchor } from "./ModuleOutline";
 import { PathTitle } from "./PathTitle";
 import { ProfileCard } from "./ProfileCard";
 import { ReviewPlan } from "./ReviewPlan";
@@ -45,6 +45,7 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [editing, setEditing] = useState(false);
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState("");
+  const [selectedPoint, setSelectedPoint] = useState<string | null>(null);
 
   if (state === "not_found" || state === "error") {
     return (
@@ -260,7 +261,16 @@ export function PathPage({ pathId }: { pathId: string }) {
             <div className="flex min-w-0 flex-col gap-5">
               <section>
                 <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
-                <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+                <ModuleOutline
+                  map={path.map}
+                  nextId={path.next.knowledge_point_id}
+                  selection={{
+                    pathId,
+                    revision: path.revision,
+                    selectedId: selectedPoint,
+                    onSelect: setSelectedPoint,
+                  }}
+                />
               </section>
               <ReviewPlan
                 pathId={pathId}
@@ -269,6 +279,15 @@ export function PathPage({ pathId }: { pathId: string }) {
                 saving={savingTarget}
                 error={targetError}
                 onRetentionChange={(value) => void changeTarget(value)}
+                onOpenPoint={(pointId) => {
+                  setSelectedPoint(pointId);
+                  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById(pointAnchor(pointId))
+                      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }),
+                  );
+                }}
               />
             </div>
           )}

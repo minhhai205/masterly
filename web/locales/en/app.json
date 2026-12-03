@@ -45,10 +45,12 @@
   "{{count}} conversations_one": "{{count}} conversation",
   "{{count}} messages_one": "{{count}} message",
   "{{count}} modules_one": "{{count}} module",
+  "{{count}} retries_one": "1 retry",
   "{{reviews}} reviews are due across {{count}} paths_one": "{{reviews}} reviews are due on 1 path",
   "forgotten {{count}} times_other": "forgotten {{count}} times",
   "{{count}} conversations_other": "{{count}} conversations",
   "{{count}} messages_other": "{{count}} messages",
   "{{count}} modules_other": "{{count}} modules",
+  "{{count}} retries_other": "{{count}} retries",
   "{{reviews}} reviews are due across {{count}} paths_other": "{{reviews}} reviews are due across {{count}} paths"
 }
