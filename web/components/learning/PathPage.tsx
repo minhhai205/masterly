@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  LayoutGrid,
+  List,
   ListTree,
   Loader2,
   PencilRuler,
@@ -29,7 +31,8 @@ import {
 } from "@/features/learning/api";
 import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
-import { ModuleOutline, pointAnchor } from "./ModuleOutline";
+import { ModuleOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
+import { PathBoard } from "./PathBoard";
 import { PathTitle } from "./PathTitle";
 import { ProfileCard } from "./ProfileCard";
 import { ReviewPlan } from "./ReviewPlan";
@@ -59,6 +62,7 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState("");
   const [selectedPoint, setSelectedPoint] = useState<string | null>(null);
+  const [view, setView] = useState<"outline" | "board">("outline");
   const [resetting, setResetting] = useState<"idle" | "confirm" | "busy">("idle");
   const [resetError, setResetError] = useState("");
 
@@ -133,6 +137,13 @@ export function PathPage({ pathId }: { pathId: string }) {
     } finally {
       setSavingTarget(false);
     }
+  };
+
+  const selection: PointSelection = {
+    pathId,
+    revision: path.revision,
+    selectedId: selectedPoint,
+    onSelect: setSelectedPoint,
   };
 
   const startOver = async () => {
@@ -305,17 +316,41 @@ export function PathPage({ pathId }: { pathId: string }) {
           ) : (
             <div className="flex min-w-0 flex-col gap-5">
               <section>
-                <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
-                <ModuleOutline
-                  map={path.map}
-                  nextId={path.next.knowledge_point_id}
-                  selection={{
-                    pathId,
-                    revision: path.revision,
-                    selectedId: selectedPoint,
-                    onSelect: setSelectedPoint,
-                  }}
-                />
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-[12px] font-semibold">{t("Outline")}</h2>
+                  <div className="flex items-center gap-0.5 rounded-lg bg-[var(--muted)] p-0.5">
+                    {(
+                      [
+                        ["outline", List, t("Outline")],
+                        ["board", LayoutGrid, t("Board")],
+                      ] as const
+                    ).map(([value, Icon, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setView(value)}
+                        aria-pressed={view === value}
+                        className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
+                          view === value
+                            ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
+                            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        }`}
+                      >
+                        <Icon size={14} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {view === "outline" ? (
+                  <ModuleOutline
+                    map={path.map}
+                    nextId={path.next.knowledge_point_id}
+                    selection={selection}
+                  />
+                ) : (
+                  <PathBoard map={path.map} selection={selection} />
+                )}
               </section>
               <ReviewPlan
                 pathId={pathId}
@@ -325,6 +360,7 @@ export function PathPage({ pathId }: { pathId: string }) {
                 error={targetError}
                 onRetentionChange={(value) => void changeTarget(value)}
                 onOpenPoint={(pointId) => {
+                  setView("outline");
                   setSelectedPoint(pointId);
                   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
                   requestAnimationFrame(() =>

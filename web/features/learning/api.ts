@@ -361,5 +361,8 @@ export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") 
  */
 export const reviewRoute = (pathId: string, pointId = "") =>
   `/paths/${pathId}/sessions/new?mode=review&start=1${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
+/** A new conversation that opens in study and asks to be taught *pointId*. */
+export const studyPointRoute = (pathId: string, pointId: string) =>
+  `/paths/${pathId}/sessions/new?mode=study&start=1&point=${encodeURIComponent(pointId)}`;
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;
