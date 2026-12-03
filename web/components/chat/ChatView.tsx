@@ -23,7 +23,8 @@ import {
   visiblePath,
   type ChatMessage,
 } from "@/features/chat/conversation";
-import { openCard, type CardReply } from "@/features/chat/steps";
+import { QuestionCardsContext, type QuestionCards } from "@/features/chat/question-cards";
+import { openCard, questionOutcomes, type CardReply } from "@/features/chat/steps";
 import { useAttachments } from "@/features/chat/useAttachments";
 import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
@@ -264,6 +265,30 @@ export function ChatView({
         }
       : undefined;
 
+  // Question cards: what became of each, and answering the newest one, which
+  // starts the next turn. An answer arrives in a later turn than its card.
+  const questionCards = useMemo<QuestionCards>(() => {
+    const allSteps = [...path.flatMap((message) => message.steps ?? []), ...(steps ?? [])];
+    const sent = new Map<string, { answer?: string }>();
+    for (const message of path) {
+      if (message.card) sent.set(message.card.questionId, { answer: message.card.answer });
+    }
+    const posed = allSteps.filter((step) => step.tool === "mastery_quiz" && step.question);
+    const ask = (questionId: string, content: string, answer?: string) => {
+      if (!chat.ask(id, content, [], undefined, { questionId, answer })) return false;
+      following.current = true;
+      return true;
+    };
+    return {
+      outcomes: questionOutcomes(allSteps),
+      sent,
+      latest: posed.at(-1)?.question?.question_id,
+      canSend: !busy && !offline && !conversation?.archived,
+      answer: (questionId, text) => ask(questionId, text, text),
+      skip: (questionId) => ask(questionId, t("Let's skip this question.")),
+    };
+  }, [path, steps, busy, offline, conversation?.archived, chat, id, t]);
+
   const send = () => {
     const content = draft.trim();
     if (!content) return;
@@ -433,63 +458,65 @@ export function ChatView({
     );
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={scroller}
-          data-chat-scroller
-          onScroll={measure}
-          className="h-full overflow-y-auto [container-type:size] [overflow-anchor:none]"
-        >
+    <QuestionCardsContext.Provider value={questionCards}>
+      <div className="flex h-full flex-col">
+        <div className="relative min-h-0 flex-1">
           <div
-            ref={content}
-            className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6"
+            ref={scroller}
+            data-chat-scroller
+            onScroll={measure}
+            className="h-full overflow-y-auto [container-type:size] [overflow-anchor:none]"
           >
-            {load === "loading" && !conversation && (
-              <p role="status" className="text-center text-sm text-[var(--muted-foreground)]">
-                {t("Loading…")}
-              </p>
-            )}
-            {shown.slice(0, exchangeIndex).map(row)}
-            {(exchangeIndex < shown.length || hasLive) && (
-              <div
-                ref={exchange}
-                className={
-                  exchangeIndex < shown.length ? "min-h-[calc(100cqh-3.5rem)] space-y-6" : "space-y-6"
-                }
-              >
-                {shown.slice(exchangeIndex, exchangeIndex + 1).map(row)}
+            <div
+              ref={content}
+              className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6"
+            >
+              {load === "loading" && !conversation && (
+                <p role="status" className="text-center text-sm text-[var(--muted-foreground)]">
+                  {t("Loading…")}
+                </p>
+              )}
+              {shown.slice(0, exchangeIndex).map(row)}
+              {(exchangeIndex < shown.length || hasLive) && (
                 <div
-                  className={exchangeIndex < shown.length ? "min-h-[60cqh] space-y-6" : "space-y-6"}
+                  ref={exchange}
+                  className={
+                    exchangeIndex < shown.length ? "min-h-[calc(100cqh-3.5rem)] space-y-6" : "space-y-6"
+                  }
                 >
-                  {shown.slice(exchangeIndex + 1).map(row)}
-                  {hasLive && (
-                    <LiveAnswer
-                      key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
-                      text={finishing ? finishing.content : text}
-                      steps={finishing ? finishing.steps : steps}
-                      sources={finishing ? sources.get(finishing.id) : liveSources}
-                      cardActions={cardActions}
-                      onShown={finishing ? settled : undefined}
-                    />
-                  )}
+                  {shown.slice(exchangeIndex, exchangeIndex + 1).map(row)}
+                  <div
+                    className={exchangeIndex < shown.length ? "min-h-[60cqh] space-y-6" : "space-y-6"}
+                  >
+                    {shown.slice(exchangeIndex + 1).map(row)}
+                    {hasLive && (
+                      <LiveAnswer
+                        key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
+                        text={finishing ? finishing.content : text}
+                        steps={finishing ? finishing.steps : steps}
+                        sources={finishing ? sources.get(finishing.id) : liveSources}
+                        cardActions={cardActions}
+                        onShown={finishing ? settled : undefined}
+                      />
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
+          {!atBottom && (
+            <button
+              type="button"
+              onClick={() => toBottom("smooth")}
+              aria-label={t("Scroll to the latest")}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--card)] p-2 shadow-md"
+            >
+              <ArrowDown size={16} />
+            </button>
+          )}
         </div>
-        {!atBottom && (
-          <button
-            type="button"
-            onClick={() => toBottom("smooth")}
-            aria-label={t("Scroll to the latest")}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--card)] p-2 shadow-md"
-          >
-            <ArrowDown size={16} />
-          </button>
-        )}
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
       </div>
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
-    </div>
+    </QuestionCardsContext.Provider>
   );
 }

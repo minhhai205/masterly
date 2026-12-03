@@ -32,11 +32,47 @@ export interface PathMap {
 }
 
 export interface NextStep {
-  action: "probe" | "teach" | "practice" | "assess" | "complete";
+  action: "answer_pending" | "review" | "probe" | "teach" | "practice" | "assess" | "complete";
   module_name: string;
   knowledge_point_id: string;
   knowledge_point_name: string;
   reason: string;
+  /** On `answer_pending`: the conversation the open question was posed in. */
+  session_id?: string;
+}
+
+/** What a conversation of a path is doing: designing, learning or reviewing. */
+export type LearningMode = "outline" | "study" | "review";
+export const LEARNING_MODES: LearningMode[] = ["outline", "study", "review"];
+/** Modes that cannot be entered yet: review comes with the review plan. */
+export const UNAVAILABLE_MODES = new Set<LearningMode>(["review"]);
+
+export function asLearningMode(value: unknown): LearningMode {
+  return LEARNING_MODES.includes(value as LearningMode) ? (value as LearningMode) : "outline";
+}
+
+/** Why the mode was not changed, in the words the server gave. */
+export class ModeRefused extends Error {}
+
+/** Change what a conversation of the path is doing. */
+export async function setSessionMode(
+  pathId: string,
+  sessionId: string,
+  mode: LearningMode,
+): Promise<void> {
+  const response = await apiFetch(
+    apiUrl(`${BASE}/${encodeURIComponent(pathId)}/sessions/${encodeURIComponent(sessionId)}/mode`),
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    },
+  );
+  if (response.status === 409) {
+    const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+    throw new ModeRefused(typeof body.detail === "string" ? body.detail : "");
+  }
+  await json(response);
 }
 
 export interface LearnerProfile {
@@ -214,6 +250,8 @@ export function announcePathsChanged(): void {
 }
 
 export const pathRoute = (id: string) => `/paths/${id}`;
-export const newSessionRoute = (pathId: string) => `/paths/${pathId}/sessions/new`;
+/** A new conversation on the path; it opens to design the outline unless told otherwise. */
+export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") =>
+  `/paths/${pathId}/sessions/new${mode === "outline" ? "" : `?mode=${mode}`}`;
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;

@@ -2,8 +2,21 @@
 
 from __future__ import annotations
 
-from masterly.learning.models import KnowledgeType, LearnerProfile, PathState
+import time
+
+from masterly.learning.models import (
+    ActiveQuestion,
+    DeferredObjective,
+    KnowledgeType,
+    LearnerProfile,
+    PathState,
+    PendingOption,
+    PendingQuestion,
+    RepetitionState,
+    ReviewTask,
+)
 from masterly.learning.policy import (
+    due_reviews,
     is_mastered,
     map_summary,
     next_objective,
@@ -87,3 +100,83 @@ def test_the_display_name_prefers_the_paths_own():
     assert path_display_name(state) == "Foundations"
     assert path_display_name(PathState(), "Learn calculus") == "Learn calculus"
     assert map_summary(PathState(name="X"))["name"] == "X"
+
+
+def _task(kp_id: str, *, due_at: float, priority: int = 2, risk: float = 0.0, reason: str = ""):
+    return ReviewTask(
+        id=f"review_{kp_id}",
+        knowledge_point_id=kp_id,
+        knowledge_type=KnowledgeType.MEMORY,
+        due_at=due_at,
+        priority=priority,
+        state=RepetitionState(next_review_at=due_at),
+        forgetting_risk=risk,
+        reason=reason,
+    )
+
+
+def test_a_pending_question_comes_first_without_its_answer():
+    state = _state(
+        active_question=ActiveQuestion(
+            question=PendingQuestion(
+                question_id="q1",
+                knowledge_point_id="p1",
+                prompt="Pick the blue option",
+                question_type="choice",
+                expected_answer="B",
+                options=[
+                    PendingOption(label="A", body="red"),
+                    PendingOption(label="B", body="blue"),
+                ],
+            ),
+            session_id="s1",
+        ),
+        review_queue=[_task("m1", due_at=time.time() - 10)],
+    )
+    step = next_objective(state).to_dict()
+    assert step["action"] == "answer_pending"
+    assert step["knowledge_point_id"] == "p1" and step["session_id"] == "s1"
+    assert step["pending_question"]["options"][1] == {"id": "B", "label": "B", "body": "blue"}
+    assert "expected_answer" not in step["pending_question"]
+
+
+def test_a_due_review_beats_new_ground_but_a_future_one_does_not():
+    now = time.time()
+    state = _state(mastery_levels={"m1": 0.95}, review_queue=[_task("m1", due_at=now - 10)])
+    step = next_objective(state, now=now)
+    assert (step.action, step.knowledge_point_id, step.forgetting_risk) == ("review", "m1", 0.0)
+
+    state.review_queue = [_task("m1", due_at=now + 3600)]
+    assert next_objective(state, now=now).knowledge_point_id == "c1"
+
+
+def test_due_reviews_go_by_forgetting_risk_before_priority():
+    now = time.time()
+    state = _state(
+        review_queue=[
+            _task("m1", due_at=now - 10, priority=1, risk=0.2),
+            _task("p1", due_at=now - 10, priority=5, risk=0.85, reason="retrievability 40%."),
+        ]
+    )
+    assert [t.knowledge_point_id for t in due_reviews(state, now=now)] == ["p1", "m1"]
+    step = next_objective(state, now=now)
+    assert step.knowledge_point_id == "p1" and step.forgetting_risk == 0.85
+    assert "retrievability" in step.reason
+    assert map_summary(state, now=now)["due_reviews"] == 2
+
+
+def test_a_deferred_point_waits_until_nothing_else_is_open():
+    now = time.time()
+    state = _state(
+        deferred_objectives={"m1": DeferredObjective(knowledge_point_id="m1", note="later")},
+        review_queue=[_task("m1", due_at=now - 10)],
+    )
+    assert next_objective(state, now=now).knowledge_point_id == "c1"
+    assert not is_mastered(state, state.modules[0].knowledge_points[0])
+    point = map_summary(state)["modules"][0]["knowledge_points"][0]
+    assert point["deferred"] is True and point["status"] == "new"
+
+    state.qualitative_mastery["c1"] = True
+    state.mastery_levels["p1"] = 0.95
+    step = next_objective(state, now=now)
+    assert (step.action, step.knowledge_point_id) == ("probe", "m1")

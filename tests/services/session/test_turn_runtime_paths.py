@@ -154,3 +154,156 @@ def test_a_path_question_cannot_name_a_conversation_as_well():
     assert parse_command({**base, "path_id": "p1"}).path_id == "p1"
     with pytest.raises(ValidationError):
         parse_command({**base, "path_id": "p1", "session_id": "s1"})
+
+
+async def _study_with_a_question(runtime, store, path_id):
+    """A study conversation with a choice question open on its card."""
+    from masterly.learning.assessing import register_question
+    from masterly.learning.edits import build_outline
+    from masterly.learning.models import KnowledgeType, PendingOption, PendingQuestion
+    from tests.learning.helpers import kp, module
+
+    paths = LearningPathStore(store.account_id)
+    await paths.mutate(
+        path_id,
+        lambda state: build_outline(state, path_id, [module(kp("mem", type=KnowledgeType.MEMORY))]),
+    )
+    first = await runtime.start_turn("Start", path_id=path_id)
+    await _finish(runtime, first["id"])
+    session_id = first["session_id"]
+    await store.update_session_preferences(session_id, {"learning_mode": "study"})
+    question = PendingQuestion(
+        question_id="q1",
+        knowledge_point_id="mem",
+        prompt="Thủ đô?",
+        question_type="choice",
+        expected_answer="A",
+        explanation="Hà Nội.",
+        options=[PendingOption(label="A", body="Hà Nội"), PendingOption(label="B", body="Huế")],
+    )
+    await paths.mutate(
+        path_id, lambda state: register_question(state, question, session_id=session_id)
+    )
+    return paths, session_id
+
+
+def test_a_card_answer_is_graded_before_the_tutor_starts(scripted):
+    async def scenario(runtime, store, path_id):
+        paths, session_id = await _study_with_a_question(runtime, store, path_id)
+        turn = await runtime.start_turn(
+            "A", session_id=session_id, card_answer={"question_id": "q1", "text": "A"}
+        )
+        events = await _finish(runtime, turn["id"])
+        context = scripted.seen[-1]
+        grade = context.metadata["question_card_grade"]
+        assert grade["is_correct"] and grade["result"]["correct_body"] == "Hà Nội"
+        results = [e for e in events if e["type"] == "tool_result"]
+        assert results[0]["metadata"]["tool_metadata"]["mastery_grade"]["question_id"] == "q1"
+        assert [e["type"] for e in events].index("tool_call") < [e["type"] for e in events].index(
+            "content"
+        )
+        [row] = await paths.assessments(path_id)
+        assert row.session_id == session_id and row.turn_id == turn["id"]
+        question = (await store.get_messages(session_id))[-2]
+        assert question["metadata"]["mastery_answer"] == {"question_id": "q1", "text": "A"}
+
+    scripted(scenario)
+
+
+def test_a_declined_card_is_dropped_before_the_tutor_starts(scripted):
+    async def scenario(runtime, store, path_id):
+        paths, session_id = await _study_with_a_question(runtime, store, path_id)
+        stale = await runtime.start_turn(
+            "Skip", session_id=session_id, card_skip={"question_id": "other"}
+        )
+        await _finish(runtime, stale["id"])
+        assert (await paths.get(path_id)).state.active_question is not None
+        turn = await runtime.start_turn(
+            "Skip", session_id=session_id, card_skip={"question_id": "q1"}
+        )
+        await _finish(runtime, turn["id"])
+        assert scripted.seen[-1].metadata["question_card_skip"]["skipped"]
+        assert (await paths.get(path_id)).state.active_question is None
+        assert await paths.assessments(path_id) == []
+
+    scripted(scenario)
+
+
+def test_a_turn_that_ends_on_a_card_alone_is_completed(scripted, monkeypatch):
+    async def card_only(context):
+        scripted.seen.append(context)
+        context.metadata["learning_path_turn"] = {"card_ever_posted": True}
+        yield StreamEvent(type=StreamEventType.DONE, metadata={"status": "completed"})
+
+    async def scenario(runtime, store, path_id):
+        monkeypatch.setattr(orchestrator, "run_turn", card_only)
+        turn = await runtime.start_turn("Quiz me", path_id=path_id)
+        await _finish(runtime, turn["id"])
+        assert (await store.get_turn(turn["id"]))["status"] == "completed"
+        answer = (await store.get_messages(turn["session_id"]))[-1]
+        assert answer["role"] == "assistant" and answer["content"] == ""
+
+    scripted(scenario)
+
+
+def test_a_card_answer_names_its_question():
+    base = {"protocol_version": "1.0", "type": "start_turn", "content": "A", "session_id": "s1"}
+    command = parse_command({**base, "mastery_answer": {"question_id": "q1", "text": "A"}})
+    assert command.mastery_answer.question_id == "q1"
+    for bad in ({"question_id": "", "text": "A"}, {"question_id": "q1"}, {"text": "A"}):
+        with pytest.raises(ValidationError):
+            parse_command({**base, "mastery_answer": bad})
+    assert parse_command({**base, "mastery_skip": {"question_id": "q1"}}).mastery_skip
+
+
+def test_a_new_conversation_opens_in_the_mode_asked_for_when_it_can(scripted):
+    async def scenario(runtime, store, path_id):
+        from masterly.learning.edits import build_outline
+        from masterly.learning.models import KnowledgeType
+        from tests.learning.helpers import kp, module
+
+        empty = await runtime.start_turn("Học", path_id=path_id, learning_mode="study")
+        await _finish(runtime, empty["id"])
+        session = await store.get_session(empty["session_id"])
+        assert session["preferences"]["learning_mode"] == "outline"
+
+        paths = LearningPathStore(store.account_id)
+        await paths.mutate(
+            path_id,
+            lambda state: build_outline(
+                state, path_id, [module(kp("mem", type=KnowledgeType.MEMORY))]
+            ),
+        )
+        study = await runtime.start_turn("Học", path_id=path_id, learning_mode="study")
+        await _finish(runtime, study["id"])
+        opened = await store.get_session(study["session_id"])
+        assert opened["preferences"]["learning_mode"] == "study"
+        assert scripted.seen[-1].metadata["learning_mode"] == "study"
+        review = await runtime.start_turn("Ôn", path_id=path_id, learning_mode="review")
+        await _finish(runtime, review["id"])
+        opened = await store.get_session(review["session_id"])
+        assert opened["preferences"]["learning_mode"] == "outline"
+
+    scripted(scenario)
+
+
+def test_a_mode_the_tutor_switched_to_is_announced(scripted, monkeypatch):
+    async def switching(context):
+        scripted.seen.append(context)
+        context.metadata["learning_mode"] = "study"
+        context.metadata["learning_mode_changed"] = True
+        yield StreamEvent(
+            type=StreamEventType.CONTENT,
+            content="Mình chuyển sang Học.",
+            metadata={"call_id": "r1", "call_kind": "agent_loop_round"},
+        )
+        yield StreamEvent(type=StreamEventType.DONE, metadata={"status": "completed"})
+
+    async def scenario(runtime, store, path_id):
+        monkeypatch.setattr(orchestrator, "run_turn", switching)
+        turn = await runtime.start_turn("Bắt đầu học", path_id=path_id)
+        events = await _finish(runtime, turn["id"])
+        meta = [e for e in events if e["type"] == "session_meta"]
+        assert meta[0]["metadata"] == {"learning_mode": "study"}
+
+    scripted(scenario)
