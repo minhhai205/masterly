@@ -133,7 +133,7 @@ Kiểm thử:
 6. Bấm "Bỏ qua câu này" → câu bị bỏ, gia sư chuyển sang câu khác.
 7. Điểm khái niệm → gia sư nhờ tự giải thích rồi báo đạt hay chưa.
 8. Nói "câu này sai đáp án" → gia sư sửa câu hỏi; nói "để điểm này sau" → điểm bị hoãn, gia sư sang điểm khác.
-9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ; nút "Ôn" bị khóa.
+9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ.
 10. Tải lại trang → các thẻ đã trả lời vẫn hiện kết quả, chỉ thẻ mới nhất còn trả lời được.
 
 ## F10 – Ôn tập theo lịch
