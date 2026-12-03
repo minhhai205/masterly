@@ -7,9 +7,12 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  LayoutGrid,
+  List,
   ListTree,
   Loader2,
   PencilRuler,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -19,19 +22,32 @@ import {
   announcePathsChanged,
   deletePath,
   newSessionRoute,
+  PathBusy,
   renamePath,
+  resetPath,
   reviewRoute,
   sessionRoute,
   setRecallTarget,
 } from "@/features/learning/api";
 import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
-import { ModuleOutline } from "./ModuleOutline";
+import { ModuleOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
+import { PathBoard } from "./PathBoard";
 import { PathTitle } from "./PathTitle";
 import { ProfileCard } from "./ProfileCard";
 import { ReviewPlan } from "./ReviewPlan";
 import { SessionList } from "./SessionList";
 import { usePath, usePathSessions } from "./usePath";
+
+/** Why the next step is what it is, by its kind. */
+const NEXT_REASONS: Record<string, string> = {
+  probe: "Start with a quick check: if you already know it, you move on.",
+  teach: "Learn this knowledge point first, then check that it is understood.",
+  practice: "Keep practising until you clear the mastery gate reliably.",
+  assess: "Explain it in your own words; that is what clears this point.",
+  review: "It is due for review, before it starts to fade.",
+  answer_pending: "Your tutor is waiting for your answer to a question.",
+};
 
 /** One learning path: where it stands, its outline, its conversations, its learner. */
 export function PathPage({ pathId }: { pathId: string }) {
@@ -45,6 +61,10 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [editing, setEditing] = useState(false);
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState("");
+  const [selectedPoint, setSelectedPoint] = useState<string | null>(null);
+  const [view, setView] = useState<"outline" | "board">("outline");
+  const [resetting, setResetting] = useState<"idle" | "confirm" | "busy">("idle");
+  const [resetError, setResetError] = useState("");
 
   if (state === "not_found" || state === "error") {
     return (
@@ -119,6 +139,31 @@ export function PathPage({ pathId }: { pathId: string }) {
     }
   };
 
+  const selection: PointSelection = {
+    pathId,
+    revision: path.revision,
+    selectedId: selectedPoint,
+    onSelect: setSelectedPoint,
+  };
+
+  const startOver = async () => {
+    setResetting("busy");
+    setResetError("");
+    try {
+      setPath(await resetPath(pathId));
+      setSelectedPoint(null);
+      announcePathsChanged();
+      setResetting("idle");
+    } catch (error) {
+      setResetError(
+        error instanceof PathBusy
+          ? t("The tutor is answering in one of this path's conversations. Try again when it has finished.")
+          : t("Could not start the path over. Try again."),
+      );
+      setResetting("confirm");
+    }
+  };
+
   const remove = async () => {
     setDeleting(true);
     try {
@@ -156,6 +201,21 @@ export function PathPage({ pathId }: { pathId: string }) {
               <ListTree size={14} />
               <span className="hidden sm:inline">{t("Edit the outline")}</span>
             </button>
+            {!noOutline && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetError("");
+                  setResetting("confirm");
+                }}
+                aria-label={t("Start over")}
+                title={t("Start over")}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >
+                <RotateCcw size={14} />
+                <span className="hidden sm:inline">{t("Start over")}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -225,11 +285,8 @@ export function PathPage({ pathId }: { pathId: string }) {
               <p className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">
                 {noOutline
                   ? t("This path has no outline yet. The tutor designs it with you in a conversation.")
-                  : path.next.knowledge_point_name
-                    ? t("{{module}} · the outline is ready, {{count}} knowledge points", {
-                        module: path.next.module_name,
-                        count: total,
-                      })
+                  : path.next.knowledge_point_name && NEXT_REASONS[path.next.action]
+                    ? `${path.next.module_name} · ${t(NEXT_REASONS[path.next.action])}`
                     : t("You have mastered the whole outline.")}
               </p>
             </div>
@@ -259,8 +316,41 @@ export function PathPage({ pathId }: { pathId: string }) {
           ) : (
             <div className="flex min-w-0 flex-col gap-5">
               <section>
-                <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
-                <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-[12px] font-semibold">{t("Outline")}</h2>
+                  <div className="flex items-center gap-0.5 rounded-lg bg-[var(--muted)] p-0.5">
+                    {(
+                      [
+                        ["outline", List, t("Outline")],
+                        ["board", LayoutGrid, t("Board")],
+                      ] as const
+                    ).map(([value, Icon, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setView(value)}
+                        aria-pressed={view === value}
+                        className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
+                          view === value
+                            ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
+                            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        }`}
+                      >
+                        <Icon size={14} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {view === "outline" ? (
+                  <ModuleOutline
+                    map={path.map}
+                    nextId={path.next.knowledge_point_id}
+                    selection={selection}
+                  />
+                ) : (
+                  <PathBoard map={path.map} selection={selection} />
+                )}
               </section>
               <ReviewPlan
                 pathId={pathId}
@@ -269,6 +359,16 @@ export function PathPage({ pathId }: { pathId: string }) {
                 saving={savingTarget}
                 error={targetError}
                 onRetentionChange={(value) => void changeTarget(value)}
+                onOpenPoint={(pointId) => {
+                  setView("outline");
+                  setSelectedPoint(pointId);
+                  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById(pointAnchor(pointId))
+                      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }),
+                  );
+                }}
               />
             </div>
           )}
@@ -335,6 +435,46 @@ export function PathPage({ pathId }: { pathId: string }) {
           {deleteFailed && (
             <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
               {t("Could not delete the learning path. Try again.")}
+            </p>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={resetting !== "idle"}
+        onClose={() => (resetting === "busy" ? undefined : setResetting("idle"))}
+        width="sm"
+        title={t("Start this path over?")}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={resetting === "busy"}
+              onClick={() => setResetting("idle")}
+              className="h-9 rounded-lg px-3 text-sm hover:bg-[var(--accent)]"
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={resetting === "busy"}
+              onClick={() => void startOver()}
+              className="h-9 rounded-lg bg-[var(--primary)] px-3 text-sm font-medium text-[var(--primary-foreground)] disabled:opacity-50"
+            >
+              {resetting === "busy" ? t("Starting over…") : t("Start over")}
+            </button>
+          </div>
+        }
+      >
+        <div className="px-5 py-4">
+          <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+            {t(
+              "The outline and its knowledge points stay. Mastery, every graded answer, the open question and the review schedule are cleared. Conversations stay.",
+            )}
+          </p>
+          {resetError && (
+            <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
+              {resetError}
             </p>
           )}
         </div>

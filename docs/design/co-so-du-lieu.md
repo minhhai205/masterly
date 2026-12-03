@@ -361,7 +361,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F08 Lập lộ trình | `learning_paths`, `sessions` | `messages`, `documents`, `notes` |
 | F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
 | F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |
-| F11 Theo dõi tiến độ lộ trình | `learning_paths` | `assessments` |
+| F11 Theo dõi tiến độ lộ trình | `learning_paths`, `assessments` (học lại từ đầu) | |
 | F14 Ghi chép trong lúc học | `notes` | |
 
 ## 7. Chạy cơ sở dữ liệu khi phát triển

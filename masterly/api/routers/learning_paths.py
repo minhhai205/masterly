@@ -13,7 +13,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.learning import policy
-from masterly.learning.assessing import review_plan, set_desired_retention
+from masterly.learning.assessing import (
+    point_report,
+    reset_progress,
+    review_plan,
+    set_desired_retention,
+)
 from masterly.learning.ledger import AssessmentLedger
 from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETENTION
 from masterly.learning.edits import (
@@ -225,6 +230,40 @@ async def get_path(path_id: str):
     if record is None:
         raise HTTPException(status_code=404, detail="Learning path not found")
     return path_payload(record, AssessmentLedger(await store.assessments(path_id)))
+
+
+@router.get("/{path_id}/points/{kp_id}")
+async def get_point(path_id: str, kp_id: str):
+    """One knowledge point in full: its gate, every counted answer, its review."""
+    store = get_path_store()
+    record = await store.get(path_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Learning path not found")
+    report = point_report(record.state, AssessmentLedger(await store.assessments(path_id)), kp_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Knowledge point not found")
+    return {"revision": record.revision, "point": report}
+
+
+@router.post("/{path_id}/reset")
+async def reset_path(path_id: str):
+    """Learn the path again from the start: the outline stays, the progress goes.
+
+    Refused with 409 (``path_busy``) while one of its conversations is being
+    answered, since that turn may be grading an answer on it.
+    """
+
+    def start_over(state: PathState, ledger: AssessmentLedger) -> AssessmentLedger:
+        reset_progress(state, ledger)
+        return ledger
+
+    try:
+        record, ledger = await get_path_store().assess(path_id, start_over, unless_answering=True)
+    except PathNotFound as exc:
+        raise HTTPException(status_code=404, detail="Learning path not found") from exc
+    except PathAnswering as exc:
+        raise HTTPException(status_code=409, detail="path_busy") from exc
+    return path_payload(record, ledger)
 
 
 @router.put("/{path_id}/review-settings")

@@ -16,7 +16,7 @@ const VISIBLE = 5;
  * When each mastered point comes back, and how much the learner wants to keep.
  *
  * Due points lead, the one most likely to be forgotten first; the rest follow
- * by date. Each opens a review of that point alone.
+ * by date. A name opens the point's detail; the play button a review of it alone.
  */
 export function ReviewPlan({
   pathId,
@@ -25,6 +25,7 @@ export function ReviewPlan({
   saving,
   error,
   onRetentionChange,
+  onOpenPoint,
 }: {
   pathId: string;
   reviews: PathReview[];
@@ -32,6 +33,7 @@ export function ReviewPlan({
   saving: boolean;
   error: string;
   onRetentionChange: (value: number) => void;
+  onOpenPoint: (pointId: string) => void;
 }) {
   const { t } = useTranslation();
   const { language } = useAppShell();
@@ -111,9 +113,14 @@ export function ReviewPlan({
                 className={`shrink-0 ${review.due ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"}`}
               />
               <div className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-medium text-[var(--foreground)]">
+                <button
+                  type="button"
+                  onClick={() => onOpenPoint(review.knowledge_point_id)}
+                  title={t("Show the details of {{name}}", { name: review.knowledge_point_name })}
+                  className="block max-w-full truncate text-left text-xs font-medium text-[var(--foreground)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
+                >
                   {review.knowledge_point_name}
-                </span>
+                </button>
                 <span className="text-[11px] text-[var(--muted-foreground)]">
                   {review.due ? t("Ready now") : formatRelative(review.due_at, language)}
                   <span className="ml-2">

@@ -154,6 +154,62 @@ export async function getPath(id: string): Promise<LearningPath> {
   return json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`)));
 }
 
+/** One counted answer on a point: to a question, or an explanation the tutor judged. */
+export interface PointAttempt {
+  id: string;
+  kind: "quiz" | "review" | "qualitative";
+  prompt: string;
+  question_type: string;
+  answer: string;
+  result: "correct" | "incorrect" | "partial";
+  correct: boolean;
+  error_type: string;
+  corrected: boolean;
+  at: number;
+}
+
+/** A question answered wrong at least once; `cleared` once its last answer was right. */
+export interface PointMistake {
+  question_id: string;
+  prompt: string;
+  error_type: string;
+  retries: number;
+  cleared: boolean;
+  at: number;
+}
+
+export interface PointReport {
+  id: string;
+  name: string;
+  type: KnowledgeType;
+  module_id: string;
+  module_name: string;
+  status: PointStatus;
+  gate: "quantitative" | "qualitative";
+  mastered: boolean;
+  mastery: number;
+  threshold: number;
+  deferred: boolean;
+  attempts: PointAttempt[];
+  answered_count: number;
+  correct_count: number;
+  errors: PointMistake[];
+  review: {
+    due_at: number;
+    due: boolean;
+    retrievability: number;
+    forgetting_risk: number;
+    desired_retention: number;
+    lapse_count: number;
+    stability: number;
+  } | null;
+}
+
+export async function getPoint(pathId: string, pointId: string): Promise<PointReport> {
+  const url = `${BASE}/${encodeURIComponent(pathId)}/points/${encodeURIComponent(pointId)}`;
+  return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
+}
+
 /** A file uploaded for the path, or a past conversation (copied as it reads now). */
 export interface SourceChoice {
   kind: "file" | "chat";
@@ -250,6 +306,18 @@ export async function setRecallTarget(id: string, desiredRetention: number): Pro
   );
 }
 
+/** Refused (409) while one of the path's conversations is being answered. */
+export class PathBusy extends Error {}
+
+/** Learn the path again: the outline stays, progress, answers and reviews go. */
+export async function resetPath(id: string): Promise<LearningPath> {
+  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/reset`), {
+    method: "POST",
+  });
+  if (response.status === 409) throw new PathBusy();
+  return json(response);
+}
+
 export async function deletePath(id: string): Promise<void> {
   await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
 }
@@ -293,5 +361,8 @@ export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") 
  */
 export const reviewRoute = (pathId: string, pointId = "") =>
   `/paths/${pathId}/sessions/new?mode=review&start=1${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
+/** A new conversation that opens in study and asks to be taught *pointId*. */
+export const studyPointRoute = (pathId: string, pointId: string) =>
+  `/paths/${pathId}/sessions/new?mode=study&start=1&point=${encodeURIComponent(pointId)}`;
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;
