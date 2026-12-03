@@ -90,6 +90,8 @@ interface ChatContextValue {
   regenerate: (id: string) => boolean;
   /** Answer the next questions with this model; null for the group's default. */
   setModel: (id: string, model: ModelChoice | null) => void;
+  /** What a conversation on a path is doing, as saved or as a new one opens. */
+  setLearningMode: (id: string, mode: string) => void;
   stop: (id: string) => void;
   /** Answer the card the conversation waits on. */
   reply: (id: string, reply: CardReply) => boolean;
@@ -342,7 +344,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             : {}),
         ...(isNew(id)
           ? onPath
-            ? { path_id: onPath }
+            ? {
+                path_id: onPath,
+                ...(conversation.learningMode ? { learning_mode: conversation.learningMode } : {}),
+              }
             : {}
           : { session_id: id, parent_message_id: parentId }),
       });
@@ -368,6 +373,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     (id: string, model: ModelChoice | null) => {
       const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       update(id, { ...conversation, model, modelReset: false });
+    },
+    [update],
+  );
+
+  const setLearningMode = useCallback(
+    (id: string, learningMode: string) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
+      if (conversation.learningMode === learningMode) return;
+      update(id, { ...conversation, learningMode });
     },
     [update],
   );
@@ -468,6 +482,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       setModel,
+      setLearningMode,
       stop,
       reply,
       select,
@@ -487,6 +502,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       setModel,
+      setLearningMode,
       stop,
       reply,
       select,

@@ -5,7 +5,12 @@ import { ArrowRight, Loader2, MessageCircle, Plus, Radio } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
-import { newSessionRoute, sessionRoute, type PathSession } from "@/features/learning/api";
+import {
+  newSessionRoute,
+  sessionRoute,
+  type LearningMode,
+  type PathSession,
+} from "@/features/learning/api";
 import { formatDate } from "@/lib/datetime";
 
 /** The conversations of a path; the panel scrolls inside itself. */
@@ -14,8 +19,11 @@ export function SessionList({
   sessions,
   failed,
   onRetry,
+  newMode = "outline",
 }: {
   pathId: string;
+  /** What a new conversation opens to do. */
+  newMode?: LearningMode;
   sessions: PathSession[] | null;
   failed: boolean;
   onRetry: () => void;
@@ -27,7 +35,7 @@ export function SessionList({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--secondary)] px-4 py-2.5">
         <h2 className="text-[12px] font-semibold text-[var(--foreground)]">{t("Conversations")}</h2>
         <Link
-          href={newSessionRoute(pathId)}
+          href={newSessionRoute(pathId, newMode)}
           prefetch={false}
           aria-label={t("New conversation on this path")}
           title={t("New conversation on this path")}

@@ -78,6 +78,23 @@ export function PathPage({ pathId }: { pathId: string }) {
   const noOutline = total === 0;
   const latest = sessions.sessions?.[0];
   const designHref = latest ? sessionRoute(pathId, latest.id) : `${newSessionRoute(pathId)}?start=1`;
+  // The next step of learning: the conversation holding an open question, else
+  // the latest one, else a new one that opens to study.
+  const continuation =
+    path.next.action === "answer_pending" ? path.next.session_id || latest?.id : latest?.id;
+  const learnHref = continuation
+    ? sessionRoute(pathId, continuation)
+    : newSessionRoute(pathId, "study");
+  const learnLabel =
+    path.next.action === "answer_pending"
+      ? t("Answer in the original conversation")
+      : path.next.action === "teach"
+        ? t("Learn this knowledge point")
+        : path.next.action === "complete"
+          ? t("Keep exploring")
+          : latest
+            ? t("Continue learning")
+            : t("Begin the first knowledge point");
 
   const remove = async () => {
     setDeleting(true);
@@ -195,12 +212,12 @@ export function PathPage({ pathId }: { pathId: string }) {
             </div>
           </div>
           <Link
-            href={designHref}
+            href={noOutline ? designHref : learnHref}
             prefetch={false}
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
           >
-            <PencilRuler size={15} />
-            {noOutline ? t("Design the outline with the tutor") : t("Change the outline with the tutor")}
+            {noOutline && <PencilRuler size={15} />}
+            {noOutline ? t("Design the outline with the tutor") : learnLabel}
             <ArrowRight size={14} />
           </Link>
         </section>
@@ -230,6 +247,7 @@ export function PathPage({ pathId }: { pathId: string }) {
                 sessions={sessions.sessions}
                 failed={sessions.failed}
                 onRetry={() => void sessions.reload()}
+                newMode={noOutline ? "outline" : "study"}
               />
             </div>
           </div>

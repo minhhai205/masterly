@@ -64,6 +64,8 @@ export interface Conversation {
   modelReset?: boolean;
   /** The learning path the conversation belongs to; its tutor answers it. */
   pathId?: string | null;
+  /** On a path: what the conversation is doing (outline, study, review). */
+  learningMode?: string;
 }
 
 const ROOT = "root";
@@ -198,7 +200,13 @@ export function confirmQuestion(
 /** Apply one event of the conversation's turn; events already applied change nothing. */
 export function applyEvent(conversation: Conversation, event: TurnEvent): Conversation {
   if (event.type === "session_meta") {
-    return event.metadata.title ? { ...conversation, title: event.metadata.title } : conversation;
+    const { title, learning_mode: learningMode } = event.metadata;
+    if (!title && !learningMode) return conversation;
+    return {
+      ...conversation,
+      ...(title ? { title } : {}),
+      ...(learningMode ? { learningMode } : {}),
+    };
   }
   const turn = conversation.turn;
   if (!turn || turn.id !== event.turn_id || event.seq <= turn.lastSeq) return conversation;
