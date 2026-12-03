@@ -245,3 +245,36 @@ def test_graded_answers_are_saved_with_the_state_and_leave_with_their_point(owne
         assert [r.knowledge_point_id for r in await store.assessments(made.id)] == ["con"]
 
     run(work)
+
+
+def test_starting_over_clears_the_answers_and_waits_for_the_path_to_be_answered(owner):
+    from masterly.learning.assessing import grade_question, register_question, reset_progress
+    from masterly.learning.models import PendingQuestion
+    from masterly.services.learning_paths import PathAnswering
+
+    store = LearningPathStore(owner.id)
+    chats = ChatStore(owner.id)
+    question = PendingQuestion(
+        question_id="q1", knowledge_point_id="mem", prompt="?", expected_answer="Huế"
+    )
+
+    async def work():
+        made = await store.create("Goal", PathState())
+        await store.mutate(made.id, lambda state: build_outline(state, made.id, [module(kp("mem"))]))
+        await store.mutate(made.id, lambda state: register_question(state, question))
+        await store.assess(made.id, lambda state, ledger: grade_question(state, ledger, answer="Huế"))
+        assert len(await store.assessments(made.id)) == 1
+
+        session = await chats.create_session(path_id=made.id)
+        turn = await chats.begin_turn(session["id"], "learning_path")
+        with pytest.raises(PathAnswering):
+            await store.assess(made.id, reset_progress, unless_answering=True)
+        await chats.transition_turn(turn["id"], "completed")
+
+        record, _ = await store.assess(made.id, reset_progress, unless_answering=True)
+        assert record.state.mastery_levels == {} and record.state.review_queue == []
+        assert len(record.state.modules) == 1
+        assert await store.assessments(made.id) == []
+
+    run(work)
+
