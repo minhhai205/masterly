@@ -75,7 +75,8 @@ Một lộ trình trả về có thêm:
 ## 4. Luồng chính
 
 **Vào chế độ Ôn.** Người học bấm nút Ôn, hoặc nói với gia sư là muốn ôn; gia sư đổi chế độ bằng
-công cụ như với hai chế độ còn lại. Cuộc trò chuyện mới mở thẳng ở chế độ Ôn khi được yêu cầu.
+công cụ như với hai chế độ còn lại. Các nút ôn ở trang lộ trình và danh sách lộ trình mở thẳng
+một cuộc mới ở chế độ Ôn (xem "Vào buổi ôn từ các màn").
 
 **Một buổi ôn.**
 
@@ -117,11 +118,12 @@ mở ra để củng cố. Chặn ở công cụ thay vì chỉ dặn trong lờ
 **Vào chế độ Ôn không cần có bài đến hạn.** Hạn ôn là lời nhắc, không phải điều kiện; người học
 luôn được ôn lại điều mình đã nắm vững.
 
-**Chế độ Học vẫn hỏi bài ôn đến hạn trước điểm mới,** thay vì chờ người học chuyển sang Ôn. Người học hay chỉ bấm học
-tiếp; để bài ôn chờ tới khi họ tự mở chế độ Ôn thì điểm đó bị quên dần, và đặc tả yêu cầu ôn trước nội dung mới.
+**Chế độ Học vẫn hỏi bài ôn đến hạn trước điểm mới,** thay vì chờ người học chuyển sang Ôn.
+Người học hay chỉ bấm học tiếp; để bài ôn chờ tới khi họ tự mở chế độ Ôn thì điểm đó bị quên
+dần, và đặc tả yêu cầu ôn trước nội dung mới.
 
-**Gia sư đọc được hạn ôn của từng điểm và lần ôn tới,** không chỉ số bài đến hạn. Đặc tả yêu cầu báo lần ôn tiếp theo khi ôn xong; không có số liệu thì
-gia sư chỉ có thể đoán. Số ngày còn lại được tính sẵn để gia sư nói theo ngày, không phải đọc
+**Gia sư đọc được hạn ôn của từng điểm và lần ôn tới,** không chỉ số bài đến hạn. Đặc tả
+yêu cầu báo lần ôn tiếp theo khi ôn xong; không có số liệu thì gia sư chỉ có thể đoán. Số ngày còn lại được tính sẵn để gia sư nói theo ngày, không phải đọc
 mốc thời gian.
 
 **Kế hoạch ôn tính tại lúc đọc, không lưu.** Nguy cơ quên và khả năng nhớ đổi theo thời gian;

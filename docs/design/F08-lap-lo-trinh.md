@@ -20,7 +20,7 @@ Backend (FastAPI)
    │     nguồn của lộ trình đứng đầu bảng đính kèm của mỗi lượt;
    │     mỗi lộ trình một lượt tại một thời điểm
    ├─ Gia sư: vòng trả lời của F04 với lời dẫn riêng
-   │     ├─ Chế độ của cuộc trò chuyện: lập dàn ý (F08), học, ôn (F09)
+   │     ├─ Chế độ của cuộc trò chuyện: lập dàn ý (F08), học (F09), ôn (F10)
    │     └─ Công cụ: xem lộ trình, ghi hồ sơ, dựng dàn ý, sửa một phần
    │        (cùng các công cụ của chat: hỏi lại, đọc đính kèm, tìm web)
    ├─ Đặt tên lộ trình: mô hình cho việc nền
