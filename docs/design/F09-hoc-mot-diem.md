@@ -25,7 +25,8 @@ Backend (FastAPI)
    ├─ Kho lộ trình: khóa dòng learning_paths, nạp các dòng assessments của lộ trình,
    │     chạy thay đổi, ghi cả hai trong một giao dịch
    └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
-         ├─ Câu hỏi: đặt câu, ghi câu trả lời, chấm, sửa câu hỏi, hoãn điểm, chấm tự luận
+         ├─ Câu hỏi: đặt câu, ghi câu trả lời, chấm, sửa câu hỏi, hoãn điểm,
+         │     chấm phần tự giải thích
          ├─ Chấm theo luật: trắc nghiệm, trả lời ngắn, tự luận theo từ khóa
          ├─ Nắm vững: độ chính xác có trọng số theo độ gần
          ├─ Lịch ôn: độ bền trí nhớ của từng điểm, hàng đợi ôn
@@ -43,7 +44,7 @@ PostgreSQL: learning_paths (state), assessments
 | Lịch ôn | Cập nhật độ bền trí nhớ sau mỗi câu, tính hạn ôn, dựng hàng đợi ôn |
 | Lựa chọn | Đọc người học chọn phương án nào; bản câu hỏi được phép hiện (không có đáp án) |
 | Sổ chấm | Các câu đã chấm của một lộ trình, trong bộ nhớ, theo thứ tự ghi |
-| Câu hỏi | Đặt, ghi câu trả lời, chấm, sửa, hoãn, chấm tự luận |
+| Câu hỏi | Đặt, ghi câu trả lời, chấm, sửa, hoãn, chấm phần tự giải thích |
 | Bước tiếp theo | Thêm câu đang chờ, ôn đến hạn, điểm hoãn |
 | Kho lộ trình | Chạy thay đổi có sổ chấm; đọc các câu đã chấm của một lộ trình |
 | Công cụ đặt câu | Kiểm đề và phương án, xáo phương án, đặt câu, trả về thẻ |
@@ -71,8 +72,8 @@ Trong `learning_paths.state` thêm:
 
 Mỗi câu đã chấm là một dòng `assessments`:
 
-- `kind`: `quiz` (lần đầu chấm điểm đó), `review` (điểm đã có lịch ôn), `qualitative` (chấm phần tự giải thích).
-- `result`: `correct`, `incorrect`; tự luận chưa đạt là `partial`.
+- `kind`: `quiz` (điểm chưa có lịch ôn), `review` (điểm đã có lịch ôn), `qualitative` (chấm phần tự giải thích).
+- `result`: `correct`, `incorrect`; phần tự giải thích chưa đạt là `partial`.
 - `question`: mã câu, học phần, đề, loại, các lựa chọn, đáp án, giải thích, độ khó, câu trả lời được chấm (trắc nghiệm là nhãn phương án).
 - `detail`: lượt, chất lượng (0..1, dùng cho lịch ôn), số câu đã làm ở điểm đó, loại lỗi, đã hủy và lý do, đã sửa đáp án.
 
@@ -105,8 +106,9 @@ thúc ở đó. Câu đang chờ mà gia sư đặt câu khác thì thẻ cũ đ
 đầu, mang câu trả lời và mã câu hỏi. Trước khi gia sư chạy, bộ chạy lượt chấm ngay: so theo
 luật, thêm một dòng `assessments`, tính lại nắm vững, cập nhật lịch ôn, xóa câu đang chờ,
 tất cả trong một giao dịch dưới khóa của lộ trình. Thẻ hiện ngay đúng/sai, đáp án, giải
-thích; gia sư được báo kết quả và chỉ nhận xét, dạy tiếp. Bấm "Bỏ qua câu này" thì câu
-đang chờ bị bỏ, không tính. Người học cũng có thể trả lời bằng ô nhập thường; khi đó gia
+thích; gia sư được báo kết quả và chỉ nhận xét, dạy tiếp. Câu tự viết cho câu trắc nghiệm
+mà không đọc ra đúng một phương án thì không chấm; gia sư hỏi lại. Bấm "Bỏ qua câu này" thì
+câu đang chờ bị bỏ, không tính. Người học cũng có thể trả lời bằng ô nhập thường; khi đó gia
 sư tự gọi công cụ chấm.
 
 **Nắm vững.** Lấy tối đa 5 câu gần nhất của điểm, trọng số 0,5 · 0,7 · 0,85 · 0,95 · 1,0
@@ -131,9 +133,9 @@ lại. Một điểm chỉ được chấm một lần trong một lượt.
 bị bỏ, bước tiếp theo chuyển sang điểm khác. Điểm hoãn không tính là nắm vững và quay lại khi
 không còn điểm nào khác; trả lời một câu hỏi về điểm đó thì nó hết hoãn.
 
-**Sửa câu hỏi.** Người học báo câu hỏi sai thì gia sư sửa. Câu hỏi sai đề thì hủy: các dòng của nó không tính nữa, nắm vững và lịch
-ôn của điểm tính lại từ các dòng còn lại. Đáp án sai thì sửa: chấm lại các câu trả lời
-đã có theo đáp án mới rồi tính lại.
+**Sửa câu hỏi.** Người học báo câu hỏi sai thì gia sư sửa. Câu hỏi sai đề thì hủy: các dòng
+của nó không tính nữa, nắm vững và lịch ôn của điểm tính lại từ các dòng còn lại. Đáp án
+sai thì sửa: chấm lại các câu trả lời đã có theo đáp án mới rồi tính lại.
 
 **Dàn ý đổi.** Điểm bị bỏ khỏi dàn ý thì các dòng `assessments`, lịch ôn, hoãn của nó bị
 xóa; câu đang chờ của nó bị bỏ. Điểm chuyển sang học phần khác thì câu đang chờ đi theo.
@@ -205,7 +207,7 @@ trình mở chế độ Học.
 độ khi người học yêu cầu.
 
 **Công cụ đặt câu, chấm, bỏ câu chỉ dùng ở chế độ Học và Ôn.** Lúc lập dàn ý chưa có gì để
-kiểm tra. Ở chế độ Ôn, giới hạn chỉ hỏi điểm đến hạn làm cùng chế độ Ôn ở F10.
+kiểm tra. Ở chế độ Ôn, giới hạn chỉ hỏi điểm đã nắm vững làm cùng chế độ Ôn ở F10.
 
 **Câu bị bỏ không được lưu lại.** Câu bỏ qua hay hoãn không tính vào nắm vững hay lịch ôn,
 nên không có gì cần tra về sau.
