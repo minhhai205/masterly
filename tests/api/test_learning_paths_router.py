@@ -183,3 +183,27 @@ def test_one_point_in_full(app, needs_db, named):
             "/api/v1/learning-paths/00000000-0000-0000-0000-000000000000/points/x"
         ).status_code == 404
 
+
+def test_starting_a_path_over(app, needs_db, named):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
+        url = f"/api/v1/learning-paths/{path['id']}"
+        outlined = client.put(
+            f"{url}/outline",
+            json={
+                "revision": path["revision"],
+                "modules": [{"name": "Basics", "knowledge_points": [{"name": "Limits"}]}],
+            },
+        ).json()
+        reset = client.post(f"{url}/reset")
+        assert reset.status_code == 200
+        body = reset.json()
+        assert body["revision"] == outlined["revision"] + 1
+        assert body["map"]["modules"][0]["knowledge_points"][0]["status"] == "new"
+        assert body["reviews"] == []
+        assert client.post(
+            "/api/v1/learning-paths/00000000-0000-0000-0000-000000000000/reset"
+        ).status_code == 404
+

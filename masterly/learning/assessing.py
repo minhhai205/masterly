@@ -527,6 +527,25 @@ def defer_objective(state: PathState, kp_id: str = "", *, note: str = "") -> dic
     return {"knowledge_point_id": target_id, "note": text, "abandoned_question": abandoned}
 
 
+# -- starting over -----------------------------------------------------------
+
+
+def reset_progress(state: PathState, ledger: AssessmentLedger) -> None:
+    """Start the path over: the outline stays, everything learned on it goes.
+
+    Mastery, explanations judged, the review schedule, deferred points, the
+    pending question and every graded answer are cleared; the recall target is
+    the learner's setting and stays.
+    """
+    state.mastery_levels = {}
+    state.qualitative_mastery = {}
+    state.repetition_states = {}
+    state.review_queue = []
+    state.deferred_objectives = {}
+    state.active_question = None
+    ledger.remove_points({row.knowledge_point_id for row in ledger.rows()})
+
+
 # -- one point, in full -------------------------------------------------------
 
 
@@ -695,6 +714,7 @@ __all__ = [
     "recompute_objective",
     "point_report",
     "record_qualitative",
+    "reset_progress",
     "record_question_answer",
     "register_question",
     "repair_question",

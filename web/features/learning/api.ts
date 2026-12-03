@@ -306,6 +306,18 @@ export async function setRecallTarget(id: string, desiredRetention: number): Pro
   );
 }
 
+/** Refused (409) while one of the path's conversations is being answered. */
+export class PathBusy extends Error {}
+
+/** Learn the path again: the outline stays, progress, answers and reviews go. */
+export async function resetPath(id: string): Promise<LearningPath> {
+  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/reset`), {
+    method: "POST",
+  });
+  if (response.status === 409) throw new PathBusy();
+  return json(response);
+}
+
 export async function deletePath(id: string): Promise<void> {
   await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
 }

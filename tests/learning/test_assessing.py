@@ -18,6 +18,7 @@ from masterly.learning.assessing import (
     record_question_answer,
     register_question,
     repair_question,
+    reset_progress,
     review_plan,
     set_desired_retention,
 )
@@ -357,4 +358,19 @@ def test_a_point_report_keeps_the_tutors_account_of_an_explanation():
         ("qualitative", "Clear, own words", True)
     ]
     assert report["answered_count"] == 0 and report["errors"] == []
+
+
+def test_starting_over_keeps_the_outline_and_the_recall_target_only():
+    state, ledger = _state(), AssessmentLedger()
+    _ask_and_grade(state, ledger, _short("q1"), "photosynthesis", now=START)
+    record_qualitative(state, ledger, "con", passed=True, now=START)
+    defer_objective(state, "pro")
+    register_question(state, _short("q2"))
+    set_desired_retention(state, ledger, 0.95, now=START)
+    reset_progress(state, ledger)
+    assert [kp.id for kp in state.modules[0].knowledge_points] == ["mem", "con", "pro"]
+    assert state.mastery_levels == {} and state.qualitative_mastery == {}
+    assert state.repetition_states == {} and state.review_queue == []
+    assert state.deferred_objectives == {} and state.active_question is None
+    assert ledger.rows() == [] and state.desired_retention == 0.95
 

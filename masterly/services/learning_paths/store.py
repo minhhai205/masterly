@@ -250,13 +250,17 @@ class LearningPathStore:
         self,
         path_id: str,
         change: Callable[[PathState, AssessmentLedger], T],
+        *,
+        unless_answering: bool = False,
     ) -> tuple[PathRecord, T]:
         """Like :meth:`mutate`, with the path's graded answers to read and change.
 
         What *change* adds to or changes in the ledger is saved with the state,
         in the same transaction.
         """
-        return await self._locked(path_id, change, with_assessments=True)
+        return await self._locked(
+            path_id, change, with_assessments=True, unless_answering=unless_answering
+        )
 
     async def assessments(self, path_id: str) -> list[Assessment]:
         """The graded answers of the path, oldest first; empty for a path not found."""
