@@ -47,22 +47,15 @@ def tool_is_allowed(tool_name: str, mode: Any) -> bool:
     return allowed is None or normalize_mode(mode) in allowed
 
 
-#: Modes that cannot be entered yet: review comes with the review plan.
-UNAVAILABLE_MODES: frozenset[str] = frozenset({REVIEW})
-
-
 def admission_error(mode: Any, *, has_outline: bool) -> str:
     """Why this mode cannot be entered, or ``""``.
 
     One rule for the tutor's ``mastery_mode`` and the learner's buttons alike.
+    Only studying needs something first: an outline. Reviewing is not gated on
+    anything being due — a due date is a reminder, not a permission, and a
+    learner may always go back over what they have mastered.
     """
-    requested = normalize_mode(mode)
-    if requested in UNAVAILABLE_MODES:
-        return (
-            "Review mode is not available yet. Stay in 'study': a due review is "
-            "quizzed there, as mastery_status.next says."
-        )
-    if requested == STUDY and not has_outline:
+    if normalize_mode(mode) == STUDY and not has_outline:
         return (
             "There is no outline to study yet. Stay in 'outline' and design "
             "one with the learner first."
@@ -73,11 +66,7 @@ def admission_error(mode: Any, *, has_outline: bool) -> str:
 def wrong_mode_message(tool_name: str, mode: Any) -> str:
     """Why the call was refused, and the one move that fixes it."""
     allowed = TOOL_MODES.get(tool_name) or frozenset()
-    targets = [
-        candidate
-        for candidate in MODES
-        if candidate in allowed and candidate not in UNAVAILABLE_MODES
-    ]
+    targets = [candidate for candidate in MODES if candidate in allowed]
     current = normalize_mode(mode)
     if not targets:
         return f"{tool_name} cannot run in {current!r}."
@@ -97,7 +86,6 @@ __all__ = [
     "REVIEW",
     "STUDY",
     "TOOL_MODES",
-    "UNAVAILABLE_MODES",
     "admission_error",
     "normalize_mode",
     "tool_is_allowed",

@@ -44,8 +44,6 @@ export interface NextStep {
 /** What a conversation of a path is doing: designing, learning or reviewing. */
 export type LearningMode = "outline" | "study" | "review";
 export const LEARNING_MODES: LearningMode[] = ["outline", "study", "review"];
-/** Modes that cannot be entered yet: review comes with the review plan. */
-export const UNAVAILABLE_MODES = new Set<LearningMode>(["review"]);
 
 export function asLearningMode(value: unknown): LearningMode {
   return LEARNING_MODES.includes(value as LearningMode) ? (value as LearningMode) : "outline";
