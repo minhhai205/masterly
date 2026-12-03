@@ -9,32 +9,81 @@ conversation's mode and the turn are added by the server (``_path_id``,
 from __future__ import annotations
 
 import json
+import logging
+import random
 import re
 from typing import Any
+import uuid
 
+from masterly.capabilities.learning_path.choices import (
+    labelled_options,
+    read_option_objects,
+    strip_echoed_options,
+)
 from masterly.capabilities.learning_path.mode import (
     normalize_mode,
     tool_is_allowed,
     wrong_mode_message,
 )
 from masterly.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
+from masterly.learning.assessing import (
+    QuestionError,
+    UnreadableAnswer,
+    abandon_active_question,
+    grade_question,
+    mark_question_awaiting,
+    register_question,
+)
 from masterly.learning.edits import LEARNER_PROFILE_FIELDS, build_outline, record_learner_profile
 from masterly.learning.models import (
     KnowledgePoint,
     KnowledgeType,
     LearningModule,
     PathState,
+    PendingQuestion,
+    QuestionStatus,
     TopicSourceKind,
 )
 from masterly.learning.naming import provisional_name
-from masterly.learning.policy import is_mastered, map_summary, next_objective, path_display_name
+from masterly.learning.pending import (
+    canonical_labels,
+    has_option_bodies,
+    option_label_intent,
+    parse_options,
+    positional_label,
+    public_pending_question,
+    resolve_answer,
+)
+from masterly.learning.policy import (
+    QUALITATIVE_TYPES,
+    display_mastery,
+    find_knowledge_point,
+    gate_kind,
+    gate_threshold,
+    is_mastered,
+    map_summary,
+    next_objective,
+    path_display_name,
+)
+from masterly.learning.question_card import (
+    GRADE_META_KEY,
+    QUESTION_CARD_KEY,
+    attempt_number,
+    build_grade_result,
+    build_question_card,
+)
 from masterly.learning.relations import ObjectiveRelationError, RelationRefs, normalize_refs
+
+logger = logging.getLogger(__name__)
 
 TUTOR_TOOL_NAMES: tuple[str, ...] = (
     "mastery_status",
     "mastery_profile",
     "mastery_build",
     "mastery_revise",
+    "mastery_quiz",
+    "mastery_grade",
+    "mastery_skip_question",
 )
 
 _ALLOWED_KP_TYPES = {t.value for t in KnowledgeType}
@@ -199,17 +248,45 @@ class MasteryStatusTool(BaseTool):
                 },
                 meta_key="mastery_status",
             )
-        return _json_result(
-            {
-                "status": "active",
-                "path_revision": record.revision,
-                **identity,
-                "next": next_objective(state).to_dict(),
-                "map": map_summary(state, name),
-                **_profile_status(state),
-            },
-            meta_key="mastery_status",
+        payload = {
+            "status": "active",
+            "path_revision": record.revision,
+            **identity,
+            "next": next_objective(state).to_dict(),
+            "map": map_summary(state, name),
+            **_profile_status(state),
+        }
+        pending = _pending_interaction(state)
+        if pending is not None:
+            payload["pending_interaction"] = pending
+        return _json_result(payload, meta_key="mastery_status")
+
+
+def _pending_interaction(state: PathState) -> dict[str, Any] | None:
+    """The open question, with the learner's answer once they gave one."""
+    active = state.active_question
+    if active is None:
+        return None
+    pending: dict[str, Any] = {
+        "question_id": active.question.question_id,
+        "status": active.status.value,
+    }
+    if active.status == QuestionStatus.ANSWERED:
+        # The learner's own words, not the answer key: a restarted turn grades
+        # this instead of asking twice.
+        pending["learner_answer"] = active.user_answer
+    else:
+        # A learner often answers in an ordinary message instead of on the card.
+        pending["instruction"] = (
+            "A question is already open. If the learner has answered it anywhere in "
+            "this conversation — on the card or in an ordinary message — call "
+            "mastery_grade with their answer and this question_id. If they asked you "
+            "something instead, answer that first and leave the question open. Call "
+            "mastery_quiz to put it back in front of them once they are ready — the "
+            "engine holds the original and re-poses it verbatim, so what you pass is "
+            "ignored, and that call ends the turn."
         )
+    return pending
 
 
 class MasteryProfileTool(BaseTool):
@@ -908,18 +985,631 @@ def _revise_points(
     return points, reset_names, rewrite_ids
 
 
+# -- questions ---------------------------------------------------------------
+
+_QUESTION_TYPES = ("choice", "short", "open")
+_DIFFICULTIES = ("easy", "medium", "hard")
+_EXPLANATION_LIMIT = 2000
+
+
+def _session_id(kwargs: dict[str, Any]) -> str:
+    return str(kwargs.get("_session_id") or "").strip()
+
+
+def _turn_id(kwargs: dict[str, Any]) -> str:
+    return str(kwargs.get("_turn_id") or "").strip()
+
+
+def _normalize_difficulty(raw: Any) -> str:
+    """One of easy / medium / hard, or dropped: a wrong label never costs a question."""
+    value = str(raw or "").strip().lower()
+    return value if value in _DIFFICULTIES else ""
+
+
+def _duplicate_option_body(options: dict[str, str]) -> str:
+    """The first option text that appears twice, ignoring case and spacing.
+
+    Two identical options cannot be answered: the learner picks the one they
+    believe is right and is graded wrong for picking its twin.
+    """
+    seen: set[str] = set()
+    for body in options.values():
+        key = "".join(str(body or "").split()).casefold()
+        if not key:
+            continue
+        if key in seen:
+            return body
+        seen.add(key)
+    return ""
+
+
+def _read_choice_options(raw_options: Any) -> list[dict[str, str]]:
+    """The options as sent, in order, as ``[{label, body}]``."""
+    if raw_options is None:
+        return []
+    read = read_option_objects(raw_options)
+    if read is not None:
+        options, unreadable = read
+        if unreadable:
+            raise ValueError(
+                "mastery_quiz.options entries must each be an option — "
+                "{'label': 'A', 'body': 'first answer'} or the string "
+                f"'A: first answer'; got {unreadable[0]!r}."
+            )
+        return labelled_options(options)
+    if not isinstance(raw_options, (list, tuple)):
+        raise ValueError("mastery_quiz.options must be an array of non-empty strings.")
+    if any(not option.strip() for option in raw_options):
+        raise ValueError("mastery_quiz.options must contain only non-empty strings.")
+    texts = [option.strip() for option in raw_options]
+    intended = option_label_intent(texts)
+    if intended is not None and set(intended) != canonical_labels(len(intended)):
+        raise ValueError(
+            f"Choice option labels must run A, B, C… with one option each; got "
+            f"{intended}. Retry mastery_quiz with one full body per label."
+        )
+    return [{"label": label, "body": body} for label, body in parse_options(texts).items()]
+
+
+def _normalize_quiz_contract(
+    raw_question_type: Any, raw_options: Any, expected_answer: str
+) -> tuple[str, list[dict[str, str]], str]:
+    """``(type, options, expected)`` as stored; raises ``ValueError`` saying what to fix.
+
+    Options without a type mean ``choice``, neither means ``short``; options with
+    ``short`` or ``open`` are refused rather than dropped. A choice answer is
+    stored as its label, so the card and grading compare the same thing.
+    """
+    options = _read_choice_options(raw_options)
+    supplied = str(raw_question_type or "").strip().lower()
+    if supplied and supplied not in _QUESTION_TYPES:
+        raise ValueError(
+            f"mastery_quiz.question_type must be one of: {', '.join(_QUESTION_TYPES)}."
+        )
+    question_type = supplied or ("choice" if options else "short")
+    if question_type != "choice":
+        if options:
+            raise ValueError(
+                f"mastery_quiz.options cannot be used with question_type={question_type!r}; "
+                "omit options or use question_type='choice'."
+            )
+        return question_type, [], expected_answer
+
+    labels = [option["label"] for option in options]
+    if len(set(labels)) != len(labels) or set(labels) != canonical_labels(len(labels)):
+        raise ValueError(
+            f"Choice option labels must run A, B, C… with one option each; got "
+            f"{labels}. Retry mastery_quiz with one full body per label."
+        )
+    choice_options = {option["label"]: option["body"] for option in options}
+    duplicate = _duplicate_option_body(choice_options)
+    if duplicate:
+        raise ValueError(
+            f"Two or more choice options have the same answer ({duplicate!r}), so the "
+            "learner would be shown identical choices. Retry mastery_quiz with one "
+            "distinct body per option."
+        )
+    if not has_option_bodies(choice_options):
+        raise ValueError(
+            "Choice questions need full option bodies in mastery_quiz.options "
+            "(for example {'label': 'A', 'body': 'first answer'}), not only "
+            "the labels A/B/C/D — the card renders the label itself, so a bare "
+            "label leaves the learner with nothing to read."
+        )
+    resolved = resolve_answer(expected_answer, choice_options)
+    if not resolved:
+        raise ValueError(
+            "Choice expected_answer must be an option label such as A/B/C/D, "
+            "or uniquely match one full option body. Retry mastery_quiz with "
+            "the correct label."
+        )
+    return question_type, options, resolved
+
+
+def _shuffle_choice_options(
+    options: list[dict[str, str]], expected: str, rng: random.Random
+) -> tuple[list[dict[str, str]], str]:
+    """Reorder the options so the right one is not always where the model put it.
+
+    Models put the right option first almost every time. Labels are given
+    again by position and the expected answer follows its text to its new label.
+    """
+    if len(options) < 2:
+        return options, expected
+    expected_body = next(option["body"] for option in options if option["label"] == expected)
+    shuffled = list(options)
+    rng.shuffle(shuffled)
+    remapped = [
+        {"label": positional_label(index), "body": option["body"]}
+        for index, option in enumerate(shuffled)
+    ]
+    new_expected = next(option["label"] for option in remapped if option["body"] == expected_body)
+    return remapped, new_expected
+
+
+class MasteryQuizTool(BaseTool):
+    """Pose a question; the engine keeps its answer."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_quiz",
+            description=(
+                "Pose a question for a MEMORY or PROCEDURE objective. This one "
+                "call registers the expected answer with the engine (so grading "
+                "is deterministic and you never re-state the answer later) AND "
+                "puts the question in front of the learner on its own answer "
+                "card — do not call ask_user for it. THE TURN ENDS HERE: unlike "
+                "ask_user, this does not wait for a reply inside your turn, so "
+                "call it last and plan nothing after it. Their answer arrives as "
+                "the next message and you grade it on the next turn with "
+                "mastery_grade. For CONCEPT / DESIGN objectives use "
+                "mastery_assess instead."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="knowledge_point_id",
+                    type="string",
+                    description="Objective id from mastery_status (verbatim).",
+                ),
+                ToolParameter(
+                    name="question",
+                    type="string",
+                    description=(
+                        "The question stem shown to the learner — the ask only. "
+                        "For a choice question do NOT list the options here: the "
+                        "card renders 'options' as its own labelled, clickable "
+                        "list, so a stem that repeats them shows every choice "
+                        "twice. Naming one option to ask about it is fine. "
+                        "Make the stem self-contained: include all required code, "
+                        "data, scenario details and diagrams (Markdown or Mermaid). "
+                        "Do not refer only to a figure or example in an earlier "
+                        "message. The options are shuffled before the learner sees "
+                        "them, so never refer to an option by its letter or position."
+                    ),
+                ),
+                ToolParameter(
+                    name="expected_answer",
+                    type="string",
+                    description="The correct answer, used only server-side for grading.",
+                    sensitive=True,
+                ),
+                ToolParameter(
+                    name="question_type",
+                    type="string",
+                    description=(
+                        "'choice' (exact match), 'short' (exact / fuzzy for ≤30 "
+                        "chars), or 'open' (keyword overlap). When omitted, options "
+                        "infer 'choice'; otherwise the default is 'short'."
+                    ),
+                    required=False,
+                    default="short",
+                    enum=list(_QUESTION_TYPES),
+                ),
+                ToolParameter(
+                    name="options",
+                    type="array",
+                    description=(
+                        "The choices in label order, as "
+                        "{'label': 'A', 'body': 'the full answer text'} objects; "
+                        "passing options infers question_type='choice' when the "
+                        "type is omitted. Labels run A, B, C…, one option each. "
+                        "Every option needs its own 'body': the card renders the "
+                        "label itself, so a label with no answer text leaves the "
+                        "learner nothing to read, and two options with the same "
+                        "body are unanswerable. Never pass options for "
+                        "'short'/'open'."
+                    ),
+                    required=False,
+                    items={
+                        "type": "object",
+                        "properties": {
+                            "label": {
+                                "type": "string",
+                                "description": "A, B, C… in order, one per option.",
+                            },
+                            "body": {
+                                "type": "string",
+                                "description": "The answer text this choice offers.",
+                            },
+                        },
+                        "required": ["label", "body"],
+                    },
+                ),
+                ToolParameter(
+                    name="explanation",
+                    type="string",
+                    description=(
+                        "Why the expected answer is right, in one or two sentences, "
+                        "reasoning about its content, never its letter. Held "
+                        "server-side like expected_answer — never shown on the card "
+                        "the learner is answering — then shown with the verdict and "
+                        "kept with the attempt, so a wrong answer can be reviewed later."
+                    ),
+                    required=False,
+                    sensitive=True,
+                ),
+                ToolParameter(
+                    name="difficulty",
+                    type="string",
+                    description="How hard this question is for this learner right now.",
+                    required=False,
+                    enum=list(_DIFFICULTIES),
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_quiz", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+        kp_id = str(kwargs.get("knowledge_point_id") or "").strip()
+        question = str(kwargs.get("question") or "").strip()
+        expected = str(kwargs.get("expected_answer") or "").strip()
+        if not kp_id or not question or not expected:
+            return ToolResult(
+                content="mastery_quiz needs knowledge_point_id, question, and expected_answer.",
+                success=False,
+            )
+        try:
+            q_type, options, expected = _normalize_quiz_contract(
+                kwargs.get("question_type"), kwargs.get("options"), expected
+            )
+        except ValueError as exc:
+            return ToolResult(content=str(exc), success=False)
+        question, echoed = strip_echoed_options(
+            question, {option["label"]: option["body"] for option in options}
+        )
+        if q_type == "choice":
+            options, expected = _shuffle_choice_options(options, expected, random.Random())
+        session_id, turn_id = _session_id(kwargs), _turn_id(kwargs)
+
+        def pose(state: PathState, ledger):
+            kp, module_id, _ = find_knowledge_point(state, kp_id)
+            if kp is None:
+                raise _Refused(f"Unknown objective {kp_id!r}; call mastery_status for valid ids.")
+            pending = PendingQuestion(
+                question_id=uuid.uuid4().hex,
+                knowledge_point_id=kp_id,
+                module_id=module_id,
+                prompt=question,
+                question_type=q_type,
+                expected_answer=expected,
+                options=options,
+                explanation=str(kwargs.get("explanation") or "").strip()[:_EXPLANATION_LIMIT],
+                difficulty=_normalize_difficulty(kwargs.get("difficulty")),
+            )
+            try:
+                active, created = register_question(
+                    state, pending, session_id=session_id, turn_id=turn_id
+                )
+            except QuestionError as exc:
+                raise _Refused(str(exc)) from exc
+            posed = active.question
+            # The card is the learner's to answer from here on.
+            mark_question_awaiting(
+                state, question_id=posed.question_id, session_id=session_id, turn_id=turn_id
+            )
+            posed_kp, _, _ = find_knowledge_point(state, posed.knowledge_point_id)
+            card = build_question_card(
+                posed,
+                objective_name=posed_kp.name if posed_kp else "",
+                attempt=attempt_number(ledger, posed.knowledge_point_id),
+            )
+            return posed, created, kp, card
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, (posed, created, kp, card) = await _store().assess(path_id, pose)
+        except _Refused as refused:
+            return ToolResult(content=refused.message, success=False)
+        except PathNotFound:
+            return _no_path_result()
+        logger.info(
+            "Question %s %s on path %s (session %s, turn %s)",
+            posed.question_id,
+            "posed" if created else "re-posed",
+            path_id,
+            session_id,
+            turn_id,
+        )
+        payload = {
+            "status": "registered" if created else "already_pending",
+            "path_revision": record.revision,
+            "knowledge_point_id": posed.knowledge_point_id,
+            "question_id": posed.question_id,
+            "pending_question": public_pending_question(posed).to_dict(),
+        }
+        end_turn = kwargs.get("_end_turn_on_card")
+        if callable(end_turn):
+            # Only a question that was posed ends the turn.
+            end_turn()
+        if created:
+            notice = (
+                "The question is on the learner's answer card and this turn ends "
+                "here. Their answer arrives as the next message; grade it then "
+                "with mastery_grade."
+            )
+        else:
+            notice = (
+                "No new question was posed: the learner already has an open "
+                "question on their card, and this call re-presented that same "
+                "one. Its parameters were ignored. The turn ends here — their "
+                "answer arrives as the next message. Posing a question ends the "
+                "turn, so do not call any further tools after mastery_quiz in "
+                "the same round; nothing you plan after it will run."
+            )
+        if echoed:
+            notice += (
+                " Note: your question text also listed the options, so the card "
+                "would have shown each choice twice — once as prose, once as a "
+                "button. That list was removed from the stem. Pass the ask in "
+                "'question' and the choices only in 'options'."
+            )
+        if kp.type in QUALITATIVE_TYPES:
+            notice += (
+                " This objective is gated qualitatively: grading this answer "
+                "will not open it, however right the answer is. Use the "
+                "question to probe, then have the learner explain the idea in "
+                "their own words and record that with mastery_assess."
+            )
+        return ToolResult(
+            content=notice,
+            metadata={"mastery_quiz": payload, QUESTION_CARD_KEY: card},
+        )
+
+
+class _Unreadable(Exception):
+    def __init__(self, answer: str, options: dict[str, str]) -> None:
+        super().__init__(answer)
+        self.answer = answer
+        self.options = options
+
+
+def _unreadable_choice_result(answer: str, options: dict[str, str]) -> ToolResult:
+    """Ask for a definite choice rather than recording a guess as wrong."""
+    shown = "; ".join(f"{label} = {body}" for label, body in options.items())
+    blank = not str(answer or "").strip()
+    return ToolResult(
+        content=(
+            (
+                "The learner has not answered this question yet, so there is nothing to grade. "
+                if blank
+                else f"Could not tell which option {answer!r} picks, so it was NOT graded. "
+            )
+            + f"The options are: {shown}. Ask the learner which one they choose (or "
+            "call mastery_quiz to put the question back in front of them), then call "
+            "mastery_grade with the option label. Do not treat this as a wrong answer."
+        ),
+        success=False,
+    )
+
+
+class MasteryGradeTool(BaseTool):
+    """Grade the learner's answer to the open question, by rule."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_grade",
+            description=(
+                "Grade the learner's answer to the question you registered with "
+                "mastery_quiz. Grading is deterministic against the stored "
+                "expected answer; this updates mastery, advances spaced "
+                "repetition, and tells you whether the objective's gate is now "
+                "cleared. Then give the learner feedback."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="answer",
+                    type="string",
+                    description="The learner's answer, verbatim.",
+                ),
+                ToolParameter(
+                    name="question_id",
+                    type="string",
+                    description=(
+                        "Stable question_id from mastery_status. Pass it whenever "
+                        "you have it: without one the engine can only grade the "
+                        "question it is still holding open, and a question already "
+                        "ruled on is not that."
+                    ),
+                    required=False,
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_grade", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+        answer = str(kwargs.get("answer") or "")
+        question_id = str(kwargs.get("question_id") or "").strip()
+        session_id, turn_id = _session_id(kwargs), _turn_id(kwargs)
+
+        def grade(state: PathState, ledger):
+            options = (
+                state.active_question.question.choice_map
+                if state.active_question is not None
+                else {}
+            )
+            try:
+                outcome = grade_question(
+                    state,
+                    ledger,
+                    answer=answer,
+                    question_id=question_id,
+                    session_id=session_id,
+                    turn_id=turn_id,
+                )
+            except UnreadableAnswer as exc:
+                raise _Unreadable(answer, options) from exc
+            except QuestionError as exc:
+                raise _Refused(
+                    f"{exc} — if the learner answered on their card, the engine graded "
+                    "it when this turn began and the verdict is in your briefing above. "
+                    "Give them feedback and carry on; do not grade it again."
+                ) from exc
+            return outcome, ledger.find(outcome.assessment_id)
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, (outcome, row) = await _store().assess(path_id, grade)
+        except _Unreadable as unreadable:
+            return _unreadable_choice_result(unreadable.answer, unreadable.options)
+        except _Refused as refused:
+            return ToolResult(content=refused.message, success=False)
+        except PathNotFound:
+            return _no_path_result()
+        if not outcome.replayed:
+            logger.info(
+                "Question %s graded %s on path %s (session %s, turn %s)",
+                outcome.question_id,
+                "correct" if outcome.is_correct else "incorrect",
+                path_id,
+                session_id,
+                turn_id,
+            )
+        state = record.state
+        kp, _, _ = find_knowledge_point(state, outcome.knowledge_point_id)
+        mastered = bool(kp and is_mastered(state, kp))
+        gate = gate_kind(kp) if kp else ""
+        if mastered:
+            next_move = "going: this objective is mastered, so continue with mastery_status.next."
+        elif gate == "qualitative":
+            # Answers land in the accuracy, never in this gate: more questions
+            # cannot clear it however many are right.
+            next_move = (
+                "going on the same objective — but this one is gated "
+                "qualitatively, so more questions cannot clear it however many "
+                "the learner gets right. Teach the gap this attempt exposed, "
+                "then ask them to explain the idea in their own words and "
+                "record your judgement with mastery_assess. That call is the "
+                "only thing that opens this gate."
+            )
+        else:
+            next_move = (
+                "going on the same objective — teach the gap this attempt "
+                "exposed, and when you pose the next question with "
+                "mastery_quiz put that call last, since it ends the turn."
+            )
+        options = {option.label: option.body for option in row.options} if row else {}
+        payload = {
+            "is_correct": outcome.is_correct,
+            "replayed": outcome.replayed,
+            "path_revision": record.revision,
+            "knowledge_point_id": outcome.knowledge_point_id,
+            "question_id": outcome.question_id,
+            "mastery": round(display_mastery(state, kp), 3) if kp else 0.0,
+            "threshold": round(gate_threshold(kp.type), 3) if kp else 0.0,
+            "gate": gate,
+            "mastered": mastered,
+            "next": next_objective(state).to_dict(),
+            # The answer key, released to the card now that the question is graded.
+            "result": build_grade_result(
+                question_id=outcome.question_id,
+                is_correct=outcome.is_correct,
+                learner_answer=row.user_answer if row else answer,
+                correct_label=row.expected_answer if row else "",
+                choice_options=options,
+                explanation=row.explanation if row else "",
+            ),
+            "instruction": (
+                "The card now shows the verdict, the correct option and your "
+                "explanation, so do not restate the answer key. Say what this "
+                "attempt tells you about their grasp of the objective, then keep "
+                + next_move
+                + " Never end the turn without saying anything."
+            ),
+        }
+        return _json_result(payload, meta_key=GRADE_META_KEY)
+
+
+class MasterySkipQuestionTool(BaseTool):
+    """Drop the open question without a graded result."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_skip_question",
+            description=(
+                "Abandon the currently open mastery question without grading "
+                "it. This keeps every attempt and mastery level already earned, "
+                "but gives no credit for the abandoned question. Use it only "
+                "when the learner explicitly asks to skip this question or the "
+                "question is unrecoverably stuck; if mastery_status reports an "
+                "answered interaction, retry mastery_grade first."
+            ),
+            parameters=[],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_skip_question", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+
+        def skip(state: PathState):
+            active = state.active_question
+            question_id = active.question.question_id if active is not None else ""
+            return question_id, abandon_active_question(state)
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, (question_id, skipped) = await _store().mutate(path_id, skip)
+        except PathNotFound:
+            return _no_path_result()
+        if skipped:
+            logger.info(
+                "Question %s skipped on path %s (session %s, turn %s)",
+                question_id,
+                path_id,
+                _session_id(kwargs),
+                _turn_id(kwargs),
+            )
+        payload = {
+            "status": "skipped" if skipped else "no_pending_question",
+            "skipped": skipped,
+            "path_revision": record.revision,
+            "question_id": question_id,
+            "next": next_objective(record.state).to_dict(),
+            "instruction": (
+                "The question was abandoned without an attempt or mastery credit. "
+                "Continue the objective from mastery_status.next and register a "
+                "different question with mastery_quiz."
+                if skipped
+                else "No question was open; follow mastery_status.next."
+            ),
+        }
+        return _json_result(payload, meta_key="mastery_skip_question")
+
+
 TUTOR_TOOL_TYPES: tuple[type[BaseTool], ...] = (
     MasteryStatusTool,
     MasteryProfileTool,
     MasteryBuildTool,
     MasteryReviseTool,
+    MasteryQuizTool,
+    MasteryGradeTool,
+    MasterySkipQuestionTool,
 )
 
 __all__ = [
     "TUTOR_TOOL_NAMES",
     "TUTOR_TOOL_TYPES",
     "MasteryBuildTool",
+    "MasteryGradeTool",
     "MasteryProfileTool",
+    "MasteryQuizTool",
     "MasteryReviseTool",
+    "MasterySkipQuestionTool",
     "MasteryStatusTool",
 ]

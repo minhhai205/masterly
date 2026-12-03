@@ -10,7 +10,15 @@ Liên quan đặc tả: UC1.2 – Học một điểm kiến thức.
 ## 1. Vị trí trong kiến trúc
 
 ```text
+Web (Next.js)
+   │  Thẻ câu hỏi trong cuộc trò chuyện của lộ trình
+   │  WebSocket /ws: start_turn kèm câu trả lời hoặc lời bỏ qua của thẻ
+   ▼
 Backend (FastAPI)
+   ├─ Bộ chạy lượt: chấm câu trả lời từ thẻ (hoặc bỏ thẻ) trước khi gia sư chạy;
+   │     lượt kết thúc bằng thẻ được lưu là hoàn thành
+   ├─ Gia sư: công cụ đặt câu, chấm, bỏ câu; đặt câu thì kết thúc lượt;
+   │     gửi lại câu trả lời hứa câu hỏi mà không đặt
    ├─ Kho lộ trình: khóa dòng learning_paths, nạp các dòng assessments của lộ trình,
    │     chạy thay đổi, ghi cả hai trong một giao dịch
    └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
@@ -35,6 +43,10 @@ PostgreSQL: learning_paths (state), assessments
 | Câu hỏi | Đặt, ghi câu trả lời, chấm, sửa, hoãn, chấm tự luận |
 | Bước tiếp theo | Thêm câu đang chờ, ôn đến hạn, điểm hoãn |
 | Kho lộ trình | Chạy thay đổi có sổ chấm; đọc các câu đã chấm của một lộ trình |
+| Công cụ đặt câu | Kiểm đề và phương án, xáo phương án, đặt câu, trả về thẻ |
+| Công cụ chấm | Chấm câu đang chờ, trả về đúng/sai, mức nắm vững, đáp án và giải thích cho thẻ |
+| Công cụ bỏ câu | Bỏ câu đang chờ, không tính |
+| Thẻ câu hỏi | Hiện đề, phương án, ô tự viết; gửi câu trả lời hoặc bỏ qua; sau khi chấm hiện đúng/sai, đáp án, giải thích |
 
 ## 3. Dữ liệu
 
@@ -59,11 +71,19 @@ Lỗi đang mở không lưu riêng: một câu hỏi có lỗi mở khi lần t
 
 ## 4. Luồng chính
 
-**Đặt câu và chấm.** Gia sư đặt câu: câu vào `active_question`, đáp án ở lại máy chủ.
-Người học trả lời ở lượt sau; câu trả lời được giữ ngay khi tới, trước khi gia sư đọc.
-Chấm: so theo luật, thêm một dòng `assessments`, tính lại nắm vững của điểm, cập nhật
-lịch ôn, dựng lại hàng đợi ôn, xóa câu đang chờ. Mọi việc trong một giao dịch, dưới khóa
-của lộ trình.
+**Đặt câu.** Gia sư viết lời dẫn rồi gọi công cụ đặt câu. Đề và phương án được kiểm (nhãn
+A, B, C… đủ và không trùng, mỗi phương án có nội dung, đáp án khớp đúng một phương án),
+danh sách phương án lặp lại trong đề bị cắt, thứ tự phương án được xáo. Câu vào
+`active_question`, đáp án và giải thích ở lại máy chủ; thẻ hiện dưới lời dẫn và lượt kết
+thúc ở đó. Câu đang chờ mà gia sư đặt câu khác thì thẻ cũ được hiện lại, không thay đáp án.
+
+**Trả lời trên thẻ.** Người học chọn phương án hoặc tự viết, bấm Gửi: một lượt mới bắt
+đầu, mang câu trả lời và mã câu hỏi. Trước khi gia sư chạy, bộ chạy lượt chấm ngay: so theo
+luật, thêm một dòng `assessments`, tính lại nắm vững, cập nhật lịch ôn, xóa câu đang chờ,
+tất cả trong một giao dịch dưới khóa của lộ trình. Thẻ hiện ngay đúng/sai, đáp án, giải
+thích; gia sư được báo kết quả và chỉ nhận xét, dạy tiếp. Bấm "Bỏ qua câu này" thì câu
+đang chờ bị bỏ, không tính. Người học cũng có thể trả lời bằng ô nhập thường; khi đó gia
+sư tự gọi công cụ chấm.
 
 **Nắm vững.** Lấy tối đa 5 câu gần nhất của điểm, trọng số 0,5 · 0,7 · 0,85 · 0,95 · 1,0
 (câu mới nặng hơn). Một câu tối đa 0,5, hai câu tối đa 0,8. Điểm ghi nhớ và quy trình cần
@@ -110,6 +130,34 @@ Câu gõ tay được đọc bằng tiếng Anh và tiếng Việt ("chọn C", 
 **Chấm lại cùng một câu trả về kết quả cũ.** Lượt có thể chạy lại; chấm hai lần sẽ đếm
 một câu trả lời thành hai.
 
+**Đặt câu thì kết thúc lượt.** Lượt không phải chờ người học: họ có thể trả lời, hỏi
+điều khác hay quay lại hôm sau, mỗi việc là một lượt mới. Một lộ trình chỉ có một lượt
+chạy tại một thời điểm, nên lượt treo chờ trả lời sẽ chặn mọi cuộc trò chuyện khác của lộ
+trình.
+
+**Chấm câu trả lời từ thẻ trước khi gia sư chạy.** Mọi thứ cần để chấm đã có sẵn; chờ gia
+sư gọi công cụ chấm thì người học phải đợi cả một vòng mô hình mới thấy kết quả.
+
+**Xáo thứ tự phương án.** Mô hình hầu như luôn đặt đáp án đúng ở đầu; không xáo thì người
+học nhận ra đáp án thường là A. Vì vậy lời dẫn dặn gia sư không nhắc phương án bằng chữ cái.
+
+**Gửi lại câu trả lời hứa câu hỏi mà không đặt.** Câu kết bằng dấu hai chấm, "thử câu sau
+nhé", "câu hỏi ở ngay bên dưới" mà không có thẻ thì người học nhìn vào khoảng trống; viết
+câu hỏi và phương án thành chữ thường thì không chấm được. Các mẫu câu nhận ra bằng tiếng
+Anh và tiếng Việt, theo ngôn ngữ gia sư trả lời.
+
+**Lượt kết thúc bằng thẻ mà không có chữ vẫn là lượt hoàn thành.** Thẻ chính là câu trả
+lời của lượt đó. Các lượt khác không có chữ vẫn báo lỗi trả lời trống.
+
+**Công cụ đặt câu, chấm, bỏ câu chỉ dùng ở chế độ Học và Ôn.** Lúc lập dàn ý chưa có gì để
+kiểm tra. Ở chế độ Ôn, giới hạn chỉ hỏi điểm đến hạn làm cùng chế độ Ôn ở F10.
+
+**Câu bị bỏ không được lưu lại.** Câu bỏ qua hay hoãn không tính vào nắm vững hay lịch ôn,
+nên không có gì cần tra về sau.
+
+**Không phát sự kiện riêng của lộ trình.** Thẻ đọc kết quả chấm từ các bước của lượt, đã
+lưu cùng cuộc trò chuyện; không có màn nào khác cần cập nhật trực tiếp.
+
 **Mức nhớ nhắm tới cố định 0,9.** Người học chỉnh ở trang kế hoạch ôn của F10.
 
 **Không có bản ghi theo từng màn khác.** Chỉ cuộc trò chuyện của lộ trình chấm câu hỏi,
@@ -123,8 +171,11 @@ nên lịch ôn không ghi nguồn của từng lần chấm.
 - Bước tiếp theo: câu đang chờ, ôn đến hạn, điểm hoãn.
 - Đặt, giữ, chấm, chấm lại, hủy, sửa đáp án, hoãn, tự luận, dàn ý đổi.
 - Với database: dòng `assessments` ghi cùng `state`, thay đổi lỗi không ghi gì, tài khoản khác không đọc được, điểm rời dàn ý mang theo dòng của nó.
+- Công cụ: đặt câu ra thẻ không có đáp án, đặt lại khi đang có câu chờ, chấm và trả đáp án, chấm lại trả kết quả cũ, câu trắc nghiệm không đọc được thì không chấm, bỏ câu; kiểm đề và phương án; xáo giữ đáp án theo nội dung.
+- Vòng gia sư: đặt câu kết thúc lượt, đòi đặt câu mà không có thẻ, câu hứa câu hỏi tiếng Việt, tiếng Anh, câu hỏi viết thành chữ thường, báo kết quả thẻ cho gia sư.
+- Bộ chạy lượt: câu trả lời từ thẻ được chấm trước khi gia sư chạy, bỏ thẻ đúng câu, lượt chỉ có thẻ được lưu là hoàn thành.
 
 ## 7. Giới hạn
 
-- Chưa có công cụ của gia sư và thẻ câu hỏi; phần này chỉ là lõi và lưu trữ.
+- Chưa có chế độ Học trên giao diện (nút chế độ, "Bắt đầu học"), chưa chấm phần tự giải thích, chưa sửa câu hỏi hay hoãn điểm qua gia sư.
 - Chấm trả lời ngắn, tự luận theo luật nên dễ sai với cách diễn đạt khác.

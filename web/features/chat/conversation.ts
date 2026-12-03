@@ -24,8 +24,17 @@ export interface ChatMessage {
   sources?: Source[];
   /** On a question: what it came with. */
   attachments?: Attachment[];
+  /** On a question: the question card it answered or declined. */
+  card?: CardMessage;
   /** On an answer: the model that wrote it. */
   model?: string;
+}
+
+/** A message sent from a question card. */
+export interface CardMessage {
+  questionId: string;
+  /** Absent when the card was declined. */
+  answer?: string;
 }
 
 /** The answer being written. */
@@ -146,10 +155,14 @@ export function addQuestion(
   parentId: number | null,
   id: number,
   attachments: Attachment[] = [],
+  card?: CardMessage,
 ): Conversation {
   return {
     ...conversation,
-    messages: [...conversation.messages, { id, role: "user", content, parentId, attachments }],
+    messages: [
+      ...conversation.messages,
+      { id, role: "user", content, parentId, attachments, ...(card ? { card } : {}) },
+    ],
     selected: { ...conversation.selected, [key(parentId)]: id },
   };
 }

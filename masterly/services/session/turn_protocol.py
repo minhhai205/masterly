@@ -45,6 +45,23 @@ class _Asks(_Command):
         return "model" in self.model_fields_set
 
 
+class CardAnswer(BaseModel):
+    """An answer sent from a question card; it is graded before the tutor starts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=MAX_REPLY_CHARS)
+
+
+class CardSkip(BaseModel):
+    """A question the learner declined on its card."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=64)
+
+
 class StartTurn(_Asks):
     """Ask a question.
 
@@ -64,6 +81,9 @@ class StartTurn(_Asks):
     attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
         default_factory=list, max_length=MAX_ATTACHMENTS
     )
+    # The question card this message answers or declines.
+    mastery_answer: CardAnswer | None = None
+    mastery_skip: CardSkip | None = None
 
     @property
     def branches(self) -> bool:
@@ -162,6 +182,8 @@ __all__ = [
     "PROTOCOL_VERSION",
     "Ping",
     "Regenerate",
+    "CardAnswer",
+    "CardSkip",
     "StartTurn",
     "SubmitReply",
     "SubscribeTurn",

@@ -22,6 +22,7 @@ import {
   removeMessage,
   selectSibling,
   visiblePath,
+  type CardMessage,
   type ChatMessage,
   type Conversation,
 } from "./conversation";
@@ -83,6 +84,8 @@ interface ChatContextValue {
     content: string,
     attachments: Attachment[],
     editing?: ChatMessage,
+    /** The question card this message answers or declines. */
+    card?: CardMessage,
   ) => boolean;
   regenerate: (id: string) => boolean;
   /** Answer the next questions with this model; null for the group's default. */
@@ -313,7 +316,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ask = useCallback(
-    (id: string, content: string, attachments: Attachment[], editing?: ChatMessage) => {
+    (
+      id: string,
+      content: string,
+      attachments: Attachment[],
+      editing?: ChatMessage,
+      card?: CardMessage,
+    ) => {
       const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       if (conversation.turn || pending.current[id]) return false;
       // One new conversation at a time: the server's answer names no key.
@@ -326,6 +335,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         content,
         attachments: attachments.map((attachment) => attachment.id),
         model: conversation.model,
+        ...(card?.answer !== undefined
+          ? { mastery_answer: { question_id: card.questionId, text: card.answer } }
+          : card
+            ? { mastery_skip: { question_id: card.questionId } }
+            : {}),
         ...(isNew(id)
           ? onPath
             ? { path_id: onPath }
@@ -337,7 +351,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       pending.current[id] = { temporaryId, content, attachments };
       dismissRefusal(id);
       const asked = { ...conversation, modelReset: false };
-      update(id, addQuestion(asked, content, parentId, temporaryId, attachments));
+      update(id, addQuestion(asked, content, parentId, temporaryId, attachments, card));
       return true;
     },
     [dismissRefusal, update],
