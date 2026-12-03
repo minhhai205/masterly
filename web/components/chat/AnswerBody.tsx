@@ -68,6 +68,24 @@ const TUTOR_LABELS: Record<string, [string, string, string, string]> = {
     "Could not grade the answer",
     "Stopped grading the answer",
   ],
+  mastery_assess: [
+    "Judging your explanation…",
+    "Judged your explanation",
+    "Could not record the judgement",
+    "Stopped judging your explanation",
+  ],
+  mastery_repair_question: [
+    "Repairing the question…",
+    "Repaired the question",
+    "Could not repair the question",
+    "Stopped repairing the question",
+  ],
+  mastery_defer_objective: [
+    "Leaving this point for later…",
+    "Left this point for later",
+    "Could not leave this point for later",
+    "Stopped leaving this point for later",
+  ],
   mastery_mode: [
     "Changing the mode…",
     "Changed the mode",
