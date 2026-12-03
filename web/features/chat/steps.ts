@@ -46,6 +46,7 @@ const INPUT_OF: Record<string, string> = {
   mastery_quiz: "",
   mastery_grade: "",
   mastery_skip_question: "",
+  mastery_mode: "",
 };
 
 /** The tutor's own tools, shown as what they did to the path. */
@@ -57,6 +58,7 @@ export const TUTOR_TOOLS = new Set([
   "mastery_quiz",
   "mastery_grade",
   "mastery_skip_question",
+  "mastery_mode",
 ]);
 
 const QUIZ = "mastery_quiz";

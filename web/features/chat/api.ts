@@ -26,7 +26,7 @@ interface StoredSession {
   title: string;
   archived_at: number | null;
   active_turn_id: string;
-  preferences?: { llm_selection?: ModelChoice | null };
+  preferences?: { llm_selection?: ModelChoice | null; learning_mode?: string };
   path_id?: string | null;
   messages: StoredMessage[];
 }
@@ -91,6 +91,7 @@ export async function loadConversation(id: string): Promise<Conversation> {
     selected: {},
     model: session.preferences?.llm_selection ?? null,
     pathId: session.path_id ?? null,
+    learningMode: session.preferences?.learning_mode,
     turn: session.active_turn_id ? newTurn(session.active_turn_id, question?.id ?? 0) : null,
   };
 }

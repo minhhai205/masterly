@@ -11,6 +11,8 @@ export type Command =
       session_id?: string;
       /** A new conversation on this learning path; never with `session_id`. */
       path_id?: string;
+      /** What that new conversation opens to do. */
+      learning_mode?: string;
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
       attachments?: string[];
@@ -50,6 +52,8 @@ export interface EventMetadata {
   model?: string;
   /** On `session`: the chosen model is gone, the default answers. */
   model_reset?: boolean;
+  /** On `session_meta`: the mode the tutor switched the conversation to. */
+  learning_mode?: string;
   /** On `tool_call` and `tool_result`. */
   tool_name?: string;
   args?: Record<string, unknown>;

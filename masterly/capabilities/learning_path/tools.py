@@ -21,6 +21,8 @@ from masterly.capabilities.learning_path.choices import (
     strip_echoed_options,
 )
 from masterly.capabilities.learning_path.mode import (
+    MODES,
+    admission_error,
     normalize_mode,
     tool_is_allowed,
     wrong_mode_message,
@@ -84,6 +86,7 @@ TUTOR_TOOL_NAMES: tuple[str, ...] = (
     "mastery_quiz",
     "mastery_grade",
     "mastery_skip_question",
+    "mastery_mode",
 )
 
 _ALLOWED_KP_TYPES = {t.value for t in KnowledgeType}
@@ -1592,6 +1595,118 @@ class MasterySkipQuestionTool(BaseTool):
         return _json_result(payload, meta_key="mastery_skip_question")
 
 
+# -- modes -------------------------------------------------------------------
+
+
+def _mode_instructions(mode: str) -> str:
+    """The prompt block of *mode*, handed back inside the tool result.
+
+    The system prompt was assembled before the turn's first round and still
+    frames the mode the turn opened in; only a tool result can correct that.
+    """
+    try:
+        from masterly.services.prompt import get_prompt_manager
+
+        pack = (
+            get_prompt_manager().load_prompts(
+                module_name="learning_path", agent_name="tutor_loop", language="en"
+            )
+            or {}
+        )
+    except Exception:
+        return ""
+    section = pack.get("session")
+    return str(section.get(mode) or "").strip() if isinstance(section, dict) else ""
+
+
+class MasteryModeTool(BaseTool):
+    """Move the conversation between designing, learning and reviewing."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_mode",
+            description=(
+                "Switch what this conversation is doing: 'outline' to design "
+                "or change the outline, 'study' to work it forward, 'review' to "
+                "re-test what is already mastered. Call it when the learner "
+                "asks for something the current mode's tools cannot do — a "
+                "refused tool names the mode it needs. Say what you are "
+                "switching to and why: the learner sees the mode above the "
+                "conversation and can change it themselves."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="mode",
+                    type="string",
+                    description="outline | study | review",
+                    enum=list(MODES),
+                ),
+                ToolParameter(
+                    name="reason",
+                    type="string",
+                    description=(
+                        "One short phrase for why, in the learner's language. "
+                        "Shown with the mode change."
+                    ),
+                    required=False,
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+        requested = str(kwargs.get("mode") or "").strip().lower()
+        if requested not in MODES:
+            return ToolResult(
+                content=(
+                    f"{requested!r} is not a mode. Use one of: "
+                    f"{', '.join(repr(mode) for mode in MODES)}."
+                ),
+                success=False,
+            )
+        record = await _store().get(path_id)
+        if record is None:
+            return _no_path_result()
+        has_outline = any(module.knowledge_points for module in record.state.modules)
+        refusal = admission_error(requested, has_outline=has_outline)
+        if refusal:
+            return ToolResult(content=refusal, success=False)
+        current = _mode(kwargs)
+        bind = kwargs.get("_bind_active_mode")
+        if callable(bind):
+            # The rest of this turn runs in the new mode.
+            bind(requested)
+        session_id = str(kwargs.get("_session_id") or "").strip()
+        if session_id:
+            # And so does the next turn, and a reload.
+            from masterly.services.session.store import get_session_store
+
+            await get_session_store().update_session_preferences(
+                session_id, {"learning_mode": requested}
+            )
+        if requested != current:
+            logger.info(
+                "Mode %s -> %s on path %s (session %s, turn %s)",
+                current,
+                requested,
+                path_id,
+                session_id,
+                kwargs.get("_turn_id") or "",
+            )
+        return _json_result(
+            {
+                "status": "unchanged" if requested == current else "switched",
+                "previous_mode": current,
+                "mode": requested,
+                "instructions": _mode_instructions(requested),
+                "reason": str(kwargs.get("reason") or "").strip()[:200],
+            },
+            meta_key="mastery_mode",
+        )
+
+
 TUTOR_TOOL_TYPES: tuple[type[BaseTool], ...] = (
     MasteryStatusTool,
     MasteryProfileTool,
@@ -1600,6 +1715,7 @@ TUTOR_TOOL_TYPES: tuple[type[BaseTool], ...] = (
     MasteryQuizTool,
     MasteryGradeTool,
     MasterySkipQuestionTool,
+    MasteryModeTool,
 )
 
 __all__ = [
@@ -1607,6 +1723,7 @@ __all__ = [
     "TUTOR_TOOL_TYPES",
     "MasteryBuildTool",
     "MasteryGradeTool",
+    "MasteryModeTool",
     "MasteryProfileTool",
     "MasteryQuizTool",
     "MasteryReviseTool",
