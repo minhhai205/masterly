@@ -29,6 +29,9 @@ TUTOR_TOOLS = {
     "mastery_grade",
     "mastery_skip_question",
     "mastery_mode",
+    "mastery_assess",
+    "mastery_repair_question",
+    "mastery_defer_objective",
 }
 
 
@@ -82,7 +85,14 @@ def test_capability_and_modes():
 
 
 def test_questions_belong_to_study_and_review():
-    for tool in ("mastery_quiz", "mastery_grade", "mastery_skip_question"):
+    for tool in (
+        "mastery_quiz",
+        "mastery_grade",
+        "mastery_skip_question",
+        "mastery_assess",
+        "mastery_repair_question",
+        "mastery_defer_objective",
+    ):
         assert tool_is_allowed(tool, "study") and tool_is_allowed(tool, "review")
         assert not tool_is_allowed(tool, "outline")
 

@@ -19,7 +19,8 @@ Backend (FastAPI)
    ├─ Bộ chạy lượt: chấm câu trả lời từ thẻ (hoặc bỏ thẻ) trước khi gia sư chạy;
    │     lượt kết thúc bằng thẻ được lưu là hoàn thành
    ├─ Router lộ trình: đổi chế độ của một cuộc trò chuyện (nút của người học)
-   ├─ Gia sư: công cụ đổi chế độ, đặt câu, chấm, bỏ câu; đặt câu thì kết thúc lượt;
+   ├─ Gia sư: công cụ đổi chế độ, đặt câu, chấm, bỏ câu, chấm phần tự giải thích,
+   │     sửa câu hỏi, hoãn điểm; đặt câu thì kết thúc lượt;
    │     gửi lại câu trả lời hứa câu hỏi mà không đặt
    ├─ Kho lộ trình: khóa dòng learning_paths, nạp các dòng assessments của lộ trình,
    │     chạy thay đổi, ghi cả hai trong một giao dịch
@@ -48,6 +49,9 @@ PostgreSQL: learning_paths (state), assessments
 | Công cụ đặt câu | Kiểm đề và phương án, xáo phương án, đặt câu, trả về thẻ |
 | Công cụ chấm | Chấm câu đang chờ, trả về đúng/sai, mức nắm vững, đáp án và giải thích cho thẻ |
 | Công cụ bỏ câu | Bỏ câu đang chờ, không tính |
+| Công cụ chấm tự giải thích | Ghi đạt hay chưa cho điểm khái niệm, thiết kế, kèm nhận xét của gia sư |
+| Công cụ sửa câu hỏi | Hủy câu hỏi sai đề, hoặc sửa đáp án rồi chấm lại |
+| Công cụ hoãn điểm | Để một điểm lại sau, không tính là nắm vững |
 | Chế độ | Lập dàn ý, Học, Ôn; luật vào chế độ (Học cần có dàn ý, Ôn chưa mở); công cụ nào thuộc chế độ nào |
 | Công cụ đổi chế độ | Gia sư đổi chế độ của cuộc trò chuyện giữa lượt, kèm lời dẫn của chế độ mới |
 | Nút chế độ | Ba nút ở đầu cuộc trò chuyện, nút đang dùng được đánh dấu; Ôn khóa |
@@ -119,7 +123,15 @@ Làm lại trong vòng 6 giờ không tính là một lần nhớ lại mới. C
 cao nhất; rồi điểm đầu tiên theo thứ tự dàn ý chưa nắm vững. Điểm hoãn chỉ quay lại khi
 không còn gì khác.
 
-**Sửa câu hỏi.** Câu hỏi sai đề thì hủy: các dòng của nó không tính nữa, nắm vững và lịch
+**Điểm khái niệm và thiết kế.** Gia sư nhờ người học giải thích bằng lời của mình, rồi ghi
+đạt hay chưa kèm một nhận xét ngắn. Đạt là mở cổng của điểm; chưa đạt thì dạy tiếp và hỏi
+lại. Một điểm chỉ được chấm một lần trong một lượt.
+
+**Hoãn điểm.** Người học nói muốn để điểm này sau thì gia sư hoãn: câu đang chờ của điểm đó
+bị bỏ, bước tiếp theo chuyển sang điểm khác. Điểm hoãn không tính là nắm vững và quay lại khi
+không còn điểm nào khác; trả lời một câu hỏi về điểm đó thì nó hết hoãn.
+
+**Sửa câu hỏi.** Người học báo câu hỏi sai thì gia sư sửa. Câu hỏi sai đề thì hủy: các dòng của nó không tính nữa, nắm vững và lịch
 ôn của điểm tính lại từ các dòng còn lại. Đáp án sai thì sửa: chấm lại các câu trả lời
 đã có theo đáp án mới rồi tính lại.
 
@@ -216,11 +228,11 @@ nên lịch ôn không ghi nguồn của từng lần chấm.
 - Với database: dòng `assessments` ghi cùng `state`, thay đổi lỗi không ghi gì, tài khoản khác không đọc được, điểm rời dàn ý mang theo dòng của nó.
 - Công cụ: đặt câu ra thẻ không có đáp án, đặt lại khi đang có câu chờ, chấm và trả đáp án, chấm lại trả kết quả cũ, câu trắc nghiệm không đọc được thì không chấm, bỏ câu; kiểm đề và phương án; xáo giữ đáp án theo nội dung.
 - Vòng gia sư: đặt câu kết thúc lượt, đòi đặt câu mà không có thẻ, câu hứa câu hỏi tiếng Việt, tiếng Anh, câu hỏi viết thành chữ thường, báo kết quả thẻ cho gia sư.
+- Chấm tự giải thích mở cổng điểm khái niệm, từ chối điểm ghi nhớ; sửa đáp án rồi chấm lại, hủy câu hỏi; hoãn điểm không tính nắm vững.
 - Bộ chạy lượt: câu trả lời từ thẻ được chấm trước khi gia sư chạy, bỏ thẻ đúng câu, lượt chỉ có thẻ được lưu là hoàn thành.
 - Chế độ: luật vào chế độ, công cụ bị từ chối chỉ đúng chế độ cần đổi, gia sư đổi chế độ (lượt và cuộc trò chuyện cùng đổi, lời dẫn mới trả về), nút của người học theo cùng luật, cuộc mới mở đúng chế độ khi vào được, sự kiện đổi chế độ gửi về web.
 
 ## 7. Giới hạn
 
 - Chưa có chế độ Ôn (nút khóa).
-- Chưa chấm phần tự giải thích, chưa sửa câu hỏi hay hoãn điểm qua gia sư.
 - Chấm trả lời ngắn, tự luận theo luật nên dễ sai với cách diễn đạt khác.

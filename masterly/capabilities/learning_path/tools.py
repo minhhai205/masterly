@@ -32,9 +32,12 @@ from masterly.learning.assessing import (
     QuestionError,
     UnreadableAnswer,
     abandon_active_question,
+    defer_objective,
     grade_question,
     mark_question_awaiting,
+    record_qualitative,
     register_question,
+    repair_question,
 )
 from masterly.learning.edits import LEARNER_PROFILE_FIELDS, build_outline, record_learner_profile
 from masterly.learning.models import (
@@ -87,6 +90,9 @@ TUTOR_TOOL_NAMES: tuple[str, ...] = (
     "mastery_grade",
     "mastery_skip_question",
     "mastery_mode",
+    "mastery_assess",
+    "mastery_repair_question",
+    "mastery_defer_objective",
 )
 
 _ALLOWED_KP_TYPES = {t.value for t in KnowledgeType}
@@ -1595,6 +1601,286 @@ class MasterySkipQuestionTool(BaseTool):
         return _json_result(payload, meta_key="mastery_skip_question")
 
 
+class MasteryAssessTool(BaseTool):
+    """Judge a concept or design point from the learner's own explanation."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_assess",
+            description=(
+                "Record your judgement of a CONCEPT or DESIGN objective after the "
+                "learner explains it in their own words (a Feynman-style check). "
+                "Pass passed=true only when the explanation is correct and "
+                "complete enough to count as mastery — this is the gate for these "
+                "objective types. For MEMORY / PROCEDURE objectives use "
+                "mastery_quiz + mastery_grade instead."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="knowledge_point_id",
+                    type="string",
+                    description="Objective id from mastery_status (verbatim).",
+                ),
+                ToolParameter(
+                    name="passed",
+                    type="boolean",
+                    description="True if the explanation demonstrates mastery.",
+                ),
+                ToolParameter(
+                    name="feedback",
+                    type="string",
+                    description="Short note on what was strong or missing (stored as evidence).",
+                    required=False,
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_assess", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+        kp_id = str(kwargs.get("knowledge_point_id") or "").strip()
+        if not kp_id:
+            return ToolResult(content="mastery_assess needs a knowledge_point_id.", success=False)
+        passed = bool(kwargs.get("passed"))
+        feedback = str(kwargs.get("feedback") or "").strip()
+        session_id, turn_id = _session_id(kwargs), _turn_id(kwargs)
+
+        def judge(state: PathState, ledger):
+            kp, _, _ = find_knowledge_point(state, kp_id)
+            if kp is None:
+                raise _Refused(f"Unknown objective {kp_id!r}; call mastery_status for valid ids.")
+            if kp.type not in QUALITATIVE_TYPES:
+                raise _Refused(
+                    f"Objective {kp.name!r} is a {kp.type.value} type — gate it with "
+                    "mastery_quiz + mastery_grade, not mastery_assess."
+                )
+            try:
+                return record_qualitative(
+                    state,
+                    ledger,
+                    kp_id,
+                    passed=passed,
+                    evidence=feedback,
+                    session_id=session_id,
+                    turn_id=turn_id,
+                )
+            except QuestionError as exc:
+                raise _Refused(str(exc)) from exc
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, recorded = await _store().assess(path_id, judge)
+        except _Refused as refused:
+            return ToolResult(content=refused.message, success=False)
+        except PathNotFound:
+            return _no_path_result()
+        if recorded:
+            logger.info(
+                "Explanation of %s judged %s on path %s (session %s, turn %s)",
+                kp_id,
+                "passed" if passed else "not yet",
+                path_id,
+                session_id,
+                turn_id,
+            )
+        state = record.state
+        kp, _, _ = find_knowledge_point(state, kp_id)
+        payload = {
+            "knowledge_point_id": kp_id,
+            "path_revision": record.revision,
+            "passed": passed,
+            "mastered": bool(kp and is_mastered(state, kp)),
+            "mastery": round(display_mastery(state, kp), 3) if kp else 0.0,
+            "next": next_objective(state).to_dict(),
+        }
+        return _json_result(payload, meta_key="mastery_assess")
+
+
+class MasteryRepairQuestionTool(BaseTool):
+    """Take back a bad question or fix its answer key, so it stops counting against the learner."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_repair_question",
+            description=(
+                "Repair an invalid mastery question or an incorrect answer key. "
+                "action='void' removes the attempt from mastery, errors and review. "
+                "action='correct' writes the true expected answer and re-grades the "
+                "stored reply. Use this when the learner reports a bad question; do "
+                "not keep quizzing the same objective on a known-wrong key."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="action",
+                    type="string",
+                    description="void | correct",
+                    enum=["void", "correct"],
+                ),
+                ToolParameter(
+                    name="reason",
+                    type="string",
+                    description="Why this question or answer key is being repaired.",
+                ),
+                ToolParameter(
+                    name="question_id",
+                    type="string",
+                    description="Question to repair. Defaults to the active or latest question.",
+                    required=False,
+                ),
+                ToolParameter(
+                    name="expected_answer",
+                    type="string",
+                    description="The corrected answer key. Required when action is correct.",
+                    required=False,
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_repair_question", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+
+        def repair(state: PathState, ledger):
+            try:
+                return repair_question(
+                    state,
+                    ledger,
+                    str(kwargs.get("question_id") or "").strip(),
+                    action=str(kwargs.get("action") or ""),
+                    expected_answer=str(kwargs.get("expected_answer") or ""),
+                    reason=str(kwargs.get("reason") or ""),
+                )
+            except QuestionError as exc:
+                raise _Refused(str(exc)) from exc
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, details = await _store().assess(path_id, repair)
+        except _Refused as refused:
+            return ToolResult(content=refused.message, success=False)
+        except PathNotFound:
+            return _no_path_result()
+        logger.info(
+            "Question %s repaired (%s) on path %s (session %s, turn %s)",
+            details["question_id"],
+            details["action"],
+            path_id,
+            _session_id(kwargs),
+            _turn_id(kwargs),
+        )
+        state = record.state
+        kp, _, _ = find_knowledge_point(state, details["knowledge_point_id"])
+        payload = {
+            "status": "repaired",
+            "action": details["action"],
+            "question_id": details["question_id"],
+            "knowledge_point_id": details["knowledge_point_id"],
+            "path_revision": record.revision,
+            "is_correct": details["is_correct"],
+            "mastery": round(display_mastery(state, kp), 3) if kp is not None else 0.0,
+            "mastered": is_mastered(state, kp) if kp is not None else False,
+            "next": next_objective(state).to_dict(),
+            "instruction": (
+                "The invalid question no longer counts as learner error. "
+                "Continue from mastery_status.next."
+                if details["action"] == "void"
+                else "The answer key was corrected and the stored reply was re-graded. "
+                "Continue from mastery_status.next."
+            ),
+        }
+        return _json_result(payload, meta_key="mastery_repair_question")
+
+
+class MasteryDeferObjectiveTool(BaseTool):
+    """Leave a point for later without counting it mastered."""
+
+    def get_definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name="mastery_defer_objective",
+            description=(
+                "Temporarily defer the current (or named) objective and continue "
+                "with the next eligible one. This does not mark the objective "
+                "mastered. Use it only when the learner explicitly asks to move on "
+                "for now. Skipping a question is still mastery_skip_question."
+            ),
+            parameters=[
+                ToolParameter(
+                    name="knowledge_point_id",
+                    type="string",
+                    description="Objective to defer. Defaults to the current next objective.",
+                    required=False,
+                ),
+                ToolParameter(
+                    name="reason",
+                    type="string",
+                    description="Optional note for why this objective is deferred.",
+                    required=False,
+                ),
+            ],
+        )
+
+    async def execute(self, **kwargs: Any) -> ToolResult:
+        refusal = _wrong_mode_result("mastery_defer_objective", kwargs)
+        if refusal is not None:
+            return refusal
+        path_id = _path_id(kwargs)
+        if not path_id:
+            return _no_path_result()
+
+        def defer(state: PathState):
+            try:
+                return defer_objective(
+                    state,
+                    str(kwargs.get("knowledge_point_id") or "").strip(),
+                    note=str(kwargs.get("reason") or ""),
+                )
+            except QuestionError as exc:
+                raise _Refused(str(exc)) from exc
+
+        from masterly.services.learning_paths import PathNotFound
+
+        try:
+            record, details = await _store().mutate(path_id, defer)
+        except _Refused as refused:
+            return ToolResult(content=refused.message, success=False)
+        except PathNotFound:
+            return _no_path_result()
+        logger.info(
+            "Objective %s deferred on path %s (session %s, turn %s)",
+            details["knowledge_point_id"],
+            path_id,
+            _session_id(kwargs),
+            _turn_id(kwargs),
+        )
+        state = record.state
+        kp, _, _ = find_knowledge_point(state, details["knowledge_point_id"])
+        name = path_display_name(state, provisional_name(record.goal))
+        payload = {
+            "status": "deferred",
+            "knowledge_point_id": details["knowledge_point_id"],
+            "path_revision": record.revision,
+            "mastered": is_mastered(state, kp) if kp is not None else False,
+            "abandoned_question": details["abandoned_question"],
+            "next": next_objective(state).to_dict(),
+            "map": map_summary(state, name),
+            "instruction": (
+                "The objective is deferred, not mastered. Continue with "
+                "mastery_status.next. Do not treat this as clearing the gate."
+            ),
+        }
+        return _json_result(payload, meta_key="mastery_defer_objective")
+
+
 # -- modes -------------------------------------------------------------------
 
 
@@ -1716,11 +2002,17 @@ TUTOR_TOOL_TYPES: tuple[type[BaseTool], ...] = (
     MasteryGradeTool,
     MasterySkipQuestionTool,
     MasteryModeTool,
+    MasteryAssessTool,
+    MasteryRepairQuestionTool,
+    MasteryDeferObjectiveTool,
 )
 
 __all__ = [
     "TUTOR_TOOL_NAMES",
     "TUTOR_TOOL_TYPES",
+    "MasteryAssessTool",
+    "MasteryDeferObjectiveTool",
+    "MasteryRepairQuestionTool",
     "MasteryBuildTool",
     "MasteryGradeTool",
     "MasteryModeTool",
