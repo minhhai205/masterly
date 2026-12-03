@@ -53,9 +53,9 @@ PostgreSQL: learning_paths (state), assessments
 | Công cụ chấm tự giải thích | Ghi đạt hay chưa cho điểm khái niệm, thiết kế, kèm nhận xét của gia sư |
 | Công cụ sửa câu hỏi | Hủy câu hỏi sai đề, hoặc sửa đáp án rồi chấm lại |
 | Công cụ hoãn điểm | Để một điểm lại sau, không tính là nắm vững |
-| Chế độ | Lập dàn ý, Học, Ôn; luật vào chế độ (Học cần có dàn ý, Ôn chưa mở); công cụ nào thuộc chế độ nào |
+| Chế độ | Lập dàn ý, Học, Ôn; luật vào chế độ (Học cần có dàn ý); công cụ nào thuộc chế độ nào |
 | Công cụ đổi chế độ | Gia sư đổi chế độ của cuộc trò chuyện giữa lượt, kèm lời dẫn của chế độ mới |
-| Nút chế độ | Ba nút ở đầu cuộc trò chuyện, nút đang dùng được đánh dấu; Ôn khóa |
+| Nút chế độ | Ba nút ở đầu cuộc trò chuyện, nút đang dùng được đánh dấu |
 | Thẻ câu hỏi | Hiện đề, phương án, ô tự viết; gửi câu trả lời hoặc bỏ qua; sau khi chấm hiện đúng/sai, đáp án, giải thích |
 
 ## 3. Dữ liệu
@@ -83,8 +83,9 @@ Lỗi đang mở không lưu riêng: một câu hỏi có lỗi mở khi lần t
 
 **Vào học.** Trang lộ trình chưa có dàn ý thì nút chính là "Lập dàn ý cùng gia sư"; có
 rồi thì nút chính là bước học tiếp theo: "Trả lời ở cuộc trò chuyện có câu hỏi" (khi có câu
-đang chờ), "Tiếp tục học" (mở cuộc trò chuyện gần nhất), "Bắt đầu điểm kiến thức đầu
-tiên" (chưa có cuộc nào: mở cuộc mới ở chế độ Học). Cuộc mới mở ở chế độ Học hiện tên điểm
+đang chờ), "Bắt đầu ôn" (có bài ôn đến hạn: mở cuộc mới ở chế độ Ôn, xem ghi chú F10),
+"Tiếp tục học" (mở cuộc trò chuyện gần nhất), "Bắt đầu điểm kiến thức đầu tiên" (chưa có
+cuộc nào: mở cuộc mới ở chế độ Học). Cuộc mới mở ở chế độ Học hiện tên điểm
 đang học, một câu giới thiệu và ba gợi ý mở đầu; bấm gợi ý là gửi câu đó. Trong một cuộc ở
 chế độ Lập dàn ý, khi dàn ý đã có, một dải "Dàn ý đã sẵn sàng" kèm nút "Bắt đầu học" mở cuộc
 mới ở chế độ Học.
@@ -199,15 +200,15 @@ nút của người học và công cụ của gia sư, nên lời từ chối g
 nắm vững không viết lại được, và điểm viết lại thì tính lại từ đầu, nên sửa không làm mất
 công đã học.
 
-**Nút Ôn khóa tới phần Ôn tập.** Chế độ Ôn cần kế hoạch ôn và giới hạn chỉ hỏi điểm đã nắm
-vững; trước khi có, bài ôn đến hạn được hỏi ngay trong chế độ Học, và nút học tiếp ở trang lộ
-trình mở chế độ Học.
+**Bài ôn đến hạn được hỏi ngay trong chế độ Học, trước điểm mới.** Người học hay chỉ bấm học
+tiếp; để bài ôn chờ tới khi họ tự mở chế độ Ôn thì điểm đó bị quên dần. Chế độ Ôn và kế hoạch
+ôn nằm ở `docs/design/F10-on-tap-theo-lich.md`.
 
 **Trên điện thoại không hiện ba nút chế độ.** Đầu màn hẹp không đủ chỗ; gia sư vẫn đổi chế
 độ khi người học yêu cầu.
 
 **Công cụ đặt câu, chấm, bỏ câu chỉ dùng ở chế độ Học và Ôn.** Lúc lập dàn ý chưa có gì để
-kiểm tra. Ở chế độ Ôn, giới hạn chỉ hỏi điểm đã nắm vững làm cùng chế độ Ôn ở F10.
+kiểm tra. Ở chế độ Ôn, chúng chỉ nhận điểm đã nắm vững.
 
 **Câu bị bỏ không được lưu lại.** Câu bỏ qua hay hoãn không tính vào nắm vững hay lịch ôn,
 nên không có gì cần tra về sau.
@@ -215,7 +216,7 @@ nên không có gì cần tra về sau.
 **Không phát sự kiện riêng của lộ trình.** Thẻ đọc kết quả chấm từ các bước của lượt, đã
 lưu cùng cuộc trò chuyện; không có màn nào khác cần cập nhật trực tiếp.
 
-**Mức nhớ nhắm tới cố định 0,9.** Người học chỉnh ở trang kế hoạch ôn của F10.
+**Mức nhớ nhắm tới mặc định 0,9.** Người học chỉnh ở kế hoạch ôn.
 
 **Không có bản ghi theo từng màn khác.** Chỉ cuộc trò chuyện của lộ trình chấm câu hỏi,
 nên lịch ôn không ghi nguồn của từng lần chấm.
@@ -236,5 +237,4 @@ nên lịch ôn không ghi nguồn của từng lần chấm.
 
 ## 7. Giới hạn
 
-- Chưa có chế độ Ôn (nút khóa).
 - Chấm trả lời ngắn, tự luận theo luật nên dễ sai với cách diễn đạt khác.

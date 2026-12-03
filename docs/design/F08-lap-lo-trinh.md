@@ -20,7 +20,7 @@ Backend (FastAPI)
    │     nguồn của lộ trình đứng đầu bảng đính kèm của mỗi lượt;
    │     mỗi lộ trình một lượt tại một thời điểm
    ├─ Gia sư: vòng trả lời của F04 với lời dẫn riêng
-   │     ├─ Chế độ của cuộc trò chuyện: lập dàn ý (F08), học, ôn (F09)
+   │     ├─ Chế độ của cuộc trò chuyện: lập dàn ý (F08), học (F09), ôn (F10)
    │     └─ Công cụ: xem lộ trình, ghi hồ sơ, dựng dàn ý, sửa một phần
    │        (cùng các công cụ của chat: hỏi lại, đọc đính kèm, tìm web)
    ├─ Đặt tên lộ trình: mô hình cho việc nền
@@ -265,7 +265,7 @@ Giao diện:
 | Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được) và thẻ "Cuộc trò chuyện" (tìm, đánh dấu nhiều cuộc), số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
 | Cuộc trò chuyện của lộ trình | Đầu màn: nút về trang lộ trình, biểu tượng, tên, ba nút chế độ (F09). Giữa: trò chuyện như F04, các bước của gia sư hiện thành dòng (đã đọc lộ trình, đã ghi lại điều bạn kể, đã dựng dàn ý, đã sửa một phần dàn ý). Bên trái (màn rộng từ 1280 px): dàn ý với trạng thái từng điểm, cập nhật sau mỗi câu trả lời, thu gọn thành một dải hẹp và nhớ lại lần sau; màn hẹp hơn nhường chỗ cho trò chuyện |
 | Sửa dàn ý | Nút "Sửa dàn ý" cạnh "Xóa lộ trình" mở hộp thoại: cảnh báo đổi tên, đổi loại, xóa điểm thì tính lại từ đầu; mỗi phần có số thứ tự, tên, câu "học xong làm được gì", nút lên xuống, xóa; mỗi điểm có tên, loại, nút lên xuống, xóa; thêm điểm (tối đa 7 một phần), thêm phần (tối đa 20). Mục sai được tô đỏ kèm lý do và nút Lưu khóa lại. Lưu xong trang và dàn ý cạnh cuộc trò chuyện tải lại |
-| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn, tiến độ; "Tiếp theo" với điểm kế tiếp; chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm; "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; sửa dàn ý bằng tay; xóa lộ trình có hỏi lại |
+| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn, tiến độ; "Tiếp theo" với điểm kế tiếp; chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm; kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; sửa dàn ý bằng tay; xóa lộ trình có hỏi lại |
 | Lộ trình đang bận | Câu hỏi bị từ chối trả lại ô nhập, kèm báo "Một cuộc trò chuyện khác của lộ trình này đang được trả lời" và liên kết mở cuộc trò chuyện đó |
 
 Mở một cuộc trò chuyện của lộ trình bằng đường dẫn chat thường thì được chuyển sang trang

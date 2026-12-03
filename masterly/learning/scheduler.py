@@ -274,6 +274,25 @@ class SpacedRepetitionScheduler:
         state.interval_index = _snap_interval_index(intervals, interval_days, max_index)
         return state
 
+    def retarget(
+        self, state: RepetitionState, knowledge_type: KnowledgeType, desired_retention: float
+    ) -> None:
+        """Aim *state* at another recall target, rescaling the review already scheduled.
+
+        A settings change is not an answer: the evidence and stability stay, only
+        the interval from the last scheduling moment is computed again.
+        """
+        desired = validate_desired_retention(desired_retention)
+        self.hydrate(state, knowledge_type)
+        state.desired_retention = desired
+        anchor = state.last_scheduled_at
+        if anchor is None:
+            return
+        interval = self._scheduled_interval_days(state, knowledge_type)
+        state.next_review_at = anchor + interval * self._seconds_per_unit()
+        intervals = INTERVAL_SEQUENCES[knowledge_type]
+        state.interval_index = _snap_interval_index(intervals, interval, len(intervals) - 1)
+
     def retrievability(self, state: RepetitionState, *, now: float | None = None) -> float:
         moment = time.time() if now is None else now
         stability = max(state.stability, _EPS)

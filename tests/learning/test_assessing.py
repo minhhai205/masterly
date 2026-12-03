@@ -17,6 +17,8 @@ from masterly.learning.assessing import (
     record_question_answer,
     register_question,
     repair_question,
+    review_plan,
+    set_desired_retention,
 )
 from masterly.learning.edits import replace_modules
 from masterly.learning.ledger import AssessmentLedger
@@ -271,3 +273,41 @@ def test_a_pending_question_follows_its_point_to_another_module():
     moved = kp("con", type=KnowledgeType.CONCEPT, module_id="m9")
     replace_modules(state, [module(moved, module_id="m9")])
     assert state.active_question.question.module_id == "m9"
+
+
+def test_a_higher_recall_target_brings_reviews_sooner_and_keeps_the_evidence():
+    state, ledger = _state(), AssessmentLedger()
+    for index in range(3):
+        _ask_and_grade(
+            state, ledger, _short(f"q{index}", kp_id="pro"), "photosynthesis",
+            now=START + index * DAY,
+        )
+    before = state.repetition_states["pro"].next_review_at
+    rows = len(ledger.rows())
+
+    assert set_desired_retention(state, ledger, 0.97, now=START + 3 * DAY)
+    sooner = state.repetition_states["pro"].next_review_at
+    assert sooner < before
+    assert state.desired_retention == 0.97
+    assert state.review_queue[0].due_at == sooner and len(ledger.rows()) == rows
+    assert not set_desired_retention(state, ledger, 0.97)
+
+    set_desired_retention(state, ledger, 0.7)
+    assert state.repetition_states["pro"].next_review_at > before
+    with pytest.raises(ValueError):
+        set_desired_retention(state, ledger, 0.5)
+
+
+def test_the_review_plan_puts_due_points_first_and_marks_open_mistakes():
+    state, ledger = _state(), AssessmentLedger()
+    _ask_and_grade(state, ledger, _short("q1", kp_id="pro"), "photosynthesis", now=START)
+    _ask_and_grade(state, ledger, _short("q2", kp_id="mem"), "wrong", now=START)
+    plan = review_plan(state, ledger, now=START + 30 * DAY)
+    assert {row["knowledge_point_id"] for row in plan} == {"pro", "mem"}
+    assert all(row["due"] for row in plan)
+    mistake = next(row for row in plan if row["knowledge_point_id"] == "mem")
+    assert mistake["recent_failure"] and mistake["knowledge_point_name"] == "Objective mem"
+    assert 0 <= mistake["retrievability"] <= 1 and mistake["desired_retention"] == 0.9
+
+    later = review_plan(state, ledger, now=START)
+    assert [row["due"] for row in later].count(False) >= 1

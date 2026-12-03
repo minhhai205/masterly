@@ -82,6 +82,7 @@ export function PathSession({
   sessionId,
   start = false,
   mode: openingMode = "outline",
+  point = "",
 }: {
   pathId: string;
   sessionId?: string;
@@ -89,6 +90,8 @@ export function PathSession({
   start?: boolean;
   /** What a new conversation opens to do. */
   mode?: LearningMode;
+  /** A review that opens with *start* asks for this knowledge point alone. */
+  point?: string;
 }) {
   const { t } = useTranslation();
   const { path, state } = usePath(pathId);
@@ -127,6 +130,27 @@ export function PathSession({
       .finally(() => setModeBusy(false));
   };
   const presentation = MODE_PRESENTATION[mode];
+  // Pressing the button that brought the learner here was the request, so the
+  // conversation opens by making it — once it is set to the mode it asks in.
+  const opening = (() => {
+    if (!start || !path || sessionId || conversation?.learningMode !== opensIn) return undefined;
+    if (opensIn !== "review") {
+      return t("Use the materials I chose and design the outline for this goal with me.");
+    }
+    const names = point
+      ? path.map.modules
+          .flatMap((module) => module.knowledge_points)
+          .filter((candidate) => candidate.id === point)
+          .map((candidate) => candidate.name)
+      : path.reviews
+          .filter((review) => review.due)
+          .slice(0, 5)
+          .map((review) => review.knowledge_point_name);
+    if (!names.length) return t("Let's review what I have already learned.");
+    return point
+      ? t("Let's go over {{items}} again.", { items: names.join(", ") })
+      : t("Let's review what is due today: {{items}}.", { items: names.join(", ") });
+  })();
   const answering = Boolean(conversation?.turn);
   const hasMessages = Boolean(conversation?.messages.length);
   const routeFor = useCallback(
@@ -297,13 +321,7 @@ export function PathSession({
             sessionId={sessionId}
             newKey={newOnPath(pathId)}
             routeFor={routeFor}
-            opening={
-              start
-                ? t(
-                    "Use the materials I chose and design the outline for this goal with me.",
-                  )
-                : undefined
-            }
+            opening={opening}
             empty={
               <div className="mb-6 text-center">
                 <h1 className="font-serif text-2xl font-semibold tracking-tight">
