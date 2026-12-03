@@ -6,16 +6,17 @@ export default async function NewPathSessionPage({
   searchParams,
 }: Readonly<{
   params: Promise<{ pathId: string }>;
-  searchParams: Promise<{ start?: string; mode?: string }>;
+  searchParams: Promise<{ start?: string; mode?: string; point?: string }>;
 }>) {
   const { pathId } = await params;
-  const { start, mode } = await searchParams;
+  const { start, mode, point } = await searchParams;
   return (
     <PathSession
-      key={`new:${pathId}:${mode ?? ""}`}
+      key={`new:${pathId}:${mode ?? ""}:${point ?? ""}`}
       pathId={pathId}
       start={start === "1"}
       mode={asLearningMode(mode)}
+      point={point ?? ""}
     />
   );
 }

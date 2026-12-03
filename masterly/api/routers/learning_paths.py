@@ -13,6 +13,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.learning import policy
+from masterly.learning.assessing import review_plan, set_desired_retention
+from masterly.learning.ledger import AssessmentLedger
+from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETENTION
 from masterly.learning.edits import (
     MAX_ENTRY_NAME_LEN,
     MAX_MODULE_OBJECTIVE_LEN,
@@ -95,6 +98,16 @@ class SetMode(BaseModel):
     mode: Literal["outline", "study", "review"]
 
 
+class ReviewSettings(BaseModel):
+    """The path's recall target; a higher one schedules reviews sooner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    desired_retention: float = Field(
+        ge=MIN_DESIRED_RETENTION, le=MAX_DESIRED_RETENTION, allow_inf_nan=False
+    )
+
+
 class EditOutline(BaseModel):
     """The whole outline as the learner left it, and the revision it was read at."""
 
@@ -104,7 +117,8 @@ class EditOutline(BaseModel):
     modules: list[ModuleEdit] = Field(min_length=1, max_length=MAX_MODULES)
 
 
-def path_payload(record: PathRecord) -> dict[str, Any]:
+def path_payload(record: PathRecord, ledger: AssessmentLedger | None = None) -> dict[str, Any]:
+    """A path as the pages show it; *ledger* marks reviews of points with an open mistake."""
     state = record.state
     fallback = provisional_name(record.goal)
     profile = state.learner_profile
@@ -118,6 +132,8 @@ def path_payload(record: PathRecord) -> dict[str, Any]:
         "sources": [source.model_dump(mode="json") for source in state.sources],
         "map": policy.map_summary(state, fallback),
         "next": policy.next_objective(state).to_dict(),
+        "reviews": review_plan(state, ledger),
+        "review_settings": {"desired_retention": state.desired_retention},
         # Null until intake has happened.
         "learner_profile": (
             profile.model_dump(mode="json") if profile and not profile.is_empty() else None
@@ -204,10 +220,26 @@ async def create_path(body: CreatePath):
 
 @router.get("/{path_id}")
 async def get_path(path_id: str):
-    record = await get_path_store().get(path_id)
+    store = get_path_store()
+    record = await store.get(path_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Learning path not found")
-    return path_payload(record)
+    return path_payload(record, AssessmentLedger(await store.assessments(path_id)))
+
+
+@router.put("/{path_id}/review-settings")
+async def update_review_settings(path_id: str, body: ReviewSettings):
+    """Change how much the learner wants to remember; every review is rescheduled."""
+
+    def retarget(state: PathState, ledger: AssessmentLedger) -> AssessmentLedger:
+        set_desired_retention(state, ledger, body.desired_retention)
+        return ledger
+
+    try:
+        record, ledger = await get_path_store().assess(path_id, retarget)
+    except PathNotFound as exc:
+        raise HTTPException(status_code=404, detail="Learning path not found") from exc
+    return path_payload(record, ledger)
 
 
 @router.patch("/{path_id}")

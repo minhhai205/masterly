@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Compass, Loader2, Plus } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Compass, Loader2, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { CreatePathDialog } from "@/components/learning/CreatePathDialog";
 import { PathCard } from "@/components/learning/PathCard";
-import { listPaths, PATHS_CHANGED, type LearningPath } from "@/features/learning/api";
+import { listPaths, PATHS_CHANGED, reviewRoute, type LearningPath } from "@/features/learning/api";
 
 /** Every learning path of the account, and the way to start a new one. */
 export default function PathsPage() {
@@ -33,6 +34,9 @@ export default function PathsPage() {
     return () => window.removeEventListener(PATHS_CHANGED, onChange);
   }, [load]);
 
+  const dueCount = (paths ?? []).reduce((count, path) => count + path.map.due_reviews, 0);
+  const duePaths = (paths ?? []).filter((path) => path.map.due_reviews > 0);
+
   const newButton = (label: string) => (
     <button
       type="button"
@@ -56,6 +60,37 @@ export default function PathsPage() {
           </div>
           {newButton(t("New learning path"))}
         </header>
+
+        {dueCount > 0 && (
+          <section className="mt-8 flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--muted-foreground)]/[0.07] px-4 py-3.5 text-sm sm:flex-row sm:items-center">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--muted-foreground)]/15 text-[var(--muted-foreground)]">
+              <Sparkles size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">
+                {t("{{reviews}} reviews are due across {{count}} paths", {
+                  reviews: dueCount,
+                  count: duePaths.length,
+                })}
+              </div>
+              <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                {t("A short review keeps what you mastered without losing your place.")}
+              </div>
+            </div>
+            {/* Straight into a review: landing on the path's page would make the
+                learner find the door twice. */}
+            <Link
+              href={reviewRoute(duePaths[0].id)}
+              prefetch={false}
+              className="inline-flex h-9 min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] transition hover:opacity-90"
+            >
+              <span className="truncate">
+                {t("Start review")}: {duePaths[0].name}
+              </span>
+              <ArrowRight size={14} className="shrink-0" />
+            </Link>
+          </section>
+        )}
 
         {failed && (
           <button

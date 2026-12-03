@@ -20,13 +20,16 @@ import {
   deletePath,
   newSessionRoute,
   renamePath,
+  reviewRoute,
   sessionRoute,
+  setRecallTarget,
 } from "@/features/learning/api";
 import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
 import { ModuleOutline } from "./ModuleOutline";
 import { PathTitle } from "./PathTitle";
 import { ProfileCard } from "./ProfileCard";
+import { ReviewPlan } from "./ReviewPlan";
 import { SessionList } from "./SessionList";
 import { usePath, usePathSessions } from "./usePath";
 
@@ -40,6 +43,8 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [deleting, setDeleting] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [savingTarget, setSavingTarget] = useState(false);
+  const [targetError, setTargetError] = useState("");
 
   if (state === "not_found" || state === "error") {
     return (
@@ -78,23 +83,41 @@ export function PathPage({ pathId }: { pathId: string }) {
   const noOutline = total === 0;
   const latest = sessions.sessions?.[0];
   const designHref = latest ? sessionRoute(pathId, latest.id) : `${newSessionRoute(pathId)}?start=1`;
-  // The next step of learning: the conversation holding an open question, else
-  // the latest one, else a new one that opens to study.
+  // The next step of learning: the conversation holding an open question; a
+  // review that is due opens a review of it; else the latest conversation, else
+  // a new one that opens to study.
   const continuation =
     path.next.action === "answer_pending" ? path.next.session_id || latest?.id : latest?.id;
-  const learnHref = continuation
-    ? sessionRoute(pathId, continuation)
-    : newSessionRoute(pathId, "study");
+  const learnHref =
+    path.next.action === "review"
+      ? reviewRoute(pathId)
+      : continuation
+        ? sessionRoute(pathId, continuation)
+        : newSessionRoute(pathId, "study");
   const learnLabel =
     path.next.action === "answer_pending"
       ? t("Answer in the original conversation")
-      : path.next.action === "teach"
+      : path.next.action === "review"
+        ? t("Start this review")
+        : path.next.action === "teach"
         ? t("Learn this knowledge point")
         : path.next.action === "complete"
           ? t("Keep exploring")
           : latest
             ? t("Continue learning")
             : t("Begin the first knowledge point");
+
+  const changeTarget = async (value: number) => {
+    setSavingTarget(true);
+    setTargetError("");
+    try {
+      setPath(await setRecallTarget(pathId, value));
+    } catch {
+      setTargetError(t("Could not save review target. Try again."));
+    } finally {
+      setSavingTarget(false);
+    }
+  };
 
   const remove = async () => {
     setDeleting(true);
@@ -234,10 +257,20 @@ export function PathPage({ pathId }: { pathId: string }) {
               </p>
             </section>
           ) : (
-            <section>
-              <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
-              <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
-            </section>
+            <div className="flex min-w-0 flex-col gap-5">
+              <section>
+                <h2 className="mb-3 text-[12px] font-semibold">{t("Outline")}</h2>
+                <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+              </section>
+              <ReviewPlan
+                pathId={pathId}
+                reviews={path.reviews}
+                desiredRetention={path.review_settings.desired_retention}
+                saving={savingTarget}
+                error={targetError}
+                onRetentionChange={(value) => void changeTarget(value)}
+              />
+            </div>
           )}
           <div className="flex flex-col gap-5 lg:sticky lg:top-6">
             <ProfileCard profile={path.learner_profile} />

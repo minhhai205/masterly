@@ -41,10 +41,14 @@
   "codex.oauth.signIn": "Sign in with Codex",
   "codex.oauth.title": "OpenAI Codex OAuth",
   "codex.oauth.waiting": "Waiting for browser authorization…",
+  "forgotten {{count}} times_one": "forgotten once",
   "{{count}} conversations_one": "{{count}} conversation",
   "{{count}} messages_one": "{{count}} message",
   "{{count}} modules_one": "{{count}} module",
+  "{{reviews}} reviews are due across {{count}} paths_one": "{{reviews}} reviews are due on 1 path",
+  "forgotten {{count}} times_other": "forgotten {{count}} times",
   "{{count}} conversations_other": "{{count}} conversations",
   "{{count}} messages_other": "{{count}} messages",
-  "{{count}} modules_other": "{{count}} modules"
+  "{{count}} modules_other": "{{count}} modules",
+  "{{reviews}} reviews are due across {{count}} paths_other": "{{reviews}} reviews are due across {{count}} paths"
 }
