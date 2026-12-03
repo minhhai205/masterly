@@ -13,13 +13,14 @@ Liên quan đặc tả: UC1.4 – Theo dõi tiến độ lộ trình.
 ```text
 Web (Next.js)
    │  Trang lộ trình: bấm một điểm trong dàn ý (hoặc tên điểm trong kế hoạch ôn)
-   │  mở chi tiết điểm ngay dưới điểm đó
-   │  REST /api/v1/learning-paths/{id}/points/{điểm}
+   │  mở chi tiết điểm ngay dưới điểm đó; "Tiếp theo" kèm lý do; nút Học lại từ đầu
+   │  REST /api/v1/learning-paths/{id}/points/{điểm}, /reset
    ▼
 Backend (FastAPI)
-   ├─ Router lộ trình: trả chi tiết một điểm
+   ├─ Router lộ trình: trả chi tiết một điểm; học lại từ đầu (từ chối khi đang trả lời)
    └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
-         └─ Chi tiết một điểm: ngưỡng, các lần làm, lỗi đã mắc, lịch ôn tại lúc đọc
+         ├─ Chi tiết một điểm: ngưỡng, các lần làm, lỗi đã mắc, lịch ôn tại lúc đọc
+         └─ Học lại từ đầu: xóa tiến độ, giữ dàn ý và mức ghi nhớ
    ▼
 PostgreSQL: learning_paths (state), assessments
 ```
@@ -33,6 +34,9 @@ PostgreSQL: learning_paths (state), assessments
 | Khung chi tiết điểm | Mở ngay dưới điểm trong dàn ý; tải lại khi lộ trình đổi |
 | Dàn ý trên trang lộ trình | Mỗi điểm là một nút mở, đóng chi tiết; mỗi lúc mở một điểm |
 | Kế hoạch ôn | Tên điểm mở chi tiết điểm đó trong dàn ý và cuộn tới |
+| Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: kiểm tra nhanh, học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
+| Học lại từ đầu (lõi) | Xóa mức nắm vững, kết quả tự giải thích, trạng thái nhớ, hàng đợi ôn, điểm hoãn, câu hỏi đang chờ và mọi lần chấm; giữ dàn ý và mức ghi nhớ |
+| Nút Học lại từ đầu | Trên trang lộ trình khi đã có dàn ý; hỏi lại, báo rõ cái gì giữ, cái gì mất |
 
 ## 3. Dữ liệu
 
@@ -42,6 +46,10 @@ nắm vững, trạng thái nhớ, hoãn) và các dòng `assessments` của đi
 | Đường | Trả |
 |---|---|
 | `GET /api/v1/learning-paths/{id}/points/{điểm}` | `revision` và `point`; lộ trình hoặc điểm không có thì 404 |
+| `POST /api/v1/learning-paths/{id}/reset` | Lộ trình sau khi học lại từ đầu; đang có lượt trả lời thì 409 `path_busy`; lộ trình không có thì 404 |
+
+Học lại từ đầu xóa các dòng `assessments` của lộ trình cùng lúc với việc đặt lại `state`, trong
+một giao dịch.
 
 `point` gồm:
 
@@ -72,6 +80,18 @@ nắm vững, trạng thái nhớ, hoãn) và các dòng `assessments` của đi
 4. Bấm lại điểm đó thì đóng; bấm điểm khác thì mở điểm khác. Lộ trình đổi (sau một lượt, sau khi
    đổi mức ghi nhớ) thì khung tải lại.
 
+**Bước tiếp theo.** Trang lộ trình hiện điểm kế tiếp, phần chứa nó và một câu lý do theo loại
+bước. Học hết dàn ý thì báo đã nắm vững cả dàn ý.
+
+**Học lại từ đầu.**
+
+1. Người học bấm "Học lại từ đầu"; hộp thoại nói dàn ý và cuộc trò chuyện được giữ, tiến độ,
+   câu trả lời, câu đang chờ và lịch ôn bị xóa.
+2. Xác nhận: máy chủ khóa dòng lộ trình; đang có lượt trả lời thì từ chối và hộp thoại báo thử
+   lại sau.
+3. Không bận: đặt lại trạng thái, xóa các lần chấm, trả lộ trình mới; mọi điểm về chưa học, bước
+   tiếp theo là điểm đầu tiên.
+
 ## 5. Quyết định thiết kế
 
 **Chi tiết một điểm đọc riêng khi mở, không nằm trong tóm tắt dàn ý.** Tóm tắt dàn ý đi vào mọi
@@ -92,6 +112,18 @@ sư; vẽ độ chính xác của câu hỏi lên thanh sẽ thành thanh đầy
 **Lỗi đã mắc suy ra từ sổ chấm.** Một câu từng sai là một lỗi; câu đó được trả lời đúng lại thì
 lỗi đã sửa. Không cần bảng lỗi riêng phải giữ khớp với sổ chấm.
 
+**Lý do bước tiếp theo viết theo loại bước, ở giao diện.** Mỗi loại bước có một lý do cố định;
+câu lý do phần lõi soạn cho gia sư chỉ có tiếng Anh, nên màn không dùng.
+
+**Học lại từ đầu xóa luôn các lần chấm.** Mức nắm vững và lịch ôn được tính lại từ sổ chấm khi
+sửa câu hỏi; giữ các lần chấm cũ thì lần sửa sau sẽ làm tiến độ cũ quay lại.
+
+**Học lại từ đầu giữ mức ghi nhớ và cuộc trò chuyện.** Mức ghi nhớ là lựa chọn của người học,
+không phải tiến độ; cuộc trò chuyện là lịch sử người học có thể muốn đọc lại.
+
+**Không học lại từ đầu khi gia sư đang trả lời.** Lượt đó có thể đang chấm một câu; đặt lại giữa
+chừng sẽ để lại một lần chấm của tiến độ cũ.
+
 **Mở chi tiết ngay dưới điểm, không mở trang riêng.** Người học xem chi tiết trong khi vẫn thấy
 vị trí của điểm trong dàn ý và các điểm xung quanh.
 
@@ -104,8 +136,15 @@ vị trí của điểm trong dàn ý và các điểm xung quanh.
   giải thích kèm nhận xét của gia sư; không có câu hỏi, không có lỗi.
 - Điểm không có trong lộ trình: không có chi tiết.
 - API: trả chi tiết điểm và phiên bản lộ trình; điểm hoặc lộ trình không có trả 404.
+- Học lại từ đầu (lõi): dàn ý và mức ghi nhớ giữ nguyên; nắm vững, tự giải thích, lịch ôn, hoãn,
+  câu đang chờ, các lần chấm bị xóa.
+- Học lại từ đầu (lưu trữ): các dòng chấm bị xóa trong database; đang có lượt trả lời thì bị từ
+  chối, xong lượt thì làm được.
+- API học lại từ đầu: mọi điểm về chưa học, kế hoạch ôn trống; lộ trình không có trả 404.
 
 ## 7. Giới hạn
 
 - Câu trả lời của phần tự giải thích là nhận xét của gia sư, không phải nguyên văn người học.
 - Mỗi lúc chỉ mở một điểm.
+- Thẻ câu hỏi đang mở trong một cuộc trò chuyện vẫn hiện sau khi học lại từ đầu; trả lời nó
+  không còn được chấm, vì lộ trình không còn câu hỏi chờ.
