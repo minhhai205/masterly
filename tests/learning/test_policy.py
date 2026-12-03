@@ -19,6 +19,7 @@ from masterly.learning.policy import (
     due_reviews,
     is_mastered,
     map_summary,
+    upcoming_review,
     next_objective,
     objective_status,
     path_display_name,
@@ -163,6 +164,25 @@ def test_due_reviews_go_by_forgetting_risk_before_priority():
     assert step.knowledge_point_id == "p1" and step.forgetting_risk == 0.85
     assert "retrievability" in step.reason
     assert map_summary(state, now=now)["due_reviews"] == 2
+
+
+def test_the_map_says_when_each_point_and_the_next_review_come_back():
+    now = time.time()
+    state = _state(
+        review_queue=[
+            _task("m1", due_at=now - 10),
+            _task("p1", due_at=now + 3 * 86400),
+            _task("c1", due_at=now + 86400),
+        ]
+    )
+    summary = map_summary(state, now=now)
+    points = {p["id"]: p for m in summary["modules"] for p in m["knowledge_points"]}
+    assert points["p1"]["next_review_at"] == now + 3 * 86400
+    assert points["m1"]["next_review_at"] == now - 10
+    assert summary["next_review"]["knowledge_point_id"] == "c1"
+    assert summary["next_review"]["in_days"] == 1.0
+    assert upcoming_review(_state(), now=now) is None
+    assert map_summary(_state(), now=now)["next_review"] is None
 
 
 def test_a_deferred_point_waits_until_nothing_else_is_open():

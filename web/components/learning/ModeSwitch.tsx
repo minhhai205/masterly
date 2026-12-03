@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
-import { LEARNING_MODES, UNAVAILABLE_MODES, type LearningMode } from "@/features/learning/api";
+import { LEARNING_MODES, type LearningMode } from "@/features/learning/api";
 
 export const MODE_LABELS: Record<LearningMode, string> = {
   outline: "Outline mode",
@@ -37,10 +37,8 @@ export function ModeSwitch({
     >
       {LEARNING_MODES.map((candidate) => {
         const active = candidate === mode;
-        const unavailable = UNAVAILABLE_MODES.has(candidate);
-        const hint = unavailable
-          ? t("Review comes with the review plan")
-          : disabled && !active
+        const hint =
+          disabled && !active
             ? t("Wait for the tutor to finish before changing mode")
             : t(MODE_LABELS[candidate]);
         return (
@@ -50,12 +48,12 @@ export function ModeSwitch({
             title={hint}
             aria-pressed={active}
             onClick={() => !active && onSelect(candidate)}
-            disabled={active || disabled || unavailable}
+            disabled={active || disabled}
             className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition disabled:cursor-default ${
               active
                 ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
                 : "text-[var(--muted-foreground)] enabled:hover:text-[var(--foreground)]"
-            } ${unavailable ? "opacity-50" : ""}`}
+            }`}
           >
             <span
               aria-hidden="true"

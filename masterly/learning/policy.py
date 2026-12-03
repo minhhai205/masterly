@@ -89,6 +89,22 @@ def due_reviews(state: PathState, *, now: float | None = None) -> list[ReviewTas
     return due
 
 
+def upcoming_review(state: PathState, *, now: float | None = None) -> dict[str, Any] | None:
+    """The soonest review not yet due, so the tutor can say when to come back."""
+    moment = time.time() if now is None else now
+    later = [task for task in state.review_queue if task.due_at > moment]
+    if not later:
+        return None
+    task = min(later, key=lambda item: item.due_at)
+    kp, _, _ = find_knowledge_point(state, task.knowledge_point_id)
+    return {
+        "knowledge_point_id": task.knowledge_point_id,
+        "knowledge_point_name": kp.name if kp else "",
+        "due_at": task.due_at,
+        "in_days": round((task.due_at - moment) / 86400.0, 1),
+    }
+
+
 @dataclass(frozen=True)
 class NextStep:
     """What to work on next. ``action`` guides the tutor; the point and its gate bind.
@@ -241,7 +257,9 @@ def map_summary(
     state: PathState, fallback_name: str = "", *, now: float | None = None
 ) -> dict[str, Any]:
     """The whole outline with the status of each point, for the tutor and the pages."""
+    moment = time.time() if now is None else now
     counts = {"mastered": 0, "learning": 0, "new": 0, "total": 0}
+    review_at = {task.knowledge_point_id: task.due_at for task in state.review_queue}
     modules_out: list[dict[str, Any]] = []
     for module in sorted(state.modules, key=lambda m: m.order):
         points: list[dict[str, Any]] = []
@@ -261,6 +279,7 @@ def map_summary(
                     "status": status,
                     "mastery": round(display_mastery(state, kp), 3),
                     "deferred": kp.id in state.deferred_objectives,
+                    "next_review_at": review_at.get(kp.id),
                 }
             )
         modules_out.append(
@@ -277,7 +296,8 @@ def map_summary(
     return {
         "name": path_display_name(state, fallback_name),
         "counts": counts,
-        "due_reviews": len(due_reviews(state, now=now)),
+        "due_reviews": len(due_reviews(state, now=moment)),
+        "next_review": upcoming_review(state, now=moment),
         "complete": counts["total"] > 0 and counts["mastered"] == counts["total"],
         "modules": modules_out,
     }
@@ -297,4 +317,5 @@ __all__ = [
     "next_objective",
     "objective_status",
     "path_display_name",
+    "upcoming_review",
 ]
