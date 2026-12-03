@@ -154,6 +154,62 @@ export async function getPath(id: string): Promise<LearningPath> {
   return json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`)));
 }
 
+/** One counted answer on a point: to a question, or an explanation the tutor judged. */
+export interface PointAttempt {
+  id: string;
+  kind: "quiz" | "review" | "qualitative";
+  prompt: string;
+  question_type: string;
+  answer: string;
+  result: "correct" | "incorrect" | "partial";
+  correct: boolean;
+  error_type: string;
+  corrected: boolean;
+  at: number;
+}
+
+/** A question answered wrong at least once; `cleared` once its last answer was right. */
+export interface PointMistake {
+  question_id: string;
+  prompt: string;
+  error_type: string;
+  retries: number;
+  cleared: boolean;
+  at: number;
+}
+
+export interface PointReport {
+  id: string;
+  name: string;
+  type: KnowledgeType;
+  module_id: string;
+  module_name: string;
+  status: PointStatus;
+  gate: "quantitative" | "qualitative";
+  mastered: boolean;
+  mastery: number;
+  threshold: number;
+  deferred: boolean;
+  attempts: PointAttempt[];
+  answered_count: number;
+  correct_count: number;
+  errors: PointMistake[];
+  review: {
+    due_at: number;
+    due: boolean;
+    retrievability: number;
+    forgetting_risk: number;
+    desired_retention: number;
+    lapse_count: number;
+    stability: number;
+  } | null;
+}
+
+export async function getPoint(pathId: string, pointId: string): Promise<PointReport> {
+  const url = `${BASE}/${encodeURIComponent(pathId)}/points/${encodeURIComponent(pointId)}`;
+  return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
+}
+
 /** A file uploaded for the path, or a past conversation (copied as it reads now). */
 export interface SourceChoice {
   kind: "file" | "chat";
