@@ -89,6 +89,12 @@ class ModuleEdit(BaseModel):
     knowledge_points: list[PointEdit] = Field(default_factory=list, max_length=50)
 
 
+class SetMode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["outline", "study", "review"]
+
+
 class EditOutline(BaseModel):
     """The whole outline as the learner left it, and the revision it was read at."""
 
@@ -238,6 +244,30 @@ async def edit_path_outline(path_id: str, body: EditOutline):
     except (OutlineError, ObjectiveRelationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return path_payload(record)
+
+
+@router.put("/{path_id}/sessions/{session_id}/mode")
+async def set_session_mode(path_id: str, session_id: str, body: SetMode):
+    """Change what a conversation of the path is doing, from the learner's buttons.
+
+    The rule is the tutor's ``mastery_mode`` rule, so a refusal (409) reads the
+    same whoever asked.
+    """
+    from masterly.capabilities.learning_path.mode import admission_error
+
+    record = await get_path_store().get(path_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Learning path not found")
+    sessions = get_session_store()
+    session = await sessions.get_session(session_id)
+    if session is None or str(session.get("path_id") or "") != record.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    has_outline = any(module.knowledge_points for module in record.state.modules)
+    refusal = admission_error(body.mode, has_outline=has_outline)
+    if refusal:
+        raise HTTPException(status_code=409, detail=refusal)
+    await sessions.update_session_preferences(session_id, {"learning_mode": body.mode})
+    return {"session_id": session_id, "mode": body.mode}
 
 
 @router.delete("/{path_id}")

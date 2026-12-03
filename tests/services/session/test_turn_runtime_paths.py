@@ -254,3 +254,56 @@ def test_a_card_answer_names_its_question():
         with pytest.raises(ValidationError):
             parse_command({**base, "mastery_answer": bad})
     assert parse_command({**base, "mastery_skip": {"question_id": "q1"}}).mastery_skip
+
+
+def test_a_new_conversation_opens_in_the_mode_asked_for_when_it_can(scripted):
+    async def scenario(runtime, store, path_id):
+        from masterly.learning.edits import build_outline
+        from masterly.learning.models import KnowledgeType
+        from tests.learning.helpers import kp, module
+
+        empty = await runtime.start_turn("Học", path_id=path_id, learning_mode="study")
+        await _finish(runtime, empty["id"])
+        session = await store.get_session(empty["session_id"])
+        assert session["preferences"]["learning_mode"] == "outline"
+
+        paths = LearningPathStore(store.account_id)
+        await paths.mutate(
+            path_id,
+            lambda state: build_outline(
+                state, path_id, [module(kp("mem", type=KnowledgeType.MEMORY))]
+            ),
+        )
+        study = await runtime.start_turn("Học", path_id=path_id, learning_mode="study")
+        await _finish(runtime, study["id"])
+        opened = await store.get_session(study["session_id"])
+        assert opened["preferences"]["learning_mode"] == "study"
+        assert scripted.seen[-1].metadata["learning_mode"] == "study"
+        review = await runtime.start_turn("Ôn", path_id=path_id, learning_mode="review")
+        await _finish(runtime, review["id"])
+        opened = await store.get_session(review["session_id"])
+        assert opened["preferences"]["learning_mode"] == "outline"
+
+    scripted(scenario)
+
+
+def test_a_mode_the_tutor_switched_to_is_announced(scripted, monkeypatch):
+    async def switching(context):
+        scripted.seen.append(context)
+        context.metadata["learning_mode"] = "study"
+        context.metadata["learning_mode_changed"] = True
+        yield StreamEvent(
+            type=StreamEventType.CONTENT,
+            content="Mình chuyển sang Học.",
+            metadata={"call_id": "r1", "call_kind": "agent_loop_round"},
+        )
+        yield StreamEvent(type=StreamEventType.DONE, metadata={"status": "completed"})
+
+    async def scenario(runtime, store, path_id):
+        monkeypatch.setattr(orchestrator, "run_turn", switching)
+        turn = await runtime.start_turn("Bắt đầu học", path_id=path_id)
+        events = await _finish(runtime, turn["id"])
+        meta = [e for e in events if e["type"] == "session_meta"]
+        assert meta[0]["metadata"] == {"learning_mode": "study"}
+
+    scripted(scenario)

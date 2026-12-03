@@ -81,6 +81,8 @@ class StartTurn(_Asks):
     attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
         default_factory=list, max_length=MAX_ATTACHMENTS
     )
+    # What a new conversation on a path opens to do (only with ``path_id``).
+    learning_mode: Literal["outline", "study", "review"] | None = None
     # The question card this message answers or declines.
     mastery_answer: CardAnswer | None = None
     mastery_skip: CardSkip | None = None

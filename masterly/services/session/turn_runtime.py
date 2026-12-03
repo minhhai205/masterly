@@ -22,11 +22,16 @@ from typing import Any
 from masterly.capabilities.learning_path.loop import (
     CARD_GRADE_KEY,
     CARD_SKIP_KEY,
+    MODE_CHANGED_KEY,
     MODE_KEY,
     PATH_KEY,
     posted_a_card,
 )
-from masterly.capabilities.learning_path.mode import DEFAULT_MODE, normalize_mode
+from masterly.capabilities.learning_path.mode import (
+    DEFAULT_MODE,
+    admission_error,
+    normalize_mode,
+)
 from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
@@ -224,6 +229,7 @@ class TurnRuntime:
         branch: bool = False,
         parent_message_id: int | None = None,
         path_id: str | None = None,
+        learning_mode: str | None = None,
         attachments: list[str] | None = None,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
         card_answer: dict[str, str] | None = None,
@@ -243,9 +249,10 @@ class TurnRuntime:
             if session is None:
                 raise TurnRejected("session_not_found", "Conversation not found.")
         elif path_id:
+            mode = await self._opening_mode(path_id, learning_mode)
             try:
                 session = await store.create_session(
-                    path_id=path_id, preferences={LEARNING_MODE: DEFAULT_MODE}
+                    path_id=path_id, preferences={LEARNING_MODE: mode}
                 )
             except LookupError as exc:
                 raise TurnRejected("path_not_found", "Learning path not found.") from exc
@@ -307,6 +314,19 @@ class TurnRuntime:
             card_skip=card_skip,
         )
         return turn
+
+    @staticmethod
+    async def _opening_mode(path_id: str, wanted: str | None) -> str:
+        """The mode a new conversation on the path opens in; one it cannot enter gives way."""
+        if not wanted or normalize_mode(wanted) == DEFAULT_MODE:
+            return DEFAULT_MODE
+        from masterly.services.learning_paths import get_path_store
+
+        record = await get_path_store().get(path_id)
+        has_outline = bool(record) and any(
+            module.knowledge_points for module in record.state.modules
+        )
+        return DEFAULT_MODE if admission_error(wanted, has_outline=has_outline) else wanted
 
     @staticmethod
     async def _attached(ids: list[str]) -> list[AttachmentRecord]:
@@ -572,6 +592,17 @@ class TurnRuntime:
                 # says where in it the tool row, or the learner's reply, belongs.
                 event.metadata.setdefault("assistant_content_offset", len(answer.text))
             self._publish(execution, event)
+            if context.metadata.pop(MODE_CHANGED_KEY, False):
+                # The tutor switched mode: the buttons above the conversation follow.
+                execution.mode = normalize_mode(context.metadata.get(MODE_KEY))
+                self._publish(
+                    execution,
+                    StreamEvent(
+                        type=StreamEventType.SESSION_META,
+                        source="turn_runtime",
+                        metadata={"learning_mode": execution.mode},
+                    ),
+                )
 
     async def _settle_card(self, execution: _Execution, context: UnifiedContext) -> None:
         """Grade a card answer, or drop a declined card, before the tutor writes a word.
