@@ -22,6 +22,8 @@ PATH_KEY = "learning_path_id"
 MODE_KEY = "learning_mode"
 #: This turn's question protocol state.
 TURN_STATE_KEY = "learning_path_turn"
+#: Set when the tutor switched mode during the turn.
+MODE_CHANGED_KEY = "learning_mode_changed"
 #: Set by the turn runtime: the verdict on a card answer, and a declined card.
 CARD_GRADE_KEY = "question_card_grade"
 CARD_SKIP_KEY = "question_card_skip"
@@ -144,9 +146,21 @@ def _card_end_marker(context: UnifiedContext) -> Callable[[], None]:
     return mark
 
 
+def _mode_binder(context: UnifiedContext) -> Callable[[str], None]:
+    """What ``mastery_mode`` calls to put the rest of the turn in another mode."""
+
+    def bind(mode: str) -> None:
+        context.metadata[MODE_KEY] = mode
+        context.metadata[MODE_CHANGED_KEY] = True
+
+    return bind
+
+
 class LearningPathLoop:
     name = "learning_path"
     owned_tools = TUTOR_TOOL_NAMES
+    # Bound and run before the other calls of its round, so they see the new mode.
+    rebinding_tools = ("mastery_mode",)
 
     def is_active(self, context: UnifiedContext) -> bool:
         return bool(context.metadata.get(PATH_KEY))
@@ -179,6 +193,8 @@ class LearningPathLoop:
         elif tool_name == "mastery_grade":
             state["quiz_awaiting_grade"] = False
             state["quiz_graded"] = True
+        elif tool_name == "mastery_mode":
+            updated["_bind_active_mode"] = _mode_binder(context)
         return updated
 
     def finish_instruction(self, context: UnifiedContext, final_text: str) -> str | None:
@@ -305,6 +321,7 @@ def _grade_seed(context: UnifiedContext) -> str:
 __all__ = [
     "CARD_GRADE_KEY",
     "CARD_SKIP_KEY",
+    "MODE_CHANGED_KEY",
     "MODE_KEY",
     "PATH_KEY",
     "LearningPathLoop",

@@ -28,6 +28,7 @@ TUTOR_TOOLS = {
     "mastery_quiz",
     "mastery_grade",
     "mastery_skip_question",
+    "mastery_mode",
 }
 
 
@@ -151,3 +152,22 @@ def test_the_tutor_is_told_what_the_card_already_settled():
     skipped = _context(learning_path_id="p1", question_card_skip={"skipped": True})
     assert "declined the open question" in loop.pre_loop_seed(skipped)
     assert loop.pre_loop_seed(_context(learning_path_id="p1")) == ""
+
+
+def test_switching_mode_repoints_the_rest_of_the_turn():
+    loop = LearningPathLoop()
+    assert loop.rebinding_tools == ("mastery_mode",)
+    context = _context(learning_path_id="p1", learning_mode="outline")
+    added = loop.augment_kwargs("mastery_mode", {"mode": "study"}, context)
+    added["_bind_active_mode"]("study")
+    assert context.metadata["learning_mode"] == "study"
+    assert context.metadata["learning_mode_changed"] is True
+    assert "_bind_active_mode" not in loop.augment_kwargs("mastery_quiz", {}, context)
+
+
+def test_the_study_mode_has_its_own_framing():
+    pipeline = TutorLoopPipeline(language="vi")
+    blocks = pipeline._prompt_assembler.foundation_blocks(
+        _context(learning_path_id="p1", learning_mode="study")
+    )
+    assert "This mode is for learning" in blocks[1].content
