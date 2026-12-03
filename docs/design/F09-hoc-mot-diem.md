@@ -11,13 +11,15 @@ Liên quan đặc tả: UC1.2 – Học một điểm kiến thức.
 
 ```text
 Web (Next.js)
+   │  Ba nút chế độ ở đầu cuộc trò chuyện; nút học tiếp ở trang lộ trình
    │  Thẻ câu hỏi trong cuộc trò chuyện của lộ trình
    │  WebSocket /ws: start_turn kèm câu trả lời hoặc lời bỏ qua của thẻ
    ▼
 Backend (FastAPI)
    ├─ Bộ chạy lượt: chấm câu trả lời từ thẻ (hoặc bỏ thẻ) trước khi gia sư chạy;
    │     lượt kết thúc bằng thẻ được lưu là hoàn thành
-   ├─ Gia sư: công cụ đặt câu, chấm, bỏ câu; đặt câu thì kết thúc lượt;
+   ├─ Router lộ trình: đổi chế độ của một cuộc trò chuyện (nút của người học)
+   ├─ Gia sư: công cụ đổi chế độ, đặt câu, chấm, bỏ câu; đặt câu thì kết thúc lượt;
    │     gửi lại câu trả lời hứa câu hỏi mà không đặt
    ├─ Kho lộ trình: khóa dòng learning_paths, nạp các dòng assessments của lộ trình,
    │     chạy thay đổi, ghi cả hai trong một giao dịch
@@ -46,6 +48,9 @@ PostgreSQL: learning_paths (state), assessments
 | Công cụ đặt câu | Kiểm đề và phương án, xáo phương án, đặt câu, trả về thẻ |
 | Công cụ chấm | Chấm câu đang chờ, trả về đúng/sai, mức nắm vững, đáp án và giải thích cho thẻ |
 | Công cụ bỏ câu | Bỏ câu đang chờ, không tính |
+| Chế độ | Lập dàn ý, Học, Ôn; luật vào chế độ (Học cần có dàn ý, Ôn chưa mở); công cụ nào thuộc chế độ nào |
+| Công cụ đổi chế độ | Gia sư đổi chế độ của cuộc trò chuyện giữa lượt, kèm lời dẫn của chế độ mới |
+| Nút chế độ | Ba nút ở đầu cuộc trò chuyện, nút đang dùng được đánh dấu; Ôn khóa |
 | Thẻ câu hỏi | Hiện đề, phương án, ô tự viết; gửi câu trả lời hoặc bỏ qua; sau khi chấm hiện đúng/sai, đáp án, giải thích |
 
 ## 3. Dữ liệu
@@ -70,6 +75,21 @@ Mỗi câu đã chấm là một dòng `assessments`:
 Lỗi đang mở không lưu riêng: một câu hỏi có lỗi mở khi lần trả lời cuối của nó (không tính lần đã hủy) là sai.
 
 ## 4. Luồng chính
+
+**Vào học.** Trang lộ trình chưa có dàn ý thì nút chính là "Lập dàn ý cùng gia sư"; có
+rồi thì nút chính là bước học tiếp theo: "Trả lời ở cuộc trò chuyện có câu hỏi" (khi có câu
+đang chờ), "Tiếp tục học" (mở cuộc trò chuyện gần nhất), "Bắt đầu điểm kiến thức đầu
+tiên" (chưa có cuộc nào: mở cuộc mới ở chế độ Học). Cuộc mới mở ở chế độ Học hiện tên điểm
+đang học, một câu giới thiệu và ba gợi ý mở đầu; bấm gợi ý là gửi câu đó. Trong một cuộc ở
+chế độ Lập dàn ý, khi dàn ý đã có, một dải "Dàn ý đã sẵn sàng" kèm nút "Bắt đầu học" mở cuộc
+mới ở chế độ Học.
+
+**Đổi chế độ.** Người học bấm một trong ba nút: máy chủ kiểm luật rồi lưu vào cuộc trò
+chuyện; bị từ chối thì câu lý do hiện dưới đầu màn. Gia sư đổi bằng công cụ khi người học
+nói muốn làm việc của chế độ khác (đang học mà muốn sửa dàn ý, hay ngược lại), hoặc khi một
+công cụ bị từ chối vì sai chế độ: phần còn lại của lượt chạy ở chế độ mới, lời dẫn của chế độ
+mới trả về trong kết quả công cụ, và nút trên màn đổi theo ngay. Nút bị khóa khi gia sư đang
+trả lời.
 
 **Đặt câu.** Gia sư viết lời dẫn rồi gọi công cụ đặt câu. Đề và phương án được kiểm (nhãn
 A, B, C… đủ và không trùng, mỗi phương án có nội dung, đáp án khớp đúng một phương án),
@@ -149,6 +169,29 @@ Anh và tiếng Việt, theo ngôn ngữ gia sư trả lời.
 **Lượt kết thúc bằng thẻ mà không có chữ vẫn là lượt hoàn thành.** Thẻ chính là câu trả
 lời của lượt đó. Các lượt khác không có chữ vẫn báo lỗi trả lời trống.
 
+**Chế độ thuộc về cuộc trò chuyện, không thuộc lộ trình, và đổi được bất cứ lúc nào.** Đang
+học mà thấy một điểm sai thì chuyển sang Lập dàn ý ngay trong cuộc đó, sửa, rồi quay lại;
+không phải mở cuộc mới. Công cụ nào cũng có mặt ở mọi lượt và tự từ chối khi không đúng chế
+độ, vì danh sách công cụ của một lượt cố định từ vòng đầu, còn chế độ có thể đổi giữa lượt.
+
+**Hiện đủ ba nút, không chỉ nhãn chế độ hiện tại.** Chế độ quyết định gia sư được làm gì;
+người học chỉ hỏi được "sao không sửa giúp tôi" khi thấy có chế độ khác.
+
+**Học cần có dàn ý.** Chưa thống nhất dàn ý thì không có gì để học; luật này dùng chung cho
+nút của người học và công cụ của gia sư, nên lời từ chối giống nhau.
+
+**Dàn ý không khóa khi đã bắt đầu học.** Người học thường thấy cần đổi khi đang học (một
+điểm quá dễ, thiếu một điểm, ít thời gian hơn dự tính). Sửa chỉ ở chế độ Lập dàn ý, điểm đã
+nắm vững không viết lại được, và điểm viết lại thì tính lại từ đầu, nên sửa không làm mất
+công đã học.
+
+**Nút Ôn khóa tới phần Ôn tập.** Chế độ Ôn cần kế hoạch ôn và giới hạn chỉ hỏi điểm đã nắm
+vững; trước khi có, bài ôn đến hạn được hỏi ngay trong chế độ Học, và nút học tiếp ở trang lộ
+trình mở chế độ Học.
+
+**Trên điện thoại không hiện ba nút chế độ.** Đầu màn hẹp không đủ chỗ; gia sư vẫn đổi chế
+độ khi người học yêu cầu.
+
 **Công cụ đặt câu, chấm, bỏ câu chỉ dùng ở chế độ Học và Ôn.** Lúc lập dàn ý chưa có gì để
 kiểm tra. Ở chế độ Ôn, giới hạn chỉ hỏi điểm đến hạn làm cùng chế độ Ôn ở F10.
 
@@ -174,8 +217,10 @@ nên lịch ôn không ghi nguồn của từng lần chấm.
 - Công cụ: đặt câu ra thẻ không có đáp án, đặt lại khi đang có câu chờ, chấm và trả đáp án, chấm lại trả kết quả cũ, câu trắc nghiệm không đọc được thì không chấm, bỏ câu; kiểm đề và phương án; xáo giữ đáp án theo nội dung.
 - Vòng gia sư: đặt câu kết thúc lượt, đòi đặt câu mà không có thẻ, câu hứa câu hỏi tiếng Việt, tiếng Anh, câu hỏi viết thành chữ thường, báo kết quả thẻ cho gia sư.
 - Bộ chạy lượt: câu trả lời từ thẻ được chấm trước khi gia sư chạy, bỏ thẻ đúng câu, lượt chỉ có thẻ được lưu là hoàn thành.
+- Chế độ: luật vào chế độ, công cụ bị từ chối chỉ đúng chế độ cần đổi, gia sư đổi chế độ (lượt và cuộc trò chuyện cùng đổi, lời dẫn mới trả về), nút của người học theo cùng luật, cuộc mới mở đúng chế độ khi vào được, sự kiện đổi chế độ gửi về web.
 
 ## 7. Giới hạn
 
-- Chưa có chế độ Học trên giao diện (nút chế độ, "Bắt đầu học"), chưa chấm phần tự giải thích, chưa sửa câu hỏi hay hoãn điểm qua gia sư.
+- Chưa có chế độ Ôn (nút khóa).
+- Chưa chấm phần tự giải thích, chưa sửa câu hỏi hay hoãn điểm qua gia sư.
 - Chấm trả lời ngắn, tự luận theo luật nên dễ sai với cách diễn đạt khác.
