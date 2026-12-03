@@ -110,3 +110,28 @@ Kiểm thử:
 8. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
 9. Xóa lộ trình → các cuộc trò chuyện của nó thành cuộc trò chuyện thường; tài liệu tải lên cho nó bị xóa theo.
 10. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
+
+## F09 – Học một điểm kiến thức
+
+Nhánh `feat/F09-study-point` (vào `dev` qua #131):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--grading` (#126) | Chấm điểm, mức nắm vững, lịch ôn; lưu từng câu trả lời |
+| `--question-card` (#127) | Thẻ câu hỏi trắc nghiệm: chọn, gửi, bỏ qua, hiện đúng/sai |
+| `--study` (#128) | Chế độ Học, nút đổi chế độ, gợi ý mở đầu, vào học từ trang lộ trình |
+| `--repair` (#129) | Chấm phần tự giải thích, sửa câu hỏi sai, hoãn một điểm |
+| `--design-note` (#130) | Rà ghi chú thiết kế |
+
+Kiểm thử:
+
+1. Lộ trình đã có dàn ý, bấm "Bắt đầu điểm kiến thức đầu tiên" → mở cuộc mới ở chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu.
+2. Bấm một gợi ý → gia sư dạy hoặc hỏi; câu hỏi hiện thành thẻ.
+3. Chọn đúng một phương án rồi gửi → thẻ hiện đúng, đáp án, giải thích; dàn ý bên trái cập nhật.
+4. Chọn sai → thẻ hiện sai và đáp án đúng; gia sư giảng lại.
+5. Gõ "chọn B" vào ô nhập thay vì bấm thẻ → vẫn được chấm.
+6. Bấm "Bỏ qua câu này" → câu bị bỏ, gia sư chuyển sang câu khác.
+7. Điểm khái niệm → gia sư nhờ tự giải thích rồi báo đạt hay chưa.
+8. Nói "câu này sai đáp án" → gia sư sửa câu hỏi; nói "để điểm này sau" → điểm bị hoãn, gia sư sang điểm khác.
+9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ; nút "Ôn" bị khóa.
+10. Tải lại trang → các thẻ đã trả lời vẫn hiện kết quả, chỉ thẻ mới nhất còn trả lời được.
