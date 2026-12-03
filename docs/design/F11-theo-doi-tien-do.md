@@ -51,9 +51,6 @@ nắm vững, trạng thái nhớ, hoãn) và các dòng `assessments` của đi
 | `GET /api/v1/learning-paths/{id}/points/{điểm}` | `revision` và `point`; lộ trình hoặc điểm không có thì 404 |
 | `POST /api/v1/learning-paths/{id}/reset` | Lộ trình sau khi học lại từ đầu; đang có lượt trả lời thì 409 `path_busy`; lộ trình không có thì 404 |
 
-Học lại từ đầu xóa các dòng `assessments` của lộ trình cùng lúc với việc đặt lại `state`, trong
-một giao dịch.
-
 `point` gồm:
 
 | Trường | Nội dung |
@@ -65,6 +62,9 @@ một giao dịch.
 | `answered_count`, `correct_count` | Số câu hỏi đã trả lời và số câu đúng |
 | `errors` | Mỗi câu từng trả lời sai: đề, loại lỗi, số lần làm lại sau lần sai đầu, đã trả lời đúng lại chưa |
 | `review` | Hạn ôn, đã đến hạn chưa, khả năng nhớ, nguy cơ quên, mức ghi nhớ, số lần quên, độ bền trí nhớ (ngày); trống khi điểm chưa có lịch ôn |
+
+Học lại từ đầu xóa các dòng `assessments` của lộ trình cùng lúc với việc đặt lại `state`, trong
+một giao dịch.
 
 ## 4. Luồng chính
 
@@ -80,8 +80,8 @@ một giao dịch.
    - các lần làm, mới nhất trước: đề, câu trả lời, đúng sai, lúc nào; lần tự giải thích kèm nhận
      xét của gia sư;
    - lỗi đã mắc: câu nào, bỏ trống hay trả lời sai, làm lại mấy lần, đã sửa chưa.
-4. Bấm lại điểm đó thì đóng; bấm điểm khác thì mở điểm khác. Lộ trình đổi (sau một lượt, sau khi
-   đổi mức ghi nhớ) thì khung tải lại.
+4. Bấm lại điểm đó thì đóng; bấm điểm khác thì mở điểm khác. Trang có phiên bản lộ trình mới
+   (ví dụ sau khi đổi mức ghi nhớ) thì khung tải lại.
 
 **Xem dạng bảng.** Người học bấm Bảng: mỗi phần thành một cột, cuộn ngang khi nhiều phần. Bấm
 một thẻ thì mở chi tiết điểm ngay dưới thẻ; nút "Học điểm này" mở cuộc trò chuyện mới ở chế độ
