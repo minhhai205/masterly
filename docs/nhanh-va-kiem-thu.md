@@ -157,3 +157,26 @@ Kiểm thử (bật `LEARNING_DEBUG` để một ngày của lịch ôn chỉ l�
 7. Ở chế độ Ôn, bảo gia sư hỏi một điểm chưa học → gia sư từ chối, đề nghị chuyển sang Học.
 8. Ở chế độ Học, có bài đến hạn → gia sư báo một câu rồi hỏi lại điểm đó trước điểm mới.
 9. Bấm nút "Ôn" khi chưa có bài đến hạn → vẫn vào được; tải lại vẫn giữ chế độ.
+
+## F11 – Theo dõi tiến độ lộ trình
+
+Nhánh `feat/F11-track-progress` (vào `dev` qua #142):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--point-detail` (#138) | Chi tiết một điểm: ngưỡng nắm vững, lịch ôn, các lần làm, lỗi đã mắc; mở từ dàn ý và kế hoạch ôn |
+| `--next-step` (#139) | Lý do của bước tiếp theo; học lại lộ trình từ đầu |
+| `--board` (#140) | Xem dàn ý dạng Bảng, nút "Học điểm này" |
+| `--design-note` (#141) | Rà ghi chú thiết kế |
+
+Kiểm thử:
+
+1. Lộ trình đã học vài điểm, bấm một điểm trong dàn ý → chi tiết mở ngay dưới: thanh nắm vững có vạch ngưỡng, lịch ôn, các lần làm kèm đề và câu trả lời, lỗi đã mắc.
+2. Bấm lại điểm đó → đóng; bấm điểm chưa làm → báo chưa có lần làm nào.
+3. Điểm khái niệm đã tự giải thích → thanh đầy, lần làm là "Tự giải thích đạt" kèm nhận xét của gia sư.
+4. Bấm tên điểm trong kế hoạch ôn → trang mở chi tiết điểm đó trong dàn ý và cuộn tới.
+5. Ô "Tiếp theo" → tên phần kèm câu lý do (kiểm tra nhanh, luyện tới ngưỡng, đến hạn ôn…).
+6. Bấm "Bảng" → mỗi phần một cột, mỗi điểm một thẻ có trạng thái, loại, mức nắm vững, lần ôn tới.
+7. Mở một thẻ, bấm "Học điểm này" → cuộc mới ở chế độ Học, tự gửi "Hãy dạy tôi …".
+8. Đang xem Bảng, bấm tên điểm trong kế hoạch ôn → chuyển về Dàn ý, mở điểm đó.
+9. Bấm "Học lại từ đầu" → hộp hỏi lại; xác nhận → tiến độ về 0, mọi điểm chưa học, kế hoạch ôn trống, dàn ý và cuộc trò chuyện còn nguyên.
