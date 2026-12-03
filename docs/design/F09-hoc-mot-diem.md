@@ -83,8 +83,9 @@ Lỗi đang mở không lưu riêng: một câu hỏi có lỗi mở khi lần t
 
 **Vào học.** Trang lộ trình chưa có dàn ý thì nút chính là "Lập dàn ý cùng gia sư"; có
 rồi thì nút chính là bước học tiếp theo: "Trả lời ở cuộc trò chuyện có câu hỏi" (khi có câu
-đang chờ), "Tiếp tục học" (mở cuộc trò chuyện gần nhất), "Bắt đầu điểm kiến thức đầu
-tiên" (chưa có cuộc nào: mở cuộc mới ở chế độ Học). Cuộc mới mở ở chế độ Học hiện tên điểm
+đang chờ), "Bắt đầu ôn" (có bài ôn đến hạn: mở cuộc mới ở chế độ Ôn, xem ghi chú F10),
+"Tiếp tục học" (mở cuộc trò chuyện gần nhất), "Bắt đầu điểm kiến thức đầu tiên" (chưa có
+cuộc nào: mở cuộc mới ở chế độ Học). Cuộc mới mở ở chế độ Học hiện tên điểm
 đang học, một câu giới thiệu và ba gợi ý mở đầu; bấm gợi ý là gửi câu đó. Trong một cuộc ở
 chế độ Lập dàn ý, khi dàn ý đã có, một dải "Dàn ý đã sẵn sàng" kèm nút "Bắt đầu học" mở cuộc
 mới ở chế độ Học.
