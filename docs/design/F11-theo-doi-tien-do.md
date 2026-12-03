@@ -13,7 +13,8 @@ Liên quan đặc tả: UC1.4 – Theo dõi tiến độ lộ trình.
 ```text
 Web (Next.js)
    │  Trang lộ trình: bấm một điểm trong dàn ý (hoặc tên điểm trong kế hoạch ôn)
-   │  mở chi tiết điểm ngay dưới điểm đó; "Tiếp theo" kèm lý do; nút Học lại từ đầu
+   │  mở chi tiết điểm ngay dưới điểm đó; dàn ý xem dạng Bảng; "Tiếp theo" kèm lý do;
+   │  nút Học lại từ đầu
    │  REST /api/v1/learning-paths/{id}/points/{điểm}, /reset
    ▼
 Backend (FastAPI)
@@ -33,7 +34,9 @@ PostgreSQL: learning_paths (state), assessments
 | API chi tiết điểm | Trả chi tiết một điểm kèm phiên bản lộ trình |
 | Khung chi tiết điểm | Mở ngay dưới điểm trong dàn ý; tải lại khi lộ trình đổi |
 | Dàn ý trên trang lộ trình | Mỗi điểm là một nút mở, đóng chi tiết; mỗi lúc mở một điểm |
-| Kế hoạch ôn | Tên điểm mở chi tiết điểm đó trong dàn ý và cuộn tới |
+| Bảng | Nút chuyển Dàn ý / Bảng; mỗi phần một cột, mỗi điểm một thẻ (tên, trạng thái, loại, mức nắm vững, lần ôn tới); thẻ mở chi tiết điểm kèm nút Học điểm này |
+| Học điểm này | Mở cuộc trò chuyện mới ở chế độ Học và tự gửi câu nhờ gia sư dạy điểm đó |
+| Kế hoạch ôn | Tên điểm mở chi tiết điểm đó trong dàn ý (chuyển về Dàn ý nếu đang xem Bảng) và cuộn tới |
 | Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: kiểm tra nhanh, học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
 | Học lại từ đầu (lõi) | Xóa mức nắm vững, kết quả tự giải thích, trạng thái nhớ, hàng đợi ôn, điểm hoãn, câu hỏi đang chờ và mọi lần chấm; giữ dàn ý và mức ghi nhớ |
 | Nút Học lại từ đầu | Trên trang lộ trình khi đã có dàn ý; hỏi lại, báo rõ cái gì giữ, cái gì mất |
@@ -80,6 +83,10 @@ một giao dịch.
 4. Bấm lại điểm đó thì đóng; bấm điểm khác thì mở điểm khác. Lộ trình đổi (sau một lượt, sau khi
    đổi mức ghi nhớ) thì khung tải lại.
 
+**Xem dạng bảng.** Người học bấm Bảng: mỗi phần thành một cột, cuộn ngang khi nhiều phần. Bấm
+một thẻ thì mở chi tiết điểm ngay dưới thẻ; nút "Học điểm này" mở cuộc trò chuyện mới ở chế độ
+Học và gửi "Hãy dạy tôi …". Bảng dùng cùng dữ liệu với dàn ý, nên đổi qua lại không tải thêm gì.
+
 **Bước tiếp theo.** Trang lộ trình hiện điểm kế tiếp, phần chứa nó và một câu lý do theo loại
 bước. Học hết dàn ý thì báo đã nắm vững cả dàn ý.
 
@@ -124,6 +131,13 @@ không phải tiến độ; cuộc trò chuyện là lịch sử người học 
 **Không học lại từ đầu khi gia sư đang trả lời.** Lượt đó có thể đang chấm một câu; đặt lại giữa
 chừng sẽ để lại một lần chấm của tiến độ cũ.
 
+**Bảng không có đường API riêng.** Tóm tắt dàn ý đã có trạng thái, mức nắm vững và lần ôn tới
+của từng điểm; bảng chỉ xếp lại các số đó theo cột.
+
+**Học điểm này chỉ là lời nhờ, không đổi thứ tự học.** Gia sư vẫn theo bước tiếp theo: còn câu
+đang chờ hay bài ôn đến hạn thì làm trước. Cho người học nhảy cóc qua thứ tự sẽ phá luật ôn trước
+nội dung mới.
+
 **Mở chi tiết ngay dưới điểm, không mở trang riêng.** Người học xem chi tiết trong khi vẫn thấy
 vị trí của điểm trong dàn ý và các điểm xung quanh.
 
@@ -145,6 +159,8 @@ vị trí của điểm trong dàn ý và các điểm xung quanh.
 ## 7. Giới hạn
 
 - Câu trả lời của phần tự giải thích là nhận xét của gia sư, không phải nguyên văn người học.
-- Mỗi lúc chỉ mở một điểm.
+- Mỗi lúc chỉ mở một điểm; chọn xem Dàn ý hay Bảng không được nhớ khi tải lại trang.
+- Cuộc trò chuyện mở từ "Học điểm này" vẫn lấy tên theo bước tiếp theo của lộ trình, không theo
+  điểm được nhờ.
 - Thẻ câu hỏi đang mở trong một cuộc trò chuyện vẫn hiện sau khi học lại từ đầu; trả lời nó
   không còn được chấm, vì lộ trình không còn câu hỏi chờ.

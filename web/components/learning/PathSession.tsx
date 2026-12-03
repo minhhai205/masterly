@@ -90,7 +90,7 @@ export function PathSession({
   start?: boolean;
   /** What a new conversation opens to do. */
   mode?: LearningMode;
-  /** A review that opens with *start* asks for this knowledge point alone. */
+  /** With *start*: a review of this knowledge point alone, or study of it. */
   point?: string;
 }) {
   const { t } = useTranslation();
@@ -134,14 +134,21 @@ export function PathSession({
   // conversation opens by making it — once it is set to the mode it asks in.
   const opening = (() => {
     if (!start || !path || sessionId || conversation?.learningMode !== opensIn) return undefined;
+    const named = path.map.modules
+      .flatMap((module) => module.knowledge_points)
+      .filter((candidate) => candidate.id === point)
+      .map((candidate) => candidate.name);
+    if (opensIn === "study" && named.length) {
+      return t(
+        "Please tutor me on {{name}}. Start with a quick check of what I already know, then guide me step by step.",
+        { name: named[0] },
+      );
+    }
     if (opensIn !== "review") {
       return t("Use the materials I chose and design the outline for this goal with me.");
     }
     const names = point
-      ? path.map.modules
-          .flatMap((module) => module.knowledge_points)
-          .filter((candidate) => candidate.id === point)
-          .map((candidate) => candidate.name)
+      ? named
       : path.reviews
           .filter((review) => review.due)
           .slice(0, 5)

@@ -7,7 +7,7 @@ import type { MapPoint, PathMap } from "@/features/learning/api";
 
 import { PointDetail } from "./PointDetail";
 
-const TYPE_LABEL: Record<MapPoint["type"], string> = {
+export const TYPE_LABEL: Record<MapPoint["type"], string> = {
   memory: "Memory",
   procedure: "Procedure",
   concept: "Concept",
