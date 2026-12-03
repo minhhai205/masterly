@@ -133,5 +133,27 @@ Kiểm thử:
 6. Bấm "Bỏ qua câu này" → câu bị bỏ, gia sư chuyển sang câu khác.
 7. Điểm khái niệm → gia sư nhờ tự giải thích rồi báo đạt hay chưa.
 8. Nói "câu này sai đáp án" → gia sư sửa câu hỏi; nói "để điểm này sau" → điểm bị hoãn, gia sư sang điểm khác.
-9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ; nút "Ôn" bị khóa.
+9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ.
 10. Tải lại trang → các thẻ đã trả lời vẫn hiện kết quả, chỉ thẻ mới nhất còn trả lời được.
+
+## F10 – Ôn tập theo lịch
+
+Nhánh `feat/F10-review-schedule` (vào `dev` qua #136):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--review-mode` (#133) | Chế độ Ôn chỉ kiểm tra điểm đã nắm vững; ở chế độ Học bài ôn đến hạn được hỏi trước; gia sư báo lần ôn tới |
+| `--review-plan` (#134) | Kế hoạch ôn, mục tiêu ghi nhớ, nút "Bắt đầu ôn", dải bài đến hạn ở danh sách lộ trình |
+| `--design-note` (#135) | Rà ghi chú thiết kế |
+
+Kiểm thử (bật `LEARNING_DEBUG` để một ngày của lịch ôn chỉ là một giây):
+
+1. Lộ trình đã có điểm nắm vững → trang lộ trình có kế hoạch ôn dưới dàn ý: hạn ôn, nguy cơ quên, khả năng nhớ của từng điểm.
+2. Đổi mục tiêu ghi nhớ lên cao → hạn ôn gần lại; tải lại trang vẫn giữ mức đã chọn.
+3. Có bài đến hạn → nút chính là "Bắt đầu ôn"; bấm → cuộc mới ở chế độ Ôn, tự gửi câu "Hãy ôn các điểm đến hạn hôm nay: …".
+4. Bấm ▶ ở một dòng của kế hoạch ôn → buổi ôn riêng điểm đó.
+5. Danh sách lộ trình có dải báo số bài đến hạn; bấm → vào thẳng buổi ôn.
+6. Trong buổi ôn, trả lời hết bài đến hạn → gia sư báo ôn xong và nói lần ôn tới.
+7. Ở chế độ Ôn, bảo gia sư hỏi một điểm chưa học → gia sư từ chối, đề nghị chuyển sang Học.
+8. Ở chế độ Học, có bài đến hạn → gia sư báo một câu rồi hỏi lại điểm đó trước điểm mới.
+9. Bấm nút "Ôn" khi chưa có bài đến hạn → vẫn vào được; tải lại vẫn giữ chế độ.
