@@ -25,3 +25,21 @@ export function formatTime(
 ): string {
   return new Intl.DateTimeFormat(getLocale(lang), options).format(date);
 }
+
+/** "in 3 days", "2 hours ago": how far *epochSeconds* is from now. */
+export function formatRelative(epochSeconds: number, lang: Language): string {
+  const delta = epochSeconds - Date.now() / 1000;
+  const abs = Math.abs(delta);
+  const [value, unit]: [number, Intl.RelativeTimeFormatUnit] =
+    abs < 60
+      ? [Math.round(abs), "second"]
+      : abs < 3600
+        ? [Math.round(abs / 60), "minute"]
+        : abs < 86400
+          ? [Math.round(abs / 3600), "hour"]
+          : [Math.round(abs / 86400), "day"];
+  return new Intl.RelativeTimeFormat(getLocale(lang), { numeric: "auto" }).format(
+    delta < 0 ? -value : value,
+    unit,
+  );
+}

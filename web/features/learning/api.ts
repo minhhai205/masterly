@@ -11,6 +11,8 @@ export interface MapPoint {
   mastery: number;
   prerequisite_ids: string[];
   topic_source_ids: string[];
+  /** When the point comes up for review, in epoch seconds; null before its first answer. */
+  next_review_at: number | null;
 }
 
 export interface MapModule {
@@ -27,8 +29,26 @@ export interface MapModule {
 export interface PathMap {
   name: string;
   counts: { mastered: number; learning: number; new: number; total: number };
+  /** Reviews whose time has come. */
+  due_reviews: number;
   complete: boolean;
   modules: MapModule[];
+}
+
+/** One point's place in the review plan, as of the moment the path was read. */
+export interface PathReview {
+  knowledge_point_id: string;
+  knowledge_point_name: string;
+  knowledge_type: KnowledgeType;
+  /** Epoch seconds. */
+  due_at: number;
+  due: boolean;
+  forgetting_risk: number;
+  retrievability: number;
+  desired_retention: number;
+  lapse_count: number;
+  /** A wrong answer not yet answered right again. */
+  recent_failure: boolean;
 }
 
 export interface NextStep {
@@ -98,6 +118,9 @@ export interface LearningPath {
   sources: PathSource[];
   map: PathMap;
   next: NextStep;
+  /** Due ones first by forgetting risk, then the rest by date. */
+  reviews: PathReview[];
+  review_settings: { desired_retention: number };
   learner_profile: LearnerProfile | null;
   session_count: number;
   updated_at: number;
@@ -214,6 +237,19 @@ export async function renamePath(id: string, name: string): Promise<LearningPath
   );
 }
 
+/** The recall targets a learner can pick; a higher one brings reviews sooner. */
+export const RECALL_TARGETS = [0.7, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99];
+
+export async function setRecallTarget(id: string, desiredRetention: number): Promise<LearningPath> {
+  return json(
+    await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/review-settings`), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ desired_retention: desiredRetention }),
+    }),
+  );
+}
+
 export async function deletePath(id: string): Promise<void> {
   await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
 }
@@ -251,5 +287,11 @@ export const pathRoute = (id: string) => `/paths/${id}`;
 /** A new conversation on the path; it opens to design the outline unless told otherwise. */
 export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") =>
   `/paths/${pathId}/sessions/new${mode === "outline" ? "" : `?mode=${mode}`}`;
+/**
+ * A new conversation that opens in review and asks for it straight away: for
+ * *pointId* alone, or for whatever is due.
+ */
+export const reviewRoute = (pathId: string, pointId = "") =>
+  `/paths/${pathId}/sessions/new?mode=review&start=1${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;

@@ -135,3 +135,24 @@ def test_an_outline_is_edited_by_hand(app, needs_db, named):
         assert refused.status_code == 422 and "knowledge point" in refused.json()["detail"]
         assert client.put(url, json={**body, "modules": []}).status_code == 422
         assert client.put("/api/v1/learning-paths/nope/outline", json=body).status_code == 404
+
+
+def test_the_review_plan_and_its_recall_target(app, needs_db, named):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
+        assert path["reviews"] == [] and path["review_settings"] == {"desired_retention": 0.9}
+        url = f"/api/v1/learning-paths/{path['id']}/review-settings"
+        saved = client.put(url, json={"desired_retention": 0.95})
+        assert saved.status_code == 200
+        assert saved.json()["review_settings"] == {"desired_retention": 0.95}
+        assert client.get(f"/api/v1/learning-paths/{path['id']}").json()["review_settings"] == {
+            "desired_retention": 0.95
+        }
+        for bad in (0.5, 1.0, "x"):
+            assert client.put(url, json={"desired_retention": bad}).status_code == 422
+        assert client.put(
+            "/api/v1/learning-paths/00000000-0000-0000-0000-000000000000/review-settings",
+            json={"desired_retention": 0.9},
+        ).status_code == 404

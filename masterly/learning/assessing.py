@@ -31,7 +31,12 @@ from masterly.learning.policy import (
     is_mastered,
     next_objective,
 )
-from masterly.learning.scheduler import ReviewInputs, SpacedRepetitionScheduler
+from masterly.learning.scheduler import (
+    ReviewInputs,
+    SpacedRepetitionScheduler,
+    review_sort_key,
+    validate_desired_retention,
+)
 
 _NOTE_LIMIT = 500
 
@@ -95,6 +100,69 @@ def rebuild_review_queue(
     state.review_queue = (scheduler or _scheduler()).build_review_queue(
         review_inputs(state, ledger), now=now
     )
+
+
+def set_desired_retention(
+    state: PathState,
+    ledger: AssessmentLedger,
+    desired_retention: float,
+    *,
+    now: float | None = None,
+) -> bool:
+    """Change the path's recall target and reschedule every review; ``False`` if unchanged."""
+    desired = validate_desired_retention(desired_retention)
+    if state.desired_retention == desired and all(
+        repetition.desired_retention == desired for repetition in state.repetition_states.values()
+    ):
+        return False
+    scheduler = _scheduler()
+    types = knowledge_types(state)
+    for kp_id, repetition in state.repetition_states.items():
+        scheduler.retarget(repetition, types.get(kp_id, KnowledgeType.MEMORY), desired)
+    state.desired_retention = desired
+    rebuild_review_queue(state, ledger, scheduler, now=now)
+    return True
+
+
+def review_plan(
+    state: PathState, ledger: AssessmentLedger | None = None, *, now: float | None = None
+) -> list[dict[str, Any]]:
+    """Every scheduled review as the learner sees it now, due ones first by forgetting risk.
+
+    Built afresh for the moment of reading, without saving: forgetting risk grows
+    with time, so a stored queue would show yesterday's numbers.
+    """
+    moment = time.time() if now is None else now
+    scheduler = _scheduler()
+    inputs = ReviewInputs(
+        repetition_states={
+            kp_id: repetition.model_copy(deep=True)
+            for kp_id, repetition in state.repetition_states.items()
+        },
+        knowledge_types=knowledge_types(state),
+        error_kp_ids=ledger.error_kp_ids() if ledger is not None else set(),
+    )
+    names = {kp.id: kp.name for module in state.modules for kp in module.knowledge_points}
+    tasks = scheduler.build_review_queue(inputs, now=moment)
+    tasks.sort(key=lambda task: review_sort_key(task, now=moment))
+    return [
+        {
+            "knowledge_point_id": task.knowledge_point_id,
+            "knowledge_point_name": names.get(task.knowledge_point_id, ""),
+            "knowledge_type": task.knowledge_type.value,
+            "due_at": task.due_at,
+            "due": task.due_at <= moment,
+            "forgetting_risk": round(task.forgetting_risk, 3),
+            "retrievability": round(scheduler.retrievability(task.state, now=moment), 3),
+            "desired_retention": task.state.desired_retention,
+            "lapse_count": task.state.lapse_count,
+            "recent_failure": bool(
+                task.state.consecutive_wrong or task.knowledge_point_id in inputs.error_kp_ids
+            ),
+        }
+        for task in tasks
+        if task.knowledge_point_id in names
+    ]
 
 
 def calculate_mastery(ledger: AssessmentLedger, kp_id: str) -> float:
@@ -528,6 +596,8 @@ __all__ = [
     "knowledge_types",
     "mark_question_awaiting",
     "rebuild_review_queue",
+    "review_plan",
+    "set_desired_retention",
     "recompute_objective",
     "record_qualitative",
     "record_question_answer",
