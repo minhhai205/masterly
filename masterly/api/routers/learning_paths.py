@@ -72,7 +72,7 @@ class RenamePath(BaseModel):
 class SetMode(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["outline", "study", "review"]
+    mode: Literal["outline", "study"]
 
 
 class ReviewSettings(BaseModel):

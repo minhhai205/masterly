@@ -20,12 +20,12 @@ import { useTranslation } from "react-i18next";
 
 import {
   announcePathsChanged,
+  continueRoute,
   deletePath,
   newSessionRoute,
   PathBusy,
   renamePath,
   resetPath,
-  reviewRoute,
   sessionRoute,
   setRecallTarget,
 } from "@/features/learning/api";
@@ -106,17 +106,12 @@ export function PathPage({ pathId }: { pathId: string }) {
   const noOutline = total === 0;
   const latest = sessions.sessions?.[0];
   const designHref = latest ? sessionRoute(pathId, latest.id) : `${newSessionRoute(pathId)}?start=1`;
-  // The next step of learning: the conversation holding an open question; a
-  // review that is due opens a review of it; else the latest conversation, else
-  // a new one that opens to study.
-  const continuation =
-    path.next.action === "answer_pending" ? path.next.session_id || latest?.id : latest?.id;
-  const learnHref =
-    path.next.action === "review"
-      ? reviewRoute(pathId)
-      : continuation
-        ? sessionRoute(pathId, continuation)
-        : newSessionRoute(pathId, "study");
+  // The next step of learning: the conversation holding an open question; else
+  // the latest conversation, asked to review what is due when something is.
+  const pending = path.next.action === "answer_pending" ? path.next.session_id : "";
+  const learnHref = pending
+    ? sessionRoute(pathId, pending)
+    : continueRoute(pathId, path.next.action === "review" ? "review" : "learn");
   const learnLabel =
     path.next.action === "answer_pending"
       ? t("Answer in the original conversation")

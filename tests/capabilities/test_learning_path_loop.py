@@ -82,10 +82,10 @@ def test_the_tutor_prompt_opens_with_the_tutor_and_its_mode():
 def test_capability_and_modes():
     assert get_capability("learning_path").manifest.name == "learning_path"
     assert tool_is_allowed("mastery_build", "outline") and not tool_is_allowed("mastery_build", "study")
-    assert tool_is_allowed("mastery_status", "review")
+    assert tool_is_allowed("mastery_status", "outline") and tool_is_allowed("mastery_status", "study")
 
 
-def test_questions_belong_to_study_and_review():
+def test_questions_belong_to_study():
     for tool in (
         "mastery_quiz",
         "mastery_grade",
@@ -94,7 +94,7 @@ def test_questions_belong_to_study_and_review():
         "mastery_repair_question",
         "mastery_defer_objective",
     ):
-        assert tool_is_allowed(tool, "study") and tool_is_allowed(tool, "review")
+        assert tool_is_allowed(tool, "study")
         assert not tool_is_allowed(tool, "outline")
 
 

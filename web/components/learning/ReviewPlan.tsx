@@ -6,7 +6,7 @@ import { ArrowRight, CheckCircle2, Clock3, Loader2, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
-import { RECALL_TARGETS, reviewRoute, type PathReview } from "@/features/learning/api";
+import { continueRoute, RECALL_TARGETS, type PathReview } from "@/features/learning/api";
 import { formatRelative } from "@/lib/datetime";
 import Tooltip from "@/shared/ui/Tooltip";
 
@@ -16,7 +16,8 @@ const VISIBLE = 5;
  * When each mastered point comes back, and how much the learner wants to keep.
  *
  * Due points lead, the one most likely to be forgotten first; the rest follow
- * by date. A name opens the point's detail; the play button a review of it alone.
+ * by date. A name opens the point's detail; the play button asks the path's
+ * conversation to review it.
  */
 export function ReviewPlan({
   pathId,
@@ -140,7 +141,7 @@ export function ReviewPlan({
                 </span>
               </button>
               <Link
-                href={reviewRoute(pathId, review.knowledge_point_id)}
+                href={continueRoute(pathId, "review", review.knowledge_point_id)}
                 prefetch={false}
                 aria-label={t("Start review for {{name}}", { name: review.knowledge_point_name })}
                 title={t("Start review for {{name}}", { name: review.knowledge_point_name })}

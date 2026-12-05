@@ -14,7 +14,7 @@ import {
 } from "@/components/learning/LearningShell";
 import { PathCard } from "@/components/learning/PathCard";
 import "@/components/learning/mastery-theme.css";
-import { listPaths, PATHS_CHANGED, reviewRoute, type LearningPath } from "@/features/learning/api";
+import { continueRoute, listPaths, PATHS_CHANGED, type LearningPath } from "@/features/learning/api";
 
 /** Every learning path of the account, and the way to start a new one. */
 export default function PathsPage() {
@@ -76,10 +76,10 @@ export default function PathsPage() {
               {t("A short review keeps what you mastered without losing your place.")}
             </div>
           </div>
-          {/* Straight into a review: landing on the path's page would make the
-              learner find the door twice. */}
+          {/* Straight into reviewing in the path's conversation: landing on the
+              path's page would make the learner find the door twice. */}
           <Link
-            href={reviewRoute(duePaths[0].id)}
+            href={continueRoute(duePaths[0].id, "review")}
             prefetch={false}
             className="inline-flex h-9 min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
           >

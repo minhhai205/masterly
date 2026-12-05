@@ -7,22 +7,18 @@ import { LEARNING_MODES, type LearningMode } from "@/features/learning/api";
 export const MODE_LABELS: Record<LearningMode, string> = {
   outline: "Outline mode",
   study: "Study mode",
-  review: "Review mode",
 };
 
-/**
- * The three things a path's conversation can be doing, the live one marked.
- *
- * All three are shown: the mode decides which tools the tutor may use, and the
- * learner can only ask for another if they can see it exists.
- */
+/** What a path's conversation is doing, the live one marked, among *modes*. */
 export function ModeSwitch({
   mode,
+  modes = LEARNING_MODES,
   onSelect,
   disabled = false,
   className = "",
 }: {
   mode: LearningMode;
+  modes?: LearningMode[];
   onSelect: (next: LearningMode) => void;
   /** A turn is running: its tools were decided when it started. */
   disabled?: boolean;
@@ -35,7 +31,7 @@ export function ModeSwitch({
       aria-label={t("Conversation mode")}
       className={`flex items-center gap-0.5 rounded-lg bg-[var(--muted)] p-0.5 ${className}`}
     >
-      {LEARNING_MODES.map((candidate) => {
+      {modes.map((candidate) => {
         const active = candidate === mode;
         const hint =
           disabled && !active

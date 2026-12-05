@@ -22,7 +22,6 @@ from masterly.capabilities.learning_path.choices import (
 )
 from masterly.capabilities.learning_path.mode import (
     MODES,
-    REVIEW,
     admission_error,
     normalize_mode,
     tool_is_allowed,
@@ -150,23 +149,6 @@ def _wrong_mode_result(tool_name: str, kwargs: dict[str, Any]) -> ToolResult | N
     if tool_is_allowed(tool_name, mode):
         return None
     return ToolResult(content=wrong_mode_message(tool_name, mode), success=False)
-
-
-def _review_scope_refusal(kwargs: dict[str, Any], state: PathState, kp: KnowledgePoint) -> None:
-    """In review, refuse a knowledge point the learner has not mastered yet.
-
-    Reviewing re-tests what the learner has already proven. Examining an
-    untouched objective there would make it a study session wearing a review
-    label, and the frontier would advance in a sitting opened to consolidate.
-    """
-    if _mode(kwargs) != REVIEW or is_mastered(state, kp):
-        return
-    raise _Refused(
-        f"{kp.name!r} is not mastered yet, and this conversation is reviewing. "
-        "Review re-tests what the learner has already proven; teaching something "
-        "new is what 'study' is for. Either pick a mastered knowledge point, or "
-        "call mastery_mode with mode='study' and say why you are switching."
-    )
 
 
 def _store():
@@ -1289,7 +1271,6 @@ class MasteryQuizTool(BaseTool):
             kp, module_id, _ = find_knowledge_point(state, kp_id)
             if kp is None:
                 raise _Refused(f"Unknown objective {kp_id!r}; call mastery_status for valid ids.")
-            _review_scope_refusal(kwargs, state, kp)
             pending = PendingQuestion(
                 question_id=uuid.uuid4().hex,
                 knowledge_point_id=kp_id,
@@ -1664,7 +1645,6 @@ class MasteryAssessTool(BaseTool):
             kp, _, _ = find_knowledge_point(state, kp_id)
             if kp is None:
                 raise _Refused(f"Unknown objective {kp_id!r}; call mastery_status for valid ids.")
-            _review_scope_refusal(kwargs, state, kp)
             if kp.type not in QUALITATIVE_TYPES:
                 raise _Refused(
                     f"Objective {kp.name!r} is a {kp.type.value} type — gate it with "
@@ -1918,15 +1898,15 @@ def _mode_instructions(mode: str) -> str:
 
 
 class MasteryModeTool(BaseTool):
-    """Move the conversation between designing, learning and reviewing."""
+    """Move the conversation between designing the outline and learning it."""
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
             name="mastery_mode",
             description=(
                 "Switch what this conversation is doing: 'outline' to design "
-                "or change the outline, 'study' to work it forward, 'review' to "
-                "re-test what is already mastered. Call it when the learner "
+                "or change the outline, 'study' to work it forward and review "
+                "what is due. Call it when the learner "
                 "asks for something the current mode's tools cannot do — a "
                 "refused tool names the mode it needs. Say what you are "
                 "switching to and why: the learner sees the mode above the "
@@ -1936,7 +1916,7 @@ class MasteryModeTool(BaseTool):
                 ToolParameter(
                     name="mode",
                     type="string",
-                    description="outline | study | review",
+                    description="outline | study",
                     enum=list(MODES),
                 ),
                 ToolParameter(

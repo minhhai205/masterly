@@ -62,10 +62,13 @@ export interface NextStep {
 }
 
 /** What a conversation of a path is doing: designing, learning or reviewing. */
-export type LearningMode = "outline" | "study" | "review";
-export const LEARNING_MODES: LearningMode[] = ["outline", "study", "review"];
+/** Designing the outline, or studying it; reviews are done while studying. */
+export type LearningMode = "outline" | "study";
+export const LEARNING_MODES: LearningMode[] = ["outline", "study"];
 
 export function asLearningMode(value: unknown): LearningMode {
+  // A conversation saved while reviewing was a mode of its own.
+  if (value === "review") return "study";
   return LEARNING_MODES.includes(value as LearningMode) ? (value as LearningMode) : "outline";
 }
 
@@ -324,14 +327,16 @@ export const pathRoute = (id: string) => `/paths/${id}`;
 /** A new conversation on the path; it opens to design the outline unless told otherwise. */
 export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") =>
   `/paths/${pathId}/sessions/new${mode === "outline" ? "" : `?mode=${mode}`}`;
+/** What a learning or review button asks the path's conversation for. */
+export type LearningRequest = "learn" | "review";
 /**
- * A new conversation that opens in review and asks for it straight away: for
- * *pointId* alone, or for whatever is due.
+ * The path's latest conversation, asked for *request*: to review what is due or
+ * *pointId*, or to teach *pointId*; plain "learn" only brings it to studying.
+ * A path with no conversation opens a new one that studies.
  */
-export const reviewRoute = (pathId: string, pointId = "") =>
-  `/paths/${pathId}/sessions/new?mode=review&start=1${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
-/** A new conversation that opens in study and asks to be taught *pointId*. */
-export const studyPointRoute = (pathId: string, pointId: string) =>
-  `/paths/${pathId}/sessions/new?mode=study&start=1&point=${encodeURIComponent(pointId)}`;
+export const continueRoute = (pathId: string, request: LearningRequest = "learn", pointId = "") =>
+  `/paths/${pathId}/sessions/continue?ask=${request}${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
+export const asLearningRequest = (value: unknown): LearningRequest | "" =>
+  value === "learn" || value === "review" ? value : "";
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;

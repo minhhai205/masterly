@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,11 +20,11 @@ import {
   announcePathsChanged,
   asLearningMode,
   ModeRefused,
-  newSessionRoute,
   pathRoute,
   sessionRoute,
   setSessionMode,
   type LearningMode,
+  type LearningRequest,
 } from "@/features/learning/api";
 import { Emblem } from "./emblems";
 import { ModeSwitch } from "./ModeSwitch";
@@ -56,16 +57,6 @@ const MODE_PRESENTATION: Record<
       "Give me a challenging question right away",
     ],
   },
-  review: {
-    note: "This mode re-tests what you have already learned. It will not teach anything new.",
-    title: "Go back over what you know",
-    body: "Review re-tests what you have already mastered. Due items come first, but you can revisit anything.",
-    starters: [
-      "Review what is due today",
-      "Go back over what I found hardest",
-      "Test me on everything I have mastered",
-    ],
-  },
 };
 const STARTER_ICONS = [Compass, Sparkles, Flag];
 
@@ -82,6 +73,7 @@ export function PathSession({
   sessionId,
   start = false,
   mode: openingMode = "outline",
+  request = "",
   point = "",
 }: {
   pathId: string;
@@ -90,10 +82,13 @@ export function PathSession({
   start?: boolean;
   /** What a new conversation opens to do. */
   mode?: LearningMode;
-  /** With *start*: a review of this knowledge point alone, or study of it. */
+  /** What a learning or review button asked for; it is sent once, in study. */
+  request?: LearningRequest | "";
+  /** With *request*: the knowledge point to review or to be taught. */
   point?: string;
 }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const { path, state } = usePath(pathId);
   const chat = useChat();
   const newKey = newOnPath(pathId);
@@ -103,7 +98,8 @@ export function PathSession({
   const counts = path?.map.counts;
   const hasOutline = Boolean(counts && counts.total > 0);
   // A new conversation can only open to study an outline that exists.
-  const opensIn: LearningMode = openingMode === "study" && !hasOutline ? "outline" : openingMode;
+  const wanted: LearningMode = request ? "study" : openingMode;
+  const opensIn: LearningMode = wanted === "study" && !hasOutline ? "outline" : wanted;
   useEffect(() => {
     if (!sessionId && path) setLearningMode(newKey, opensIn);
   }, [sessionId, path, newKey, opensIn, setLearningMode]);
@@ -130,22 +126,22 @@ export function PathSession({
       .finally(() => setModeBusy(false));
   };
   const presentation = MODE_PRESENTATION[mode];
-  // Pressing the button that brought the learner here was the request, so the
-  // conversation opens by making it — once it is set to the mode it asks in.
-  const opening = (() => {
-    if (!start || !path || sessionId || conversation?.learningMode !== opensIn) return undefined;
+  // What the button that brought the learner here asked for, in the learner's words.
+  const asked = (() => {
+    if (!path || !request) return undefined;
     const named = path.map.modules
       .flatMap((module) => module.knowledge_points)
       .filter((candidate) => candidate.id === point)
       .map((candidate) => candidate.name);
-    if (opensIn === "study" && named.length) {
-      return t(
-        "Please tutor me on {{name}}. Teach it to me first, then check that I understood.",
-        { name: named[0] },
-      );
-    }
-    if (opensIn !== "review") {
-      return t("Use the materials I chose and design the outline for this goal with me.");
+    if (request === "learn") {
+      if (named.length)
+        return t("Please tutor me on {{name}}. Teach it to me first, then check that I understood.", {
+          name: named[0],
+        });
+      // Brought back to studying from designing the outline.
+      return sessionId && conversation && asLearningMode(conversation.learningMode) === "outline"
+        ? t("Let's start learning.")
+        : undefined;
     }
     const names = point
       ? named
@@ -158,6 +154,53 @@ export function PathSession({
       ? t("Let's go over {{items}} again.", { items: names.join(", ") })
       : t("Let's review what is due today: {{items}}.", { items: names.join(", ") });
   })();
+  // A new conversation opens by making the request, once it is set to the mode it asks in.
+  const opening =
+    !path || sessionId || conversation?.learningMode !== opensIn
+      ? undefined
+      : request
+        ? asked
+        : start && opensIn === "outline"
+          ? t("Use the materials I chose and design the outline for this goal with me.")
+          : undefined;
+
+  // In a conversation that exists, the request is sent into it, in study.
+  const existingId = sessionId ?? chat.created[newKey];
+  const sendInStudy = useCallback(
+    async (message: string) => {
+      const target = existingId;
+      if (!target) return;
+      if (asLearningMode(chat.conversations[target]?.learningMode) !== "study") {
+        try {
+          await setSessionMode(pathId, target, "study");
+        } catch (reason) {
+          setModeError(
+            reason instanceof ModeRefused && reason.message
+              ? reason.message
+              : t("The mode could not be changed"),
+          );
+          return;
+        }
+        setLearningMode(target, "study");
+      }
+      chat.ask(target, message, []);
+    },
+    [chat, existingId, pathId, setLearningMode, t],
+  );
+  const requestSent = useRef(false);
+  useEffect(() => {
+    if (!sessionId || !request || requestSent.current || !path || !conversation) return;
+    if (chat.loads[sessionId] !== "ready" || chat.connection !== "open") return;
+    requestSent.current = true;
+    // The address forgets the request, so a reload does not send it again.
+    router.replace(sessionRoute(pathId, sessionId));
+    // An answer being written, or a question waiting here: that comes first.
+    if (conversation.turn) return;
+    if (path.next.action === "answer_pending" && path.next.session_id === sessionId) return;
+    // Sending is the effect: the question goes out over the socket once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (asked) void sendInStudy(asked);
+  }, [sessionId, request, path, conversation, chat.loads, chat.connection, router, pathId, asked, sendInStudy]);
   const answering = Boolean(conversation?.turn);
   const hasMessages = Boolean(conversation?.messages.length);
   const routeFor = useCallback(
@@ -220,6 +263,9 @@ export function PathSession({
         )}
         <ModeSwitch
           mode={mode}
+          // Designing the outline is offered only while it is being designed;
+          // later the tutor changes it when the learner asks.
+          modes={mode === "outline" ? ["outline", "study"] : ["study"]}
           onSelect={changeMode}
           disabled={answering || modeBusy}
           className="ml-auto hidden shrink-0 sm:flex"
@@ -240,16 +286,17 @@ export function PathSession({
                     count: counts?.total ?? 0,
                   })}
                 </span>{" "}
-                {t("Keep refining it here, or open a learning session to start working through it.")}
+                {t("Keep refining it here, or start learning when you are ready.")}
               </p>
-              <Link
-                href={newSessionRoute(pathId, "study")}
-                prefetch={false}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-[12px] font-medium text-[var(--primary-foreground)] hover:opacity-90"
+              <button
+                type="button"
+                onClick={() => void sendInStudy(t("Let's start learning."))}
+                disabled={answering || modeBusy || chat.connection !== "open"}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-[12px] font-medium text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-50"
               >
                 {t("Start learning")}
                 <ArrowRight size={13} />
-              </Link>
+              </button>
             </div>
           ) : (
             <p className="text-[var(--muted-foreground)]">{t(presentation.note)}</p>

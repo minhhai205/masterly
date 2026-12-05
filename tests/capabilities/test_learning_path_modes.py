@@ -1,4 +1,4 @@
-"""Moving a path's conversation between outline, study and review."""
+"""Moving a path's conversation between designing the outline and studying it."""
 
 from __future__ import annotations
 
@@ -6,12 +6,16 @@ import asyncio
 import json
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 import pytest
 
 from masterly.api.routers.learning_paths import SetMode, set_session_mode
-from masterly.capabilities.learning_path.mode import admission_error, wrong_mode_message
+from masterly.capabilities.learning_path.mode import (
+    admission_error,
+    normalize_mode,
+    wrong_mode_message,
+)
 from masterly.capabilities.learning_path.tools import (
-    MasteryAssessTool,
     MasteryModeTool,
     MasteryQuizTool,
 )
@@ -29,14 +33,17 @@ def test_only_study_needs_an_outline():
     assert admission_error("study", has_outline=False)
     assert admission_error("study", has_outline=True) == ""
     assert admission_error("outline", has_outline=False) == ""
-    assert admission_error("review", has_outline=True) == ""
-    assert admission_error("review", has_outline=False) == ""
+
+
+def test_a_conversation_saved_reviewing_now_studies():
+    assert normalize_mode("review") == "study"
+    assert normalize_mode("lecture") == "outline"
 
 
 def test_a_refused_tool_names_the_mode_to_switch_to():
     message = wrong_mode_message("mastery_quiz", "outline")
     assert "mastery_mode with mode='study'" in message
-    assert "'study' or 'review'" in message
+    assert "belongs to the 'study' mode" in message
     assert "mode='outline'" in wrong_mode_message("mastery_build", "study")
 
 
@@ -93,11 +100,10 @@ def test_the_tutor_switches_the_turn_and_the_conversation(path_with_session):
         assert again["status"] == "unchanged"
         result = await _mode(path_id, session_id, "lecture", bound, "study")
         assert not result.success
-        review = json.loads((await _mode(path_id, session_id, "review", bound, "study")).content)
-        assert review["status"] == "switched"
-        assert "This mode is for review" in review["instructions"]
-        assert bound == ["study", "study", "review"]
-        assert (await chats.get_session(session_id))["preferences"]["learning_mode"] == "review"
+        # Reviewing is part of studying, not a mode of its own.
+        assert not (await _mode(path_id, session_id, "review", bound, "study")).success
+        assert bound == ["study", "study"]
+        assert (await chats.get_session(session_id))["preferences"]["learning_mode"] == "study"
 
     path_with_session(scenario)
 
@@ -126,7 +132,8 @@ def test_the_learners_buttons_follow_the_same_rule(path_with_session):
             "mode": "study",
         }
         assert (await chats.get_session(session_id))["preferences"]["learning_mode"] == "study"
-        assert (await set_session_mode(path_id, session_id, SetMode(mode="review")))["mode"] == "review"
+        with pytest.raises(ValidationError):
+            SetMode(mode="review")
         other = await chats.create_session()
         with pytest.raises(HTTPException) as missing:
             await set_session_mode(path_id, other["id"], SetMode(mode="outline"))
@@ -144,20 +151,14 @@ def test_without_an_outline_the_buttons_cannot_start_studying(path_with_session)
     path_with_session(scenario, outline=False)
 
 
-def test_review_only_examines_mastered_points(needs_db):
+def test_a_conversation_saved_reviewing_examines_new_points(needs_db):
     owner = new_owner()
 
     async def main():
         set_current_user(current_user_for(owner))
         store = LearningPathStore(owner.id)
         record = await store.create("Địa lý", PathState())
-        points = [
-            module(
-                kp("known", type=KnowledgeType.MEMORY),
-                kp("fresh", type=KnowledgeType.MEMORY),
-                kp("idea", type=KnowledgeType.CONCEPT),
-            )
-        ]
+        points = [module(kp("known", type=KnowledgeType.MEMORY), kp("fresh", type=KnowledgeType.MEMORY))]
 
         def setup(state):
             build_outline(state, record.id, points)
@@ -166,10 +167,10 @@ def test_review_only_examines_mastered_points(needs_db):
         await store.mutate(record.id, setup)
         try:
 
-            async def quiz(point, mode):
+            async def quiz(point):
                 return await MasteryQuizTool().execute(
                     _path_id=record.id,
-                    _learning_mode=mode,
+                    _learning_mode="review",
                     _session_id="s1",
                     _turn_id="t1",
                     knowledge_point_id=point,
@@ -178,20 +179,9 @@ def test_review_only_examines_mastered_points(needs_db):
                     question_type="short",
                 )
 
-            refused = await quiz("fresh", "review")
-            assert not refused.success
-            assert "not mastered yet" in refused.content and "mode='study'" in refused.content
-            assert (await store.get(record.id)).state.active_question is None
-
-            judged = await MasteryAssessTool().execute(
-                _path_id=record.id,
-                _learning_mode="review",
-                knowledge_point_id="idea",
-                passed=True,
-            )
-            assert not judged.success and "not mastered yet" in judged.content
-
-            assert (await quiz("known", "review")).success
+            # A point not mastered yet can be examined as well as a mastered one.
+            assert (await quiz("fresh")).success
+            assert (await store.get(record.id)).state.active_question is not None
         finally:
             await dispose_engine()
 

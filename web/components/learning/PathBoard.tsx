@@ -5,7 +5,7 @@ import { BookOpen, Circle, CircleCheck, CircleDot, MessageSquare } from "lucide-
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
-import { studyPointRoute, type PathMap, type PointStatus } from "@/features/learning/api";
+import { continueRoute, type PathMap, type PointStatus } from "@/features/learning/api";
 import { formatRelative } from "@/lib/datetime";
 
 import { TYPE_LABEL, type PointSelection } from "./ModuleOutline";
@@ -84,7 +84,7 @@ export function PathBoard({ map, selection }: { map: PathMap; selection: PointSe
                       revision={selection.revision}
                     />
                     <Link
-                      href={studyPointRoute(selection.pathId, point.id)}
+                      href={continueRoute(selection.pathId, "learn", point.id)}
                       prefetch={false}
                       className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-xs font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
                     >

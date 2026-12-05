@@ -1,9 +1,9 @@
-"""What a path's conversation is doing: designing the outline, studying, or reviewing.
+"""What a path's conversation is doing: designing the outline, or studying it.
 
 The mode belongs to the conversation (``sessions.preferences.learning_mode``),
 not to the path, and decides two things: which block frames the tutor's prompt,
 and which tools it may use. The tutor changes it with ``mastery_mode``; the
-learner with the three buttons above the conversation. Every tutor tool is
+learner with the buttons above the conversation. Every tutor tool is
 mounted on every turn; a tool that belongs to another mode refuses when it is
 called and names the mode it needs. That way a mode changed during a turn takes
 effect at once, although the turn's tool list was fixed before its first round.
@@ -15,12 +15,10 @@ from typing import Any
 
 #: Designing the outline with the learner; the only mode that may change it.
 OUTLINE = "outline"
-#: Working the agreed outline forward.
+#: Working the agreed outline forward; due reviews come first.
 STUDY = "study"
-#: Re-testing what is already mastered.
-REVIEW = "review"
 
-MODES: tuple[str, ...] = (OUTLINE, STUDY, REVIEW)
+MODES: tuple[str, ...] = (OUTLINE, STUDY)
 #: A path's first conversation designs its outline.
 DEFAULT_MODE = OUTLINE
 
@@ -28,17 +26,22 @@ DEFAULT_MODE = OUTLINE
 TOOL_MODES: dict[str, frozenset[str]] = {
     "mastery_build": frozenset({OUTLINE}),
     "mastery_revise": frozenset({OUTLINE}),
-    "mastery_quiz": frozenset({STUDY, REVIEW}),
-    "mastery_grade": frozenset({STUDY, REVIEW}),
-    "mastery_skip_question": frozenset({STUDY, REVIEW}),
-    "mastery_assess": frozenset({STUDY, REVIEW}),
-    "mastery_repair_question": frozenset({STUDY, REVIEW}),
-    "mastery_defer_objective": frozenset({STUDY, REVIEW}),
+    "mastery_quiz": frozenset({STUDY}),
+    "mastery_grade": frozenset({STUDY}),
+    "mastery_skip_question": frozenset({STUDY}),
+    "mastery_assess": frozenset({STUDY}),
+    "mastery_repair_question": frozenset({STUDY}),
+    "mastery_defer_objective": frozenset({STUDY}),
 }
+
+
+#: A conversation saved in a mode that is now part of another.
+_FOLDED = {"review": STUDY}
 
 
 def normalize_mode(value: Any) -> str:
     candidate = str(value or "").strip().lower()
+    candidate = _FOLDED.get(candidate, candidate)
     return candidate if candidate in MODES else DEFAULT_MODE
 
 
@@ -51,9 +54,7 @@ def admission_error(mode: Any, *, has_outline: bool) -> str:
     """Why this mode cannot be entered, or ``""``.
 
     One rule for the tutor's ``mastery_mode`` and the learner's buttons alike.
-    Only studying needs something first: an outline. Reviewing is not gated on
-    anything being due — a due date is a reminder, not a permission, and a
-    learner may always go back over what they have mastered.
+    Only studying needs something first: an outline.
     """
     if normalize_mode(mode) == STUDY and not has_outline:
         return (
@@ -83,7 +84,6 @@ __all__ = [
     "DEFAULT_MODE",
     "MODES",
     "OUTLINE",
-    "REVIEW",
     "STUDY",
     "TOOL_MODES",
     "admission_error",

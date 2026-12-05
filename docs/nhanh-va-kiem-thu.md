@@ -123,15 +123,15 @@ Nhánh `feat/F09-study-point` (vào `dev` qua #131):
 
 Kiểm thử:
 
-1. Lộ trình đã có dàn ý, bấm "Bắt đầu điểm kiến thức đầu tiên" → mở cuộc mới ở chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu.
-2. Bấm một gợi ý → gia sư dạy hoặc hỏi; câu hỏi hiện thành thẻ.
+1. Lộ trình đã có dàn ý, bấm "Bắt đầu học" ở dải "Dàn ý đã sẵn sàng" → chính cuộc đó sang chế độ Học, tự gửi "Bắt đầu học thôi.", đầu màn chỉ còn nhãn Học.
+2. Bấm "+" để mở cuộc mới → chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu; bấm một gợi ý → gia sư dạy hoặc hỏi, câu hỏi hiện thành thẻ.
 3. Chọn đúng một phương án rồi gửi → thẻ hiện đúng, đáp án, giải thích; dàn ý bên trái cập nhật.
 4. Chọn sai → thẻ hiện sai và đáp án đúng; gia sư giảng lại.
 5. Gõ "chọn B" vào ô nhập thay vì bấm thẻ → vẫn được chấm.
 6. Bấm "Bỏ qua câu này" → câu bị bỏ, gia sư chuyển sang câu khác.
 7. Điểm khái niệm → gia sư nhờ tự giải thích rồi báo đạt hay chưa.
 8. Nói "câu này sai đáp án" → gia sư sửa câu hỏi; nói "để điểm này sau" → điểm bị hoãn, gia sư sang điểm khác.
-9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ.
+9. Đang học, nói "tôi muốn sửa dàn ý" → gia sư chuyển sang Lập dàn ý, sửa, rồi quay lại Học trong cùng cuộc.
 10. Tải lại trang → các thẻ đã trả lời vẫn hiện kết quả, chỉ thẻ mới nhất còn trả lời được.
 
 ## F10 – Ôn tập theo lịch
@@ -148,13 +148,13 @@ Kiểm thử (bật `LEARNING_DEBUG` để một ngày của lịch ôn chỉ l�
 
 1. Lộ trình đã có điểm nắm vững → trang lộ trình có kế hoạch ôn dưới dàn ý: hạn ôn, nguy cơ quên, khả năng nhớ của từng điểm.
 2. Đổi mục tiêu ghi nhớ lên cao → hạn ôn gần lại; tải lại trang vẫn giữ mức đã chọn.
-3. Có bài đến hạn → nút chính là "Bắt đầu ôn"; bấm → cuộc mới ở chế độ Ôn, tự gửi câu "Hãy ôn các điểm đến hạn hôm nay: …".
-4. Bấm ▶ ở một dòng của kế hoạch ôn → buổi ôn riêng điểm đó.
-5. Danh sách lộ trình có dải báo số bài đến hạn; bấm → vào thẳng buổi ôn.
-6. Trong buổi ôn, trả lời hết bài đến hạn → gia sư báo ôn xong và nói lần ôn tới.
-7. Ở chế độ Ôn, bảo gia sư hỏi một điểm chưa học → gia sư từ chối, đề nghị chuyển sang Học.
+3. Có bài đến hạn → nút chính là "Bắt đầu ôn"; bấm → về cuộc trò chuyện gần nhất ở chế độ Học, tự gửi câu "Hãy ôn các điểm đến hạn hôm nay: …".
+4. Bấm ▶ ở một dòng của kế hoạch ôn → cũng cuộc đó, gia sư ôn riêng điểm đó.
+5. Danh sách lộ trình có dải báo số bài đến hạn; bấm → vào cuộc gần nhất của lộ trình và ôn.
+6. Trả lời hết bài đến hạn → gia sư báo ôn xong, nói lần ôn tới rồi học tiếp điểm mới.
+7. Nói "hôm nay tôi chỉ muốn ôn" → ôn xong bài đến hạn thì gia sư dừng, không sang điểm mới.
 8. Ở chế độ Học, có bài đến hạn → gia sư báo một câu rồi hỏi lại điểm đó trước điểm mới.
-9. Bấm nút "Ôn" khi chưa có bài đến hạn → vẫn vào được; tải lại vẫn giữ chế độ.
+9. Chưa có bài đến hạn, nhờ ôn một điểm đã nắm vững → gia sư hỏi lại điểm đó.
 
 ## F11 – Theo dõi tiến độ lộ trình
 
@@ -175,7 +175,7 @@ Kiểm thử:
 4. Bấm tên điểm trong kế hoạch ôn → trang mở chi tiết điểm đó trong dàn ý và cuộn tới.
 5. Ô "Tiếp theo" → tên phần kèm câu lý do (học trước rồi kiểm tra, luyện tới ngưỡng, đến hạn ôn…).
 6. Bấm "Bảng" → mỗi phần một cột, mỗi điểm một thẻ có trạng thái, loại, mức nắm vững, lần ôn tới.
-7. Mở một thẻ, bấm "Học điểm này" → cuộc mới ở chế độ Học, tự gửi "Hãy dạy tôi …".
+7. Mở một thẻ, bấm "Học điểm này" → về cuộc trò chuyện gần nhất ở chế độ Học, tự gửi "Hãy dạy tôi …".
 8. Đang xem Bảng, bấm tên điểm trong kế hoạch ôn → chuyển về Dàn ý, mở điểm đó.
 9. Bấm "Học lại từ đầu" → hộp hỏi lại; xác nhận → tiến độ về 0, mọi điểm chưa học, kế hoạch ôn trống, dàn ý và cuộc trò chuyện còn nguyên.
 

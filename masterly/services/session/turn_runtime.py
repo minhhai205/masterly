@@ -332,7 +332,8 @@ class TurnRuntime:
     @staticmethod
     async def _opening_mode(path_id: str, wanted: str | None) -> str:
         """The mode a new conversation on the path opens in; one it cannot enter gives way."""
-        if not wanted or normalize_mode(wanted) == DEFAULT_MODE:
+        wanted = normalize_mode(wanted)
+        if wanted == DEFAULT_MODE:
             return DEFAULT_MODE
         from masterly.services.learning_paths import get_path_store
 
