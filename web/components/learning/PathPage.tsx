@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Library,
   LayoutGrid,
   List,
   ListTree,
@@ -29,6 +30,7 @@ import {
   sessionRoute,
   setRecallTarget,
 } from "@/features/learning/api";
+import { baseRoute } from "@/features/knowledge/api";
 import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
 import { ModuleOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
@@ -248,16 +250,32 @@ export function PathPage({ pathId }: { pathId: string }) {
               <p className="mt-1 max-w-3xl text-sm text-[var(--muted-foreground)]">{path.goal}</p>
               {materials.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {materials.map((source) => (
-                    <span
-                      key={source.id}
-                      title={source.label}
-                      className="inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)]"
-                    >
-                      <BookOpen size={12} className="shrink-0" />
-                      <span className="truncate">{source.label}</span>
-                    </span>
-                  ))}
+                  {materials.map((source) => {
+                    const chip =
+                      "inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)]";
+                    if (source.kind !== "knowledge_base")
+                      return (
+                        <span key={source.id} title={source.label} className={chip}>
+                          <BookOpen size={12} className="shrink-0" />
+                          <span className="truncate">{source.label}</span>
+                        </span>
+                      );
+                    // A knowledge base is searched as it reads now: open it.
+                    const document = source.metadata?.document_id;
+                    const base = source.metadata?.knowledge_base;
+                    return (
+                      <Link
+                        key={source.id}
+                        href={`${baseRoute(source.source_id)}${document ? `?document=${document}` : ""}`}
+                        prefetch={false}
+                        title={document && base ? `${source.label} · ${base}` : source.label}
+                        className={`${chip} hover:text-[var(--foreground)]`}
+                      >
+                        <Library size={12} className="shrink-0" />
+                        <span className="truncate">{source.label}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </div>

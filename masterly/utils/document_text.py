@@ -37,19 +37,84 @@ class DocumentError(Exception):
         self.code = code
 
 
-def extract_text(data: bytes, ext: str) -> tuple[str, int]:
-    """The text and the number of pages or slides (0 when there are none)."""
+def extract_text(
+    data: bytes, ext: str, max_chars: int = MAX_CHARS, *, allow_empty: bool = False
+) -> tuple[str, int]:
+    """The text and the number of pages or slides (0 when there are none).
+
+    A PDF stops being read past about *max_chars*; other formats are read whole.
+    No text at all is ``no_text`` unless *allow_empty* (the pages may be scans).
+    """
     if ext == "pdf":
-        text, pages = _pdf(data)
+        text, pages = _pdf(data, max_chars)
     elif ext in OFFICE_EXTENSIONS:
         with _open_package(data) as package:
             text, pages = {"docx": _docx, "pptx": _pptx, "xlsx": _xlsx}[ext](package)
     else:
         text, pages = _plain(data), 0
     text = text.replace("\x00", "").strip()
-    if not re.search(r"\w", re.sub(r"(?m)^--- (Page|Slide|Sheet)\b.*---$", "", text)):
+    if not allow_empty and not re.search(r"\w", re.sub(r"(?m)^--- (Page|Slide|Sheet)\b.*---$", "", text)):
         raise DocumentError("no_text")
     return text, pages
+
+
+async def read_document(
+    data: bytes,
+    ext: str,
+    *,
+    max_chars: int = MAX_CHARS,
+    seconds: float = 90,
+    allow_empty: bool = False,
+) -> tuple[str, int, int]:
+    """Read *data* in a separate process: the text, its pages and its full length.
+
+    Raises :class:`DocumentError`; a file that takes longer than *seconds* is
+    ``unreadable``. At most two documents are read at a time across the server.
+    """
+    import asyncio
+    import logging
+
+    async with _reading():
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "masterly.utils.document_text",
+            ext,
+            str(max_chars),
+            str(max(1, int(seconds))),
+            "1" if allow_empty else "0",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            output, _ = await asyncio.wait_for(process.communicate(data), seconds)
+            result = json.loads(output)
+        except (TimeoutError, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "Reading a .%s file failed: %s", ext, type(exc).__name__
+            )
+            raise DocumentError("unreadable") from exc
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+    if "error" in result:
+        raise DocumentError(result["error"])
+    return result["text"], result["pages"], result["length"]
+
+
+_semaphore: Any = None
+
+
+def _reading() -> Any:
+    """Two documents read at a time: each may take a whole CPU for a while."""
+    import asyncio
+
+    global _semaphore
+    if _semaphore is None:
+        _semaphore = asyncio.Semaphore(2)
+    return _semaphore
 
 
 def _plain(data: bytes) -> str:
@@ -66,7 +131,7 @@ def _plain(data: bytes) -> str:
     raise DocumentError("unreadable")
 
 
-def _pdf(data: bytes) -> tuple[str, int]:
+def _pdf(data: bytes, max_chars: int) -> tuple[str, int]:
     from pypdf import PdfReader
     from pypdf.errors import FileNotDecryptedError
 
@@ -89,7 +154,7 @@ def _pdf(data: bytes) -> tuple[str, int]:
                 text = ""  # one broken page leaves the others readable
             parts.append(f"--- Page {number} ---\n{text}")
             length += len(text)
-            if length > MAX_CHARS:
+            if length > max_chars:
                 break
         return "\n\n".join(parts), total
     except DocumentError:
@@ -212,21 +277,24 @@ def _cell(cell: Any, shared: list[str]) -> str:
     return value
 
 
-def _limit_resources() -> None:
+def _limit_resources(cpu_seconds: int) -> None:
     try:
         import resource
 
         resource.setrlimit(resource.RLIMIT_AS, (1024**3, 1024**3))
-        resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
     except (ImportError, ValueError, OSError):
         pass
 
 
 def main() -> None:
-    _limit_resources()
+    ext = sys.argv[1]
+    max_chars = int(sys.argv[2]) if len(sys.argv) > 2 else MAX_CHARS
+    _limit_resources(int(sys.argv[3]) if len(sys.argv) > 3 else 60)
+    allow_empty = len(sys.argv) > 4 and sys.argv[4] == "1"
     try:
-        text, pages = extract_text(sys.stdin.buffer.read(), sys.argv[1])
-        result: dict[str, Any] = {"text": text[:MAX_CHARS], "pages": pages, "length": len(text)}
+        text, pages = extract_text(sys.stdin.buffer.read(), ext, max_chars, allow_empty=allow_empty)
+        result: dict[str, Any] = {"text": text[:max_chars], "pages": pages, "length": len(text)}
     except DocumentError as exc:
         result = {"error": exc.code}
     except Exception:

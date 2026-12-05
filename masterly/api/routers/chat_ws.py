@@ -153,6 +153,8 @@ class _Connection:
         chosen: dict[str, Any] = {}
         if command.chooses_model:
             chosen["model"] = command.model.model_dump() if command.model else None
+        if command.chooses_knowledge:
+            chosen["knowledge_bases"] = list(command.knowledge_bases)
         try:
             if isinstance(command, StartTurn):
                 turn = await self.turns.start_turn(

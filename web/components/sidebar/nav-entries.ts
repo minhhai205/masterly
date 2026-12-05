@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Route, Settings, type LucideIcon } from "lucide-react";
+import { Library, MessageSquarePlus, Route, Settings, type LucideIcon } from "lucide-react";
 
 export interface NavEntry {
   href: string;
@@ -11,6 +11,7 @@ export interface NavEntry {
 export const PRIMARY_NAV: NavEntry[] = [
   { href: "/", label: "New conversation", icon: MessageSquarePlus },
   { href: "/paths", label: "Learning paths", icon: Route },
+  { href: "/documents", label: "Documents", icon: Library },
 ];
 
 /** Entries pinned to the bottom of the sidebar. */

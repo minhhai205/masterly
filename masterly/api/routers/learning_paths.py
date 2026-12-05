@@ -52,12 +52,14 @@ _OWN_KINDS = (TopicSourceKind.FILE, TopicSourceKind.CHAT)
 
 
 class SourceChoice(BaseModel):
-    """A file uploaded for the path (its attachment id), or a past conversation."""
+    """A file uploaded for the path (its attachment id), a past conversation, or
+    a knowledge base (its id), whole or one ``document`` in it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["file", "chat"]
+    kind: Literal["file", "chat", "knowledge_base"]
     id: str = Field(min_length=1, max_length=64)
+    document: str = Field(default="", max_length=64)
 
 
 class CreatePath(BaseModel):
@@ -154,22 +156,30 @@ async def list_paths():
     return {"paths": [path_payload(record) for record in await get_path_store().list_paths()]}
 
 
-async def _kept_sources(choices: list[SourceChoice]) -> list[AttachmentRecord]:
-    """What each chosen source is read from; a conversation is copied as it reads now.
+async def _kept_sources(choices: list[SourceChoice]) -> list[TopicSource]:
+    """The path's sources in the order chosen; a conversation is copied as it reads now.
 
-    Refuses with 422 and a code in ``detail``, leaving no copy behind.
+    A knowledge base is kept by reference: the tutor searches it as it is then.
+    A document of a base also chosen whole adds nothing. Refuses with 422 and a
+    code in ``detail``, leaving no copy behind.
     """
     store = get_attachment_store()
-    kept: list[AttachmentRecord] = []
+    sources: list[TopicSource] = []
     copies: list[AttachmentRecord] = []
+    whole = {choice.id for choice in choices if choice.kind == "knowledge_base" and not choice.document}
     try:
         for choice in choices:
-            if choice.kind == "file":
+            if choice.kind == "knowledge_base":
+                if choice.document and choice.id in whole:
+                    continue
+                source = await _knowledge_source(choice)
+            elif choice.kind == "file":
                 record = await store.get(choice.id)
                 if record is None:
                     raise HTTPException(status_code=422, detail="attachment_not_found")
                 if record.kind != "document":
                     raise HTTPException(status_code=422, detail="not_a_document")
+                source = _attachment_source(record)
             else:
                 try:
                     record = await copy_conversation(choice.id)
@@ -178,32 +188,54 @@ async def _kept_sources(choices: list[SourceChoice]) -> list[AttachmentRecord]:
                 except AttachmentError as exc:
                     raise HTTPException(status_code=422, detail=exc.code) from exc
                 copies.append(record)
-            if all(item.id != record.id for item in kept):
-                kept.append(record)
+                source = _attachment_source(record)
+            key = (source.kind, source.source_id, source.metadata.get("document_id"))
+            if all((item.kind, item.source_id, item.metadata.get("document_id")) != key for item in sources):
+                source.position = len(sources) + 1
+                sources.append(source)
     except Exception:
         for copy in copies:
             await store.delete(copy)
         raise
-    return kept
-
-
-def _topic_sources(goal: str, records: list[AttachmentRecord]) -> list[TopicSource]:
-    sources = [
-        TopicSource(id="source_goal", kind=TopicSourceKind.GOAL, label="Learning goal", excerpt=goal)
-    ]
-    for position, record in enumerate(records, start=1):
-        chat = record.kind == "conversation"
-        sources.append(
-            TopicSource(
-                id=f"source_{uuid.uuid4().hex}",
-                kind=TopicSourceKind.CHAT if chat else TopicSourceKind.FILE,
-                source_id=record.id,
-                label=record.name,
-                position=position,
-                metadata={"session_id": record.session_id} if chat else {},
-            )
-        )
     return sources
+
+
+def _attachment_source(record: AttachmentRecord) -> TopicSource:
+    chat = record.kind == "conversation"
+    return TopicSource(
+        id=f"source_{uuid.uuid4().hex}",
+        kind=TopicSourceKind.CHAT if chat else TopicSourceKind.FILE,
+        source_id=record.id,
+        label=record.name,
+        metadata={"session_id": record.session_id} if chat else {},
+    )
+
+
+async def _knowledge_source(choice: SourceChoice) -> TopicSource:
+    """A knowledge base of the workspace the path is made in, or one document in it."""
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.knowledge.chat import document_path
+    from masterly.services.knowledge.processing import store_for
+
+    store = store_for(get_current_user())
+    base = next((item for item in await store.list_bases() if item.id == choice.id), None)
+    if base is None:
+        raise HTTPException(status_code=422, detail="knowledge_base_not_found")
+    metadata: dict[str, Any] = {"knowledge_base": base.name}
+    label = base.name
+    if choice.document:
+        document = await store.get_document(choice.document)
+        if document is None or document.knowledge_base_id != base.id:
+            raise HTTPException(status_code=422, detail="document_not_found")
+        label = document.file_name
+        metadata |= {"document_id": document.id, "path": document_path(document)}
+    return TopicSource(
+        id=f"source_{uuid.uuid4().hex}",
+        kind=TopicSourceKind.KNOWLEDGE_BASE,
+        source_id=base.id,
+        label=label,
+        metadata=metadata,
+    )
 
 
 @router.post("", status_code=201)
@@ -212,12 +244,15 @@ async def create_path(body: CreatePath):
     goal = body.goal.strip()
     if not goal:
         raise HTTPException(status_code=422, detail="The goal is empty")
-    records = await _kept_sources(body.sources)
+    sources = await _kept_sources(body.sources)
     name = await suggest_path_name(
-        goal, source_labels=[record.name for record in records]
+        goal, source_labels=[source.label for source in sources]
     ) or provisional_name(goal)
+    goal_source = TopicSource(
+        id="source_goal", kind=TopicSourceKind.GOAL, label="Learning goal", excerpt=goal
+    )
     state = PathState(
-        name=name, emoji=body.emoji.strip() or "🧭", sources=_topic_sources(goal, records)
+        name=name, emoji=body.emoji.strip() or "🧭", sources=[goal_source, *sources]
     )
     record = await get_path_store().create(goal, state)
     return path_payload(record)

@@ -126,6 +126,50 @@ def _reasoning_budget_exhausted(result: "LLMCallResult", max_tokens: int) -> boo
     return True
 
 
+# Pictures a tool showed the model (``DispatchOutcome.model_messages``) kept for
+# the following rounds of the turn; the oldest give way past this.
+MAX_TRANSIENT_IMAGES = 2
+
+
+def _image_count(message: dict[str, Any]) -> int:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return 0
+    return sum(
+        1
+        for part in content
+        if isinstance(part, dict) and part.get("type") in ("image_url", "image")
+    )
+
+
+def with_transient_messages(
+    messages: list[dict[str, Any]], transient: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The request's messages with each tool's pictures after its batch of results.
+
+    The pictures are for this request only: they never join ``messages``, so they
+    are neither saved nor shown as something the learner wrote.
+    """
+    if not transient:
+        return messages
+    anchored: dict[str, list[dict[str, Any]]] = {}
+    for item in transient:
+        call_id = item.get("_after_tool_call_id")
+        if isinstance(call_id, str) and call_id:
+            anchored.setdefault(call_id, []).append({"role": "user", "content": item["content"]})
+    request: list[dict[str, Any]] = []
+    pending: list[dict[str, Any]] = []
+    for index, message in enumerate(messages):
+        request.append(message)
+        if message.get("role") == "tool":
+            pending.extend(anchored.pop(str(message.get("tool_call_id") or ""), []))
+            # Every reply to one batch of tool calls comes before another user message.
+            if index + 1 == len(messages) or messages[index + 1].get("role") != "tool":
+                request.extend(pending)
+                pending.clear()
+    return request
+
+
 def _join_answer_parts(parts: list[str], final_text: str) -> str:
     """Build the canonical answer returned by RESULT across continuations."""
     return "".join([*parts, final_text])
@@ -271,6 +315,7 @@ class AgentLoop:
         # the declared parameter types to decode string-marked containers.
         self._tool_schema_catalog = tool_schemas
         self._last_request: LLMRequestSnapshot | None = None
+        self._transient: list[dict[str, Any]] = []
         self._request_tools: list[dict[str, Any]] | None = tool_schemas
         self._request_fingerprint = (context.runtime.previous_model_turn or {}).get(
             "request_fingerprint"
@@ -693,6 +738,9 @@ class AgentLoop:
             state.tool_steps += 1
             state.sources.extend(dispatch.sources)
             messages.extend(dispatch.tool_messages)
+            self._transient.extend(dispatch.model_messages)
+            while sum(_image_count(item) for item in self._transient) > MAX_TRANSIENT_IMAGES:
+                self._transient.pop(0)
 
             if dispatch.pause:
                 resumed = await self.pipeline._await_user_reply_and_resolve(
@@ -1038,7 +1086,7 @@ class AgentLoop:
             "model": self.pipeline.model,
             "messages": [
                 {key: value for key, value in message.items() if key != "_context_snapshot"}
-                for message in messages
+                for message in with_transient_messages(messages, self._transient)
             ],
             "stream": True,
             **self.pipeline._completion_kwargs(max_tokens=max_tokens),

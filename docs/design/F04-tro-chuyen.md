@@ -70,8 +70,8 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Bảng đính kèm | Web | Danh sách loại nguồn (tệp, cuộc trò chuyện cũ); thu nhỏ ảnh trước khi gửi; kéo thả, dán |
 
 Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06); thêm loại nguồn vào bảng
-đính kèm (tài liệu F07, ghi chép F14); phần mở rộng của vòng trả lời (công cụ, lời dẫn
-riêng) cho lộ trình.
+đính kèm (ghi chép F14); khối kho tài liệu trong lời dẫn và ô chọn kho cạnh nút đính kèm
+(F07); phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
 
 ## 3. Dữ liệu
 

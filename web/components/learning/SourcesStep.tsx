@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Check,
+  ChevronDown,
   FileText,
+  Library,
   MessagesSquare,
   Upload,
   type LucideIcon,
@@ -17,8 +20,25 @@ import {
   type ConversationSummary,
 } from "@/features/chat/history-api";
 import type { PendingAttachment } from "@/features/chat/useAttachments";
+import {
+  documentsRoute,
+  getBase,
+  listBases,
+  type KnowledgeBase,
+  type KnowledgeDocument,
+} from "@/features/knowledge/api";
+import type { SourceChoice } from "@/features/learning/api";
 
 const PAGE = 50;
+
+type Tab = "files" | "knowledge" | "chats";
+const TABS: Tab[] = ["files", "knowledge", "chats"];
+
+/** A knowledge base chosen whole, or one document in it; keyed by `knowledgeKey`. */
+export type KnowledgeChoice = SourceChoice & { kind: "knowledge_base" };
+
+export const knowledgeKey = (choice: { id: string; document?: string }) =>
+  choice.document ? `${choice.id}/${choice.document}` : choice.id;
 
 interface SourcesStepProps {
   files: PendingAttachment[];
@@ -28,6 +48,8 @@ interface SourcesStepProps {
   onRemoveFile: (key: string) => void;
   chats: Map<string, string>;
   onToggleChat: (id: string, title: string) => void;
+  knowledge: Map<string, KnowledgeChoice>;
+  onToggleKnowledge: (choice: KnowledgeChoice) => void;
   /** Whether one more source can be chosen. */
   room: boolean;
   limit: number;
@@ -41,7 +63,7 @@ export function SourcesStep(props: SourcesStepProps) {
   const { t } = useTranslation();
   const tabId = useId();
   const tabs: {
-    key: "files" | "chats";
+    key: Tab;
     label: string;
     icon: LucideIcon;
     count: number;
@@ -53,14 +75,20 @@ export function SourcesStep(props: SourcesStepProps) {
       count: props.files.length,
     },
     {
+      key: "knowledge",
+      label: t("Knowledge bases"),
+      icon: Library,
+      count: props.knowledge.size,
+    },
+    {
       key: "chats",
       label: t("Conversations"),
       icon: MessagesSquare,
       count: props.chats.size,
     },
   ];
-  const [tab, setTab] = useState<"files" | "chats">("files");
-  const chosen = props.files.length + props.chats.size;
+  const [tab, setTab] = useState<Tab>("files");
+  const chosen = props.files.length + props.knowledge.size + props.chats.size;
 
   return (
     <div className="space-y-4">
@@ -97,7 +125,8 @@ export function SourcesStep(props: SourcesStepProps) {
               if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
                 return;
               event.preventDefault();
-              const next = tab === "files" ? "chats" : "files";
+              const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
+              const next = TABS[(TABS.indexOf(tab) + step) % TABS.length];
               setTab(next);
               document.getElementById(`${tabId}-${next}`)?.focus();
             }}
@@ -121,6 +150,12 @@ export function SourcesStep(props: SourcesStepProps) {
       >
         {tab === "files" ? (
           <FilesPanel {...props} />
+        ) : tab === "knowledge" ? (
+          <KnowledgePanel
+            chosen={props.knowledge}
+            onToggle={props.onToggleKnowledge}
+            room={props.room}
+          />
         ) : (
           <ChatsPanel
             chosen={props.chats}
@@ -189,6 +224,213 @@ function FilesPanel({ files, onFiles, onRemoveFile, room }: SourcesStepProps) {
       {files.length > 0 && (
         <PendingAttachments items={files} onRemove={onRemoveFile} />
       )}
+    </div>
+  );
+}
+
+const CHECKBOX = "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border";
+
+/**
+ * The workspace's knowledge bases. The tutor searches a chosen one; opening a
+ * base lists its documents, so one of them can be chosen alone instead.
+ */
+function KnowledgePanel({
+  chosen,
+  onToggle,
+  room,
+}: {
+  chosen: Map<string, KnowledgeChoice>;
+  onToggle: (choice: KnowledgeChoice) => void;
+  room: boolean;
+}) {
+  const { t } = useTranslation();
+  const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [open, setOpen] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<
+    Record<string, KnowledgeDocument[] | "loading" | "error">
+  >({});
+
+  useEffect(() => {
+    let cancelled = false;
+    listBases()
+      .then((list) => {
+        if (cancelled) return;
+        setBases(list.bases);
+        setState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const expand = (id: string) => {
+    setOpen(open === id ? null : id);
+    if (documents[id] && documents[id] !== "error") return;
+    setDocuments((current) => ({ ...current, [id]: "loading" }));
+    getBase(id)
+      .then((detail) =>
+        setDocuments((current) => ({ ...current, [id]: detail.documents })),
+      )
+      .catch(() => setDocuments((current) => ({ ...current, [id]: "error" })));
+  };
+
+  if (state !== "ready")
+    return (
+      <p className="text-sm text-[var(--muted-foreground)]">
+        {state === "loading" ? t("Loading…") : t("The list could not be loaded.")}
+      </p>
+    );
+  return (
+    <div className="space-y-3">
+      <ul className="max-h-[300px] space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+        {bases.map((base) => {
+          const whole = chosen.has(base.id);
+          const listed = documents[base.id];
+          const expanded = open === base.id;
+          return (
+            <li
+              key={base.id}
+              className={`rounded-xl border ${
+                whole ? "border-[var(--primary)]" : "border-[var(--border)]"
+              }`}
+            >
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  aria-pressed={whole}
+                  disabled={!whole && !room}
+                  onClick={() =>
+                    onToggle({ kind: "knowledge_base", id: base.id, label: base.name })
+                  }
+                  className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    whole ? "bg-[var(--primary)]/5" : "hover:bg-[var(--accent)]/60"
+                  }`}
+                >
+                  <span
+                    className={`${CHECKBOX} ${
+                      whole
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                        : "border-[var(--input)]"
+                    }`}
+                  >
+                    {whole && <Check size={12} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm">{base.name}</span>
+                      {base.is_default && (
+                        <span className="shrink-0 rounded-full bg-[var(--muted)] px-1.5 py-px text-[10px] font-medium text-[var(--muted-foreground)]">
+                          {t("Default")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block truncate text-xs text-[var(--muted-foreground)]">
+                      {base.needs_reprocess
+                        ? t("Needs reprocessing")
+                        : base.ready
+                          ? t("{{count}} documents ready", { count: base.ready })
+                          : t("No documents yet")}
+                    </span>
+                  </span>
+                </button>
+                {base.documents > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => expand(base.id)}
+                    aria-expanded={expanded}
+                    aria-label={expanded ? t("Hide documents") : t("Choose single documents")}
+                    title={expanded ? t("Hide documents") : t("Choose single documents")}
+                    className="mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+                  >
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                )}
+              </div>
+              {expanded && (
+                <div className="border-t border-[var(--border)] px-2 py-2">
+                  {listed === "loading" || listed === undefined ? (
+                    <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">
+                      {t("Loading…")}
+                    </p>
+                  ) : listed === "error" ? (
+                    <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">
+                      {t("The list could not be loaded.")}
+                    </p>
+                  ) : (
+                    <ul className="max-h-48 space-y-0.5 overflow-y-auto">
+                      {listed.map((document) => {
+                        const choice: KnowledgeChoice = {
+                          kind: "knowledge_base",
+                          id: base.id,
+                          document: document.id,
+                          label: document.name,
+                        };
+                        const active = !whole && chosen.has(knowledgeKey(choice));
+                        const failed = document.status === "failed";
+                        return (
+                          <li key={document.id}>
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              disabled={whole || failed || (!active && !room)}
+                              onClick={() => onToggle(choice)}
+                              className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                active ? "bg-[var(--primary)]/5" : "hover:bg-[var(--accent)]/60"
+                              }`}
+                            >
+                              <span
+                                className={`${CHECKBOX} h-4 w-4 ${
+                                  active || whole
+                                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                                    : "border-[var(--input)]"
+                                }`}
+                              >
+                                {(active || whole) && <Check size={10} />}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[13px]">
+                                  {document.folder
+                                    ? `${document.folder}/${document.name}`
+                                    : document.name}
+                                </span>
+                                {(whole || failed || document.status === "processing") && (
+                                  <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
+                                    {whole
+                                      ? t("Covered by the whole knowledge base")
+                                      : failed
+                                        ? t("Could not be processed")
+                                        : t("Processing")}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs leading-5 text-[var(--muted-foreground)]">
+        {t("The tutor searches a knowledge base rather than reading it whole.")}{" "}
+        <Link
+          href={documentsRoute}
+          className="underline underline-offset-4 hover:text-[var(--foreground)]"
+        >
+          {t("Manage documents")}
+        </Link>
+      </p>
     </div>
   );
 }

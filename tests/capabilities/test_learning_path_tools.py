@@ -16,6 +16,8 @@ from masterly.capabilities.learning_path.tools import (
 from masterly.db.engine import dispose_engine
 from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.multi_user.context import current_user_for, set_current_user
+from masterly.services.knowledge.chat import ChatKnowledge
+from masterly.services.knowledge.store import BaseRecord, DocumentRecord
 from masterly.services.learning_paths import LearningPathStore
 from tests.conftest import new_owner
 
@@ -180,13 +182,44 @@ def test_status_says_how_each_source_is_read(tutor):
                 TopicSource(id="source_goal", kind=TopicSourceKind.GOAL, label="Learning goal"),
                 TopicSource(id="s1", kind=TopicSourceKind.FILE, source_id="a" * 32, label="notes.md"),
                 TopicSource(id="s2", kind=TopicSourceKind.FILE, source_id="b" * 32, label="gone.pdf"),
+                TopicSource(id="s3", kind=TopicSourceKind.KNOWLEDGE_BASE, source_id="k1", label="Toán"),
+                TopicSource(
+                    id="s4",
+                    kind=TopicSourceKind.KNOWLEDGE_BASE,
+                    source_id="k1",
+                    label="a.pdf",
+                    metadata={"document_id": "d-a.pdf", "path": "Chương 1/a.pdf"},
+                ),
+                TopicSource(
+                    id="s5",
+                    kind=TopicSourceKind.KNOWLEDGE_BASE,
+                    source_id="k1",
+                    label="deleted.pdf",
+                    metadata={"document_id": "d-deleted.pdf"},
+                ),
+                TopicSource(id="s6", kind=TopicSourceKind.KNOWLEDGE_BASE, source_id="k2", label="Gone"),
             ]
 
         await store.mutate(path_id, add)
-        _, status = await _call(MasteryStatusTool(), path_id, _attachments=Shelf())
-        assert [(s["id"], s["read_as"], s["available"]) for s in status["sources"]] == [
+        knowledge = ChatKnowledge(
+            None,
+            [BaseRecord("k1", "w", "Toán", False, "m", [], 0.0)],
+            {"k1": [DocumentRecord("d-a.pdf", "k1", "Chương 1", "a.pdf", "", 1, "ready", "", 100, 0, "", 0, 0)]},
+        )
+        _, status = await _call(
+            MasteryStatusTool(), path_id, _attachments=Shelf(), _knowledge=knowledge
+        )
+        rows = status["sources"]
+        assert [(s["id"], s.get("read_as"), s["available"]) for s in rows[:2]] == [
             ("s1", "at-1", True),
             ("s2", "", False),
         ]
+        assert [(s["id"], s["search_in"], s["available"]) for s in rows[2:]] == [
+            ("s3", "Toán", True),
+            ("s4", "Toán", True),
+            ("s5", "", False),
+            ("s6", "", False),
+        ]
+        assert rows[3]["only_document"] == "Chương 1/a.pdf" and "only_document" not in rows[2]
 
     tutor(scenario)

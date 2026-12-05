@@ -105,8 +105,12 @@ export interface LearnerProfile {
 export interface PathSource {
   id: string;
   kind: string;
+  /** A knowledge base's id, for one of kind `knowledge_base`. */
+  source_id: string;
   label: string;
   available: boolean;
+  /** For a knowledge base: its name, and the one document used of it, if so. */
+  metadata?: { knowledge_base?: string; document_id?: string; path?: string };
 }
 
 export interface LearningPath {
@@ -210,10 +214,16 @@ export async function getPoint(pathId: string, pointId: string): Promise<PointRe
   return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
 }
 
-/** A file uploaded for the path, or a past conversation (copied as it reads now). */
+/**
+ * A file uploaded for the path, a past conversation (copied as it reads now),
+ * or a knowledge base: whole, or one `document` in it.
+ */
 export interface SourceChoice {
-  kind: "file" | "chat";
+  kind: "file" | "chat" | "knowledge_base";
   id: string;
+  document?: string;
+  /** Shown while choosing; not sent. */
+  label?: string;
 }
 
 /** As many as a path keeps. */
@@ -228,7 +238,13 @@ export async function createPath(
     await apiFetch(apiUrl(BASE), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, emoji, sources }),
+      body: JSON.stringify({
+        goal,
+        emoji,
+        sources: sources.map(({ kind, id, document }) =>
+          document ? { kind, id, document } : { kind, id },
+        ),
+      }),
     }),
   );
 }

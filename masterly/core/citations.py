@@ -10,7 +10,7 @@ Source = dict[str, Any]
 
 
 class CitationLedger:
-    """Gives each web page one number for the whole conversation.
+    """Gives each source (a web page, a page of a document) one number for the whole conversation.
 
     Searches of one turn run side by side and later turns still see earlier
     results, so a number counted per search would name several pages at once.
@@ -25,12 +25,12 @@ class CitationLedger:
                 self._by_url.setdefault(_key(url), dict(source))
         self._last = max((item["number"] for item in self._by_url.values()), default=0)
 
-    def add(self, url: str, title: str = "") -> Source:
-        """The page's source row, numbered now unless it already was."""
+    def add(self, url: str, title: str = "", **extra: Any) -> Source:
+        """The source's row, numbered now unless it already was; *extra* is kept with it."""
         source = self._by_url.get(_key(url))
         if source is None:
             self._last += 1
-            source = {"number": self._last, "url": url, "title": title}
+            source = {**extra, "number": self._last, "url": url, "title": title}
             self._by_url[_key(url)] = source
         elif title and not source.get("title"):
             source["title"] = title
