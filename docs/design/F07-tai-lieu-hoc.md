@@ -19,7 +19,7 @@ Web (Next.js)
    ▼                                        ▼
 Backend (FastAPI)
    ├─ Vòng trả lời của chat và của gia sư lộ trình: công cụ tìm trong kho, liệt kê tài liệu
-   ├─ Router lộ trình (F08): nhận kho, tài liệu trong kho làm nguồn
+   ├─ Router lộ trình (F08, REST /api/v1/learning-paths): nhận kho, tài liệu trong kho làm nguồn
    ├─ Router kho tài liệu: kho, thư mục, tải lên, tải về, thử lại, xóa, xử lý lại
    ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
    └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
@@ -183,9 +183,12 @@ tìm ở kho nào, như với tìm web, rồi dẫn nguồn bằng số.
 
 Chọn kho:
 
-- Ô chọn kho nằm ở khung soạn tin, cạnh nút đính kèm, chọn được nhiều kho (tối đa năm) hoặc
-  không kho nào. Cuộc trò chuyện mới có sẵn kho mặc định của không gian học, nên người học
-  tải tài liệu lên rồi hỏi ngay được, không phải nhớ bật.
+- Ô chọn kho nằm ở khung soạn tin, cạnh nút đính kèm, chọn được nhiều kho hoặc không kho nào.
+  Tối đa năm kho: mỗi kho gia sư tìm riêng và bản kê trong lời dẫn dài thêm theo số kho. Cuộc
+  trò chuyện mới có sẵn kho mặc định của không gian học, nên người học tải tài liệu lên rồi hỏi
+  ngay được, không phải nhớ bật.
+- Mỗi kho trong ô chọn ghi số tài liệu sẵn sàng, hoặc "Cần xử lý lại", "Chưa có tài liệu", để
+  người học biết kho nào gia sư thật sự tìm được; cuối ô có lối sang trang Tài liệu.
 - Lựa chọn lưu theo cuộc trò chuyện và giữ cho các câu hỏi sau, như mô hình đã chọn: kho là
   phạm vi của cả cuộc trò chuyện, không phải thứ đính kèm cho một câu hỏi.
 - Cuộc trò chuyện chưa từng chọn thì dùng kho mặc định. Kho bị xóa thì tự rời khỏi lựa chọn;
@@ -299,9 +302,10 @@ Một kho có ba thẻ:
   "Chuyển đến". Menu chỉ liệt kê những nơi chuyển được, không có chính thư mục đó và thư mục con
   của nó. Xóa tài liệu cần xác nhận ngay trên dòng.
 - Xem trước PDF bằng trình xem PDF của trình duyệt; văn bản hiện nguyên dạng; Markdown hiện như
-  tin nhắn của gia sư (có công thức); ảnh hiện nguyên ảnh. Văn bản dài chỉ hiện phần đầu. Word, PowerPoint không có
-  bản xem trước, chỉ có nút tải về: dựng lại đúng bố cục của chúng cần thêm một bộ chuyển đổi
-  lớn, trong khi người học chỉ cần mở tệp trên máy. Mọi tài liệu đều tải về được.
+  tin nhắn của gia sư (có công thức); ảnh hiện nguyên ảnh. Văn bản dài chỉ hiện phần đầu. Word,
+  PowerPoint không có bản xem trước, chỉ có nút tải về: dựng lại đúng bố cục của chúng cần thêm
+  một bộ chuyển đổi lớn, trong khi người học chỉ cần mở tệp trên máy. Mọi tài liệu đều tải về
+  được.
 - Đổi mô hình embedding: đầu trang kho báo gia sư chưa tìm được trong kho cho đến khi xử lý lại,
   kèm nút xử lý lại ngay đó.
 - Nút xóa của kho mặc định bị khóa; trang nói phải đặt kho khác làm mặc định trước. Xóa
