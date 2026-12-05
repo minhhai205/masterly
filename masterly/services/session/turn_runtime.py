@@ -118,8 +118,10 @@ class _Execution:
     attachments: list[AttachmentRecord]
     attachment_store: AttachmentStore
     model: _ModelChoice
-    # The knowledge bases the turn searches, by id; None for a learning path's.
+    # The knowledge bases the turn searches, by id; a learning path's come from its sources.
     knowledge_bases: list[str] | None = None
+    # The learning path as read for this turn.
+    path: Any = None
     #: The question card this message answers (``question_id``, ``text``) or declines.
     card_answer: dict[str, str] | None = None
     card_skip: dict[str, str] | None = None
@@ -171,23 +173,30 @@ class _Answer:
         )
 
 
-async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
-    """The materials chosen for the conversation's learning path, those still kept.
-
-    A path that cannot be read gives none: the turn is still worth answering.
-    """
+async def _read_path(execution: _Execution) -> Any:
+    """The conversation's learning path, read once per turn; None when there is
+    none or it cannot be read (the turn is still worth answering)."""
     if not execution.path_id:
-        return []
-    from masterly.learning.models import TopicSourceKind
+        return None
+    if execution.path is not None:
+        return execution.path
     from masterly.services.learning_paths import get_path_store
 
     try:
-        record = await get_path_store().get(execution.path_id)
+        execution.path = await get_path_store().get(execution.path_id)
     except Exception:
         logger.warning(
             "Could not read learning path %s for turn %s", execution.path_id, execution.turn_id
         )
-        return []
+        return None
+    return execution.path
+
+
+async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
+    """The materials chosen for the conversation's learning path, those still kept."""
+    from masterly.learning.models import TopicSourceKind
+
+    record = await _read_path(execution)
     if record is None:
         return []
     found: list[AttachmentRecord] = []
@@ -791,26 +800,28 @@ class TurnRuntime:
 
     @staticmethod
     async def _put_knowledge(execution: _Execution, context: UnifiedContext, llm_config) -> None:
-        """Give the turn the knowledge bases its conversation searches."""
-        if not execution.knowledge_bases:
-            return
+        """Give the turn the knowledge bases its conversation, or its learning path, searches."""
         from masterly.multi_user.context import get_current_user
-        from masterly.services.knowledge.chat import load_knowledge
+        from masterly.services.knowledge.chat import load_knowledge, path_bases
         from masterly.services.knowledge.processing import store_for
         from masterly.services.llm.capabilities import supports_vision
 
+        wanted, only = execution.knowledge_bases or [], {}
+        if execution.path_id:
+            record = await _read_path(execution)
+            wanted, only = path_bases(record.state.sources) if record else ([], {})
+        if not wanted:
+            return
         store = store_for(get_current_user())
-        bases = [
-            base
-            for base_id in execution.knowledge_bases
-            if (base := await store.get_base(base_id)) is not None
-        ]
+        bases = [base for base_id in wanted if (base := await store.get_base(base_id)) is not None]
         binding = getattr(llm_config, "binding", None) or ""
         knowledge = await load_knowledge(
             store,
             bases,
             vision=supports_vision(binding, getattr(llm_config, "model", None)),
             anthropic=is_anthropic_binding(binding),
+            for_path=bool(execution.path_id),
+            only=only,
         )
         if knowledge is not None:
             context.runtime.knowledge = knowledge
