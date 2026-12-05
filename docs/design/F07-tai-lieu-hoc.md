@@ -18,7 +18,8 @@ Web (Next.js)
    │  REST /api/v1/knowledge-bases          │  /ws (lượt chat, kèm kho đã chọn)
    ▼                                        ▼
 Backend (FastAPI)
-   ├─ Vòng trả lời của chat: công cụ tìm trong kho, liệt kê tài liệu
+   ├─ Vòng trả lời của chat và của gia sư lộ trình: công cụ tìm trong kho, liệt kê tài liệu
+   ├─ Router lộ trình (F08): nhận kho, tài liệu trong kho làm nguồn
    ├─ Router kho tài liệu: kho, thư mục, tải lên, tải về, thử lại, xóa, xử lý lại
    ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
    └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
@@ -43,6 +44,7 @@ Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 | Cắt đoạn | Chia chữ thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
 | Tìm | Tìm các đoạn của một kho theo nghĩa và theo từ khóa, gộp hai bảng xếp hạng |
 | Công cụ của gia sư | Tìm trong kho (đoạn đánh số để dẫn nguồn), liệt kê tài liệu của kho |
+| Kho của lượt | Các kho một lượt được tìm: kho chọn ở cuộc trò chuyện, hoặc kho làm nguồn của lộ trình kèm tài liệu được chọn; lập bản kê cho lời dẫn |
 | Router kho tài liệu | Các thao tác của người học; mỗi từ chối có mã lỗi để trang dịch |
 
 ## 3. Kho và kho mặc định
@@ -188,7 +190,8 @@ Chọn kho:
   phạm vi của cả cuộc trò chuyện, không phải thứ đính kèm cho một câu hỏi.
 - Cuộc trò chuyện chưa từng chọn thì dùng kho mặc định. Kho bị xóa thì tự rời khỏi lựa chọn;
   kho của tài khoản khác không bao giờ được nhận.
-- Cuộc trò chuyện của lộ trình không có ô này; nguồn của lộ trình là phần riêng.
+- Cuộc trò chuyện của lộ trình không có ô này: nó tìm trong các kho chọn làm nguồn của lộ
+  trình (mục 10).
 
 Gia sư biết gì về kho đã chọn:
 
@@ -234,7 +237,37 @@ Hình khi tìm trúng:
 - Mô hình không đọc được ảnh thì gia sư được dặn chỉ dựa vào lời mô tả, không nói là đã nhìn
   thấy hình.
 
-## 10. Trang Tài liệu
+## 10. Kho làm nguồn lộ trình
+
+Khi tạo lộ trình, bước chọn tài liệu có thẻ "Kho tài liệu" bên cạnh "Tệp" và "Cuộc trò
+chuyện". Người học chọn cả một kho, hoặc mở kho ra chọn riêng vài tài liệu trong đó.
+
+- Chọn cả kho là "lập lộ trình cho cả môn này"; chọn một tài liệu là "lập lộ trình quanh
+  chương này". Hai yêu cầu khác nhau, và tìm theo độ giống không tự phân biệt được, nên lộ
+  trình ghi rõ tài liệu nào được chọn.
+- Chọn cả kho thì các tài liệu đã chọn riêng trong kho đó bị thay bằng cả kho, tài liệu trong
+  kho hiện đã gồm và không chọn riêng được nữa. Máy chủ cũng bỏ chọn trùng như vậy.
+- Kho phải thuộc không gian học của lộ trình; tài liệu phải nằm trong kho đã nêu. Sai thì từ
+  chối cả yêu cầu, không tạo lộ trình dở.
+- Lộ trình chỉ giữ tham chiếu tới kho, không chép tài liệu: gia sư tìm trong kho như nó đang
+  là, tài liệu thêm sau cũng tìm được. Xóa lộ trình không đụng tới kho. Đây là chỗ khác với
+  tệp tải lên khi tạo lộ trình, vốn thuộc riêng lộ trình.
+- Kho dùng chung số nguồn tối đa của lộ trình (16) với tệp và cuộc trò chuyện.
+
+Trong cuộc trò chuyện của lộ trình:
+
+- Gia sư có công cụ tìm và liệt kê tài liệu trên các kho là nguồn của lộ trình, cùng bản kê
+  kho trong lời dẫn như ở chat (mục 9), dẫn nguồn bằng số như ở chat. Lộ trình không có kho nào
+  làm nguồn thì gia sư không có hai công cụ này.
+- Kho chỉ chọn vài tài liệu thì bản kê nêu đúng các tài liệu đó, và gia sư được dặn chỉ dạy từ
+  đoạn của chúng. Việc tìm vẫn chạy trên cả kho.
+- Khi xem lộ trình, gia sư thấy nguồn là kho kèm tên kho để tìm; kho hay tài liệu đã bị xóa thì
+  báo là không đọc được, để gia sư không mô tả thứ nó không có. Lời dẫn của gia sư nói kho là
+  để tìm, không đọc hết, và nên tìm vài câu sát với từng điểm kiến thức thay vì một câu chung.
+- Trang lộ trình hiện nguồn là kho với biểu tượng kho; bấm vào mở kho đó ở trang Tài liệu, hay
+  đúng tài liệu nếu chỉ chọn một tài liệu.
+
+## 11. Trang Tài liệu
 
 Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, kho mặc định có dấu sao,
 số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
@@ -276,7 +309,7 @@ Một kho có ba thẻ:
 - Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
   xóa trên mỗi dòng luôn hiện vì không có di chuột.
 
-## 11. Đã kiểm
+## 12. Đã kiểm
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
@@ -315,3 +348,11 @@ Một kho có ba thẻ:
   nguồn hiện tên tệp, trang; bấm nguồn mở đúng PDF ở đúng trang; bỏ chọn kho được nhớ sau khi
   tải lại; nền tối, tiếng Anh, điện thoại. Chưa thử với mô hình thật (gia sư có tự tìm và dẫn
   số đúng chỗ không), chưa thử gửi hình cho mô hình đọc được ảnh.
+- Kiểm thử nguồn lộ trình: tạo lộ trình với cả kho và một tài liệu, chọn trùng bị bỏ; kho không
+  có, kho của tài khoản khác, tài liệu không thuộc kho bị từ chối; lượt của lộ trình có các kho
+  với tài liệu được chọn; gia sư thấy nguồn là kho, kho hay tài liệu đã xóa báo không đọc được;
+  xóa lộ trình giữ kho.
+- Thử trên trình duyệt với mô hình giả: thẻ "Kho tài liệu" khi tạo lộ trình, mở kho chọn một
+  tài liệu, chọn cả kho thì tài liệu trong kho hiện đã gồm; gia sư lộ trình tìm trong kho được;
+  nguồn trên trang lộ trình mở đúng tài liệu. Chưa thử với mô hình thật, nền tối, tiếng Anh,
+  điện thoại.

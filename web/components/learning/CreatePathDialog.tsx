@@ -22,7 +22,7 @@ import {
   type SourceChoice,
 } from "@/features/learning/api";
 import { EMBLEMS } from "./emblems";
-import { SourcesStep } from "./SourcesStep";
+import { knowledgeKey, SourcesStep, type KnowledgeChoice } from "./SourcesStep";
 
 /**
  * A new path: a goal, then the materials. No name to fill in (the task model
@@ -36,12 +36,13 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
   const [goal, setGoal] = useState("");
   const [emoji, setEmoji] = useState(EMBLEMS[0].value);
   const [chats, setChats] = useState<Map<string, string>>(new Map());
-  const files = useAttachments(MAX_SOURCES - chats.size);
+  const [knowledge, setKnowledge] = useState<Map<string, KnowledgeChoice>>(new Map());
+  const files = useAttachments(MAX_SOURCES - chats.size - knowledge.size);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const uploading = files.items.some((item) => item.state === "uploading");
-  const room = files.items.length + chats.size < MAX_SOURCES;
+  const room = files.items.length + chats.size + knowledge.size < MAX_SOURCES;
 
   const close = () => {
     files.discardAll();
@@ -56,6 +57,21 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
       return next;
     });
 
+  // A whole base takes the place of the documents chosen from it.
+  const toggleKnowledge = (choice: KnowledgeChoice) =>
+    setKnowledge((previous) => {
+      const next = new Map(previous);
+      const key = knowledgeKey(choice);
+      if (next.has(key)) next.delete(key);
+      else {
+        if (!choice.document)
+          for (const [other, item] of next)
+            if (item.id === choice.id) next.delete(other);
+        next.set(key, choice);
+      }
+      return next;
+    });
+
   const create = async () => {
     if (!goal.trim() || busy || uploading) return;
     setBusy(true);
@@ -66,6 +82,7 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
           ? [{ kind: "file" as const, id: item.attachment.id }]
           : [],
       ),
+      ...knowledge.values(),
       ...[...chats.keys()].map((id) => ({ kind: "chat" as const, id })),
     ];
     try {
@@ -218,6 +235,8 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <SourcesStep
+            knowledge={knowledge}
+            onToggleKnowledge={toggleKnowledge}
             files={files.items}
             full={files.full}
             // Images have no text to read; the tutor builds from text.

@@ -182,8 +182,10 @@ class LearningPathLoop:
             "_learning_mode": context.metadata.get(MODE_KEY),
             "_session_id": str(context.session_id or ""),
             "_turn_id": str(context.runtime.turn_id or ""),
-            # Where the path's materials are read, by the id the model knows them by.
+            # Where the path's materials are read, by the id the model knows them by,
+            # and the knowledge bases among them.
             "_attachments": context.runtime.attachments,
+            "_knowledge": context.runtime.knowledge,
         }
         state = turn_state(context)
         if tool_name == "mastery_quiz":

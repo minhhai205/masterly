@@ -817,5 +817,10 @@
   "slides {{from}}–{{to}}": "slide {{from}}–{{to}}",
   "{{count}} documents ready": "{{count}} tài liệu sẵn sàng",
   "{{count}} knowledge bases": "{{count}} kho tài liệu",
-  "{{n}} sources looked at": "{{n}} nguồn đã xem"
+  "{{n}} sources looked at": "{{n}} nguồn đã xem",
+  "Choose single documents": "Chọn từng tài liệu",
+  "Could not be processed": "Không xử lý được",
+  "Covered by the whole knowledge base": "Đã gồm trong cả kho",
+  "Hide documents": "Ẩn tài liệu",
+  "The tutor searches a knowledge base rather than reading it whole.": "Gia sư tìm trong kho chứ không đọc hết cả kho."
 }

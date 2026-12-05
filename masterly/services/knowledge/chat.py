@@ -1,7 +1,9 @@
 """The knowledge bases a conversation searches.
 
 A conversation keeps the bases the learner chose (``sessions.preferences``);
-a new one starts with the workspace's default base. For a turn they become a
+a new one starts with the workspace's default base. A learning path's
+conversation searches the bases chosen as the path's sources, some of them for
+one document only. For a turn they become a
 ``ChatKnowledge``: the bases the tools may search, and an inventory of their
 documents for the system prompt, since a search can say what the documents
 say but not how many there are or whether one is there.
@@ -34,6 +36,10 @@ class ChatKnowledge:
     # The answering model reads images, and takes them Anthropic's way.
     vision: bool = False
     anthropic: bool = False
+    # Chosen for a learning path rather than for the conversation.
+    for_path: bool = False
+    # Base id -> the only documents the path uses of it (ids); a base absent is used whole.
+    only: dict[str, list[str]] = field(default_factory=dict)
 
     def find(self, name: str) -> BaseRecord | None:
         """A chosen base by the name the model uses (case and spacing ignored)."""
@@ -48,17 +54,27 @@ class ChatKnowledge:
 
     def inventory(self) -> str:
         """The system prompt's account of the chosen bases."""
+        chosen_for = "this learning path's materials" if self.for_path else "this conversation"
         lines = [
             "[Knowledge bases]",
-            "The learner chose these knowledge bases for this conversation. Search them with "
+            f"The learner chose these knowledge bases for {chosen_for}. Search them with "
             "knowledge_search; its knowledge_base argument is one of these names.",
         ]
         for base in self.bases:
             documents = self.documents.get(base.id, [])
             lines.append(f'- "{base.name}": {_counts(documents)}')
+            if base.id in self.only:
+                wanted = set(self.only[base.id])
+                used = [document_path(item) for item in documents if item.id in wanted]
+                lines.append(
+                    "  This path uses only: "
+                    + ("; ".join(used) if used else "a document since deleted")
+                    + ". Search the base, and teach from passages of these documents only."
+                )
+                continue
             shown = documents[:INVENTORY_LIMIT]
             if shown:
-                names = "; ".join(_path(document) for document in shown)
+                names = "; ".join(document_path(document) for document in shown)
                 more = len(documents) - len(shown)
                 tail = f" (and {more} more: knowledge_files lists them all)" if more else ""
                 lines.append(f"  {names}{tail}")
@@ -70,7 +86,7 @@ class ChatKnowledge:
         return "\n".join(lines)
 
 
-def _path(document: DocumentRecord) -> str:
+def document_path(document: DocumentRecord) -> str:
     return f"{document.folder}/{document.file_name}" if document.folder else document.file_name
 
 
@@ -107,10 +123,10 @@ def list_files(
             document
             for document in documents
             if (
-                fnmatch.fnmatchcase(_path(document).casefold(), pattern)
+                fnmatch.fnmatchcase(document_path(document).casefold(), pattern)
                 or fnmatch.fnmatchcase(document.file_name.casefold(), pattern)
                 if glob
-                else pattern in _path(document).casefold()
+                else pattern in document_path(document).casefold()
             )
         ]
     return documents[:wanted], len(documents)
@@ -134,7 +150,7 @@ def report(base: BaseRecord, documents: list[DocumentRecord], *, pattern: str, l
         )
     for index, document in enumerate(shown, 1):
         status = "" if document.status == "ready" else f" [{document.status}]"
-        lines.append(f"{index}. {_path(document)}{status}")
+        lines.append(f"{index}. {document_path(document)}{status}")
     return "\n".join(lines)
 
 
@@ -160,8 +176,35 @@ async def resolve_bases(
     return [base for base in bases if base.id in keep][:MAX_BASES]
 
 
+def path_bases(sources: list[Any]) -> tuple[list[str], dict[str, list[str]]]:
+    """The knowledge bases among a learning path's sources (ids, in order), and
+    for those chosen only in part, the documents chosen."""
+    ids: list[str] = []
+    whole: set[str] = set()
+    only: dict[str, list[str]] = {}
+    for source in sorted(sources, key=lambda item: item.position):
+        if str(getattr(source.kind, "value", source.kind)) != "knowledge_base":
+            continue
+        if not source.source_id or not source.available:
+            continue
+        if source.source_id not in ids:
+            ids.append(source.source_id)
+        document = str((source.metadata or {}).get("document_id") or "")
+        if document:
+            only.setdefault(source.source_id, []).append(document)
+        else:
+            whole.add(source.source_id)
+    return ids, {base: documents for base, documents in only.items() if base not in whole}
+
+
 async def load_knowledge(
-    store: KnowledgeStore, bases: list[BaseRecord], *, vision: bool, anthropic: bool
+    store: KnowledgeStore,
+    bases: list[BaseRecord],
+    *,
+    vision: bool,
+    anthropic: bool,
+    for_path: bool = False,
+    only: dict[str, list[str]] | None = None,
 ) -> ChatKnowledge | None:
     """The turn's ``ChatKnowledge``; None when no base is chosen."""
     if not bases:
@@ -169,7 +212,15 @@ async def load_knowledge(
     documents = {}
     for base in bases:
         documents[base.id] = await store.list_documents(base.id) or []
-    return ChatKnowledge(store, bases, documents, vision=vision, anthropic=anthropic)
+    return ChatKnowledge(
+        store,
+        bases,
+        documents,
+        vision=vision,
+        anthropic=anthropic,
+        for_path=for_path,
+        only=dict(only or {}),
+    )
 
 
 __all__ = [
@@ -177,8 +228,10 @@ __all__ = [
     "MAX_BASES",
     "PREFERENCE",
     "chosen_ids",
+    "document_path",
     "list_files",
     "load_knowledge",
+    "path_bases",
     "report",
     "resolve_bases",
 ]

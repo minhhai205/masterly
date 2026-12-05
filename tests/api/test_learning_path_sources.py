@@ -102,3 +102,102 @@ def test_sources_that_cannot_be_kept_are_refused(client, seen):  # noqa: F811
     too_many = [{"kind": "file", "id": image["id"]}] * 17
     assert client.post(URL, json={"goal": "x", "sources": too_many}).status_code == 422
     assert client.get(URL).json()["paths"] == []
+
+
+@pytest.fixture
+def given(monkeypatch, seen):
+    """The knowledge each turn was given, with a fake embedding model."""
+    from masterly.api.routers import knowledge
+    from masterly.services.knowledge import processing
+
+    async def embed(texts):
+        return [[1.0, 0.0, float(len(text))] for text in texts]
+
+    def current():
+        return ("fake:model:3", embed)
+
+    async def none() -> int:
+        return 0
+
+    monkeypatch.setattr(processing, "current_embedding", current)
+    monkeypatch.setattr(knowledge, "current_embedding", current)
+    monkeypatch.setattr(processing, "resume_processing", none)
+    turns: list = []
+
+    async def turn(context):
+        from masterly.core.stream import StreamEvent, StreamEventType
+
+        turns.append((context.knowledge_manifest, context.runtime.knowledge))
+        yield StreamEvent(type=StreamEventType.CONTENT, content="Hello")
+        yield StreamEvent(type=StreamEventType.DONE, metadata={"status": "completed"})
+
+    monkeypatch.setattr(orchestrator, "run_turn", turn)
+    return turns
+
+
+def _base(client, name, *files):
+    base = client.post("/api/v1/knowledge-bases", json={"name": name}).json()
+    if not files:
+        return base["id"], []
+    sent = client.post(
+        f"/api/v1/knowledge-bases/{base['id']}/documents",
+        files=[("files", (file, f"# {file}".encode(), "text/markdown")) for file in files],
+    ).json()
+    return base["id"], [document["id"] for document in sent["documents"]]
+
+
+def test_knowledge_bases_are_sources_the_tutor_searches(client, given):  # noqa: F811
+    _login(client, new_owner())
+    calculus, (limits, _) = _base(client, "Giải tích", "gioi-han.md", "dao-ham.md")
+    algebra, (matrices,) = _base(client, "Đại số", "ma-tran.md")
+    made = client.post(
+        URL,
+        json={
+            "goal": "Learn calculus",
+            "sources": [
+                {"kind": "knowledge_base", "id": calculus},
+                # Covered by the whole base above.
+                {"kind": "knowledge_base", "id": calculus, "document": limits},
+                {"kind": "knowledge_base", "id": algebra, "document": matrices},
+                {"kind": "knowledge_base", "id": algebra, "document": matrices},
+            ],
+        },
+    )
+    assert made.status_code == 201
+    sources = made.json()["sources"][1:]
+    assert [(s["label"], s["source_id"], s["position"]) for s in sources] == [
+        ("Giải tích", calculus, 1),
+        ("ma-tran.md", algebra, 2),
+    ]
+    assert sources[1]["metadata"] == {
+        "knowledge_base": "Đại số",
+        "document_id": matrices,
+        "path": "ma-tran.md",
+    }
+
+    _ask(client, path_id=made.json()["id"])
+    manifest, chosen = given[-1]
+    assert [base.name for base in chosen.bases] == ["Giải tích", "Đại số"]
+    assert chosen.for_path and chosen.only == {algebra: [matrices]}
+    assert "for this learning path's materials" in manifest
+    assert "gioi-han.md" in manifest and "This path uses only: ma-tran.md." in manifest
+
+    # Deleting the path leaves the knowledge bases alone.
+    client.delete(f"{URL}/{made.json()['id']}")
+    assert client.get(f"/api/v1/knowledge-bases/{calculus}").status_code == 200
+
+
+def test_knowledge_sources_that_are_not_mine_are_refused(client, given):  # noqa: F811
+    _login(client, new_owner())
+    mine, (document,) = _base(client, "Mine", "a.md")
+    other, _ = _base(client, "Other")
+    for choice, code in (
+        ({"kind": "knowledge_base", "id": "00000000-0000-0000-0000-000000000000"}, "knowledge_base_not_found"),
+        ({"kind": "knowledge_base", "id": other, "document": document}, "document_not_found"),
+    ):
+        refused = client.post(URL, json={"goal": "x", "sources": [choice]})
+        assert (refused.status_code, refused.json()["detail"]) == (422, code)
+
+    _login(client, new_owner())
+    refused = client.post(URL, json={"goal": "x", "sources": [{"kind": "knowledge_base", "id": mine}]})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "knowledge_base_not_found")

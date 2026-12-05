@@ -143,6 +143,39 @@ def test_the_system_prompt_lists_the_chosen_bases():
     assert "24.pdf" not in inventory
 
 
+def test_a_path_uses_its_bases_whole_or_in_part():
+    from masterly.learning.models import TopicSource, TopicSourceKind
+    from masterly.services.knowledge.chat import path_bases
+
+    def kb(position, base_id, document="", available=True):
+        return TopicSource(
+            id=f"s{position}",
+            kind=TopicSourceKind.KNOWLEDGE_BASE,
+            source_id=base_id,
+            label="x",
+            position=position,
+            available=available,
+            metadata={"document_id": document} if document else {},
+        )
+
+    sources = [
+        TopicSource(id="g", kind=TopicSourceKind.GOAL, label="goal"),
+        kb(3, "b2", "d-x"),
+        kb(1, "b1", "d-a.pdf"),
+        kb(2, "b1"),
+        kb(4, "b2", "d-y"),
+        kb(5, "b3", available=False),
+    ]
+    assert path_bases(sources) == (["b1", "b2"], {"b2": ["d-x", "d-y"]})
+
+    chosen = knowledge(base("Toán"))
+    chosen.for_path, chosen.only = True, {"b1": ["d-b.pdf"]}
+    chosen.documents = {"b1": [document("a.pdf"), document("b.pdf", "Chương 2")]}
+    inventory = chosen.inventory()
+    assert "for this learning path's materials" in inventory
+    assert "This path uses only: Chương 2/b.pdf." in inventory and "a.pdf" not in inventory
+
+
 def test_a_conversation_that_never_chose_has_no_choice():
     assert chosen_ids({}) is None
     assert chosen_ids({"knowledge_bases": []}) == []

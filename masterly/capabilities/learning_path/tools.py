@@ -175,8 +175,9 @@ def _store():
     return get_path_store()
 
 
-def _sources(state: PathState, shelf: Any) -> list[dict[str, Any]]:
-    """The path's materials; ``read_as`` is the id ``read_attachment`` takes.
+def _sources(state: PathState, shelf: Any, knowledge: Any = None) -> list[dict[str, Any]]:
+    """The path's materials; ``read_as`` is the id ``read_attachment`` takes, and
+    ``search_in`` the knowledge base ``knowledge_search`` looks in.
 
     One no longer kept is reported unavailable, so it is never described as read.
     """
@@ -184,16 +185,23 @@ def _sources(state: PathState, shelf: Any) -> list[dict[str, Any]]:
     for source in state.sources:
         if source.kind == TopicSourceKind.GOAL:
             continue
-        read_as = shelf.name_of(source.source_id) if shelf and source.source_id else ""
-        rows.append(
-            {
-                "id": source.id,
-                "kind": source.kind.value,
-                "label": source.label,
-                "available": source.available and bool(read_as),
-                "read_as": read_as,
-            }
-        )
+        row: dict[str, Any] = {"id": source.id, "kind": source.kind.value, "label": source.label}
+        if source.kind == TopicSourceKind.KNOWLEDGE_BASE:
+            base = knowledge.find(source.source_id) if knowledge and source.source_id else None
+            document = str(source.metadata.get("document_id") or "")
+            kept = base is not None and (
+                not document
+                or any(item.id == document for item in knowledge.documents.get(base.id, []))
+            )
+            row["available"] = source.available and kept
+            row["search_in"] = base.name if kept else ""
+            if document:
+                row["only_document"] = source.metadata.get("path") or source.label
+        else:
+            read_as = shelf.name_of(source.source_id) if shelf and source.source_id else ""
+            row["available"] = source.available and bool(read_as)
+            row["read_as"] = read_as
+        rows.append(row)
     return rows
 
 
@@ -261,7 +269,7 @@ class MasteryStatusTool(BaseTool):
             "path_id": record.id,
             "path_name": name,
             "goal": record.goal,
-            "sources": _sources(state, kwargs.get("_attachments")),
+            "sources": _sources(state, kwargs.get("_attachments"), kwargs.get("_knowledge")),
             "mode": _mode(kwargs),
         }
         if not any(module.knowledge_points for module in state.modules):
