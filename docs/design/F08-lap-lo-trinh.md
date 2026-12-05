@@ -39,7 +39,7 @@ PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
 | Thành phần | Loại | Việc |
 |---|---|---|
 | Router lộ trình | API | Danh sách, tạo từ mục tiêu và nguồn, mở, đổi tên, sửa dàn ý bằng tay, xóa (kèm nguồn chỉ lộ trình dùng) |
-| Nguồn của lộ trình | Dịch vụ | Tệp tải lên và bản sao cuộc trò chuyện cũ, giữ trong kho đính kèm; mỗi lượt của gia sư có chúng ở đầu bảng đính kèm, đọc bằng công cụ đọc đính kèm |
+| Nguồn của lộ trình | Dịch vụ | Tệp tải lên và bản sao cuộc trò chuyện cũ, giữ trong kho đính kèm; mỗi lượt của gia sư có chúng ở đầu bảng đính kèm, đọc bằng công cụ đọc đính kèm. Kho tài liệu chọn làm nguồn thì gia sư tìm trong kho (F07) |
 | Đặt tên lộ trình | Dịch vụ | Một lời gọi ngắn tới mô hình cho việc nền; lỗi hay quá 8 giây thì lấy vế đầu của mục tiêu |
 | Kho lộ trình | Dịch vụ | Đọc, ghi trạng thái lộ trình trong một giao dịch có khóa dòng; chỉ trong không gian học của tài khoản |
 | Luật lộ trình | Lõi | Điểm đã nắm vững chưa, bước tiếp theo, tóm tắt dàn ý kèm trạng thái từng điểm |
@@ -47,7 +47,7 @@ PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
 | Quan hệ giữa các điểm | Lõi | Kiểm tra điểm tiên quyết (có thật, không vòng) và nguồn (có trong lộ trình, không phải mục tiêu) |
 | Gia sư | Dịch vụ | Chạy lượt của cuộc trò chuyện thuộc lộ trình: vòng trả lời của chat, lời dẫn mở đầu bằng vai gia sư và chế độ của cuộc trò chuyện, thêm bốn công cụ của gia sư |
 | Chế độ | Lõi | Lập dàn ý, học, ôn; công cụ nào thuộc chế độ nào. F08 chỉ có lập dàn ý |
-| Xem lộ trình (`mastery_status`) | Công cụ | Mục tiêu, nguồn (kèm mã để đọc, nguồn không còn thì báo không đọc được), chế độ, hồ sơ và việc còn phải hỏi; lộ trình chưa có dàn ý thì nói rõ việc của cuộc trò chuyện là bản nháp đầu tiên; đã có thì dàn ý và bước tiếp theo |
+| Xem lộ trình (`mastery_status`) | Công cụ | Mục tiêu, nguồn (kèm mã để đọc, hay tên kho để tìm; nguồn không còn thì báo không đọc được), chế độ, hồ sơ và việc còn phải hỏi; lộ trình chưa có dàn ý thì nói rõ việc của cuộc trò chuyện là bản nháp đầu tiên; đã có thì dàn ý và bước tiếp theo |
 | Ghi hồ sơ (`mastery_profile`) | Công cụ | Gộp câu trả lời của người học vào hồ sơ, báo trường nào thật sự đổi |
 | Dựng dàn ý (`mastery_build`) | Công cụ | Dựng mới hoặc thêm phần; đọc được cả những dạng dàn ý lệch khuôn mà mô hình nhỏ hay gửi |
 | Sửa một phần (`mastery_revise`) | Công cụ | Viết lại, thêm, bớt điểm trong một phần, giữ nguyên câu "học xong làm được gì"; từ chối điểm đã nắm vững và điểm còn là tiên quyết của điểm khác |
@@ -62,7 +62,7 @@ còn lại nằm trong `state`:
 | `name` | Tên hiển thị; trống thì lấy tên phần đầu tiên, rồi vế đầu của mục tiêu |
 | `emoji` | Biểu tượng của lộ trình |
 | `learner_profile` | Đã biết gì, muốn tới đâu, thời gian có, cách học ưa thích, dạy trước hay kiểm tra trước, ghi chú; trống nghĩa là chưa hỏi |
-| `sources` | Nguồn của lộ trình theo thứ tự chọn: mục tiêu (luôn đứng đầu), tệp tải lên, cuộc trò chuyện cũ; mỗi nguồn có mã, tên và mã đính kèm chứa nội dung. Chừa sẵn kho tài liệu, ghi chép |
+| `sources` | Nguồn của lộ trình theo thứ tự chọn: mục tiêu (luôn đứng đầu), tệp tải lên, kho tài liệu (cả kho hay một tài liệu trong kho), cuộc trò chuyện cũ; mỗi nguồn có mã, tên và mã đính kèm hay mã kho chứa nội dung. Chừa sẵn ghi chép |
 | `modules` | Các phần theo thứ tự; mỗi phần có tên, câu "học xong làm được gì" và các điểm kiến thức |
 | `mastery_levels` | Độ chính xác có trọng số theo thời gian của mỗi điểm đã được hỏi |
 | `qualitative_mastery` | Điểm kiểm bằng tự giải thích: đạt hay chưa |
@@ -82,7 +82,7 @@ từ thiết kế dữ liệu.
 | Đường | Gửi | Trả |
 |---|---|---|
 | `GET /api/v1/learning-paths` | | các lộ trình đang dùng, mới đổi trước |
-| `POST /api/v1/learning-paths` | mục tiêu (1–2.000 ký tự), biểu tượng, nguồn (tối đa 16: tệp theo mã đính kèm, cuộc trò chuyện theo mã) | lộ trình vừa tạo, chưa có dàn ý |
+| `POST /api/v1/learning-paths` | mục tiêu (1–2.000 ký tự), biểu tượng, nguồn (tối đa 16: tệp theo mã đính kèm, kho theo mã kèm mã tài liệu nếu chỉ chọn một tài liệu, cuộc trò chuyện theo mã) | lộ trình vừa tạo, chưa có dàn ý |
 | `GET /api/v1/learning-paths/{id}` | | một lộ trình |
 | `PATCH /api/v1/learning-paths/{id}` | tên (trống là trả về tên tự suy) | lộ trình sau khi đổi |
 | `PUT /api/v1/learning-paths/{id}/outline` | số phiên bản lúc đọc, cả dàn ý: các phần (mã nếu đã có, tên, câu "học xong làm được gì") và điểm (mã nếu đã có, tên, loại, điểm tiên quyết, nguồn) | lộ trình sau khi lưu |
@@ -119,9 +119,9 @@ trình của tài khoản khác trả 404.
 Tạo lộ trình:
 
 1. Người học viết mục tiêu, chọn biểu tượng, rồi chọn nguồn: tải tệp lên (tệp được đọc và
-   làm mục lục ngay lúc tải, như đính kèm của F04) và chọn cuộc trò chuyện cũ. Bỏ qua bước
-   nguồn cũng được.
-2. Máy chủ kiểm từng tệp, sao chép từng cuộc trò chuyện như nó đang là.
+   làm mục lục ngay lúc tải, như đính kèm của F04), chọn kho tài liệu và chọn cuộc trò
+   chuyện cũ. Bỏ qua bước nguồn cũng được.
+2. Máy chủ kiểm từng tệp và từng kho, sao chép từng cuộc trò chuyện như nó đang là.
 3. Mô hình cho việc nền đặt tên từ mục tiêu và tên các nguồn; không được thì lấy vế đầu của
    mục tiêu.
 4. Lộ trình được lưu trong không gian học mặc định, chưa có dàn ý, phiên bản 1.
@@ -224,7 +224,7 @@ Nguồn:
   những gì người học đã thấy, không đổi theo khi cuộc trò chuyện đó được hỏi tiếp.
 - **Tệp tải lên khi tạo và bản sao cuộc trò chuyện thuộc riêng lộ trình,** nên xóa lộ trình
   thì xóa theo; để lại thì chúng thành dữ liệu không ai thấy và không ai dọn. Cuộc trò chuyện
-  gốc không bị đụng. Tài liệu chọn từ kho (F07) sẽ ở lại kho.
+  gốc không bị đụng. Kho và tài liệu chọn từ kho (F07) ở lại kho.
 - **Xóa lộ trình giữ lại các cuộc trò chuyện của nó,** thành cuộc trò chuyện thường: đó là
   những gì người học đã hỏi và đã được trả lời.
 - **Không báo nguồn mà dàn ý chưa dùng.** Lời dẫn đã yêu cầu gia sư đưa mọi nguồn vào ít
@@ -262,10 +262,10 @@ Giao diện:
 |---|---|
 | Thanh bên | Mục "Lộ trình"; trong "Cuộc trò chuyện", mỗi lộ trình có cuộc trò chuyện là một nhóm (biểu tượng, tên dẫn tới trang lộ trình, nút thu gọn được nhớ lại), hiện 5 cuộc rồi "Xem thêm"; dưới các nhóm là cuộc trò chuyện thường |
 | Danh sách lộ trình | Thẻ từng lộ trình: biểu tượng, tên, mục tiêu, thanh tiến độ, số phần, số điểm đã nắm vững trên tổng, số cuộc trò chuyện; nút "Lộ trình mới"; màn trống mời tạo lộ trình đầu tiên |
-| Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được) và thẻ "Cuộc trò chuyện" (tìm, đánh dấu nhiều cuộc), số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
+| Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được) thẻ "Kho tài liệu" (F07) và thẻ "Cuộc trò chuyện" (tìm, đánh dấu nhiều cuộc), số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
 | Cuộc trò chuyện của lộ trình | Đầu màn: nút về trang lộ trình, biểu tượng, tên, ba nút chế độ (F09). Giữa: trò chuyện như F04, các bước của gia sư hiện thành dòng (đã đọc lộ trình, đã ghi lại điều bạn kể, đã dựng dàn ý, đã sửa một phần dàn ý). Bên trái (màn rộng từ 1280 px): dàn ý với trạng thái từng điểm, cập nhật sau mỗi câu trả lời, thu gọn thành một dải hẹp và nhớ lại lần sau; màn hẹp hơn nhường chỗ cho trò chuyện |
 | Sửa dàn ý | Nút "Sửa dàn ý" cạnh "Xóa lộ trình" mở hộp thoại: cảnh báo đổi tên, đổi loại, xóa điểm thì tính lại từ đầu; mỗi phần có số thứ tự, tên, câu "học xong làm được gì", nút lên xuống, xóa; mỗi điểm có tên, loại, nút lên xuống, xóa; thêm điểm (tối đa 7 một phần), thêm phần (tối đa 20). Mục sai được tô đỏ kèm lý do và nút Lưu khóa lại. Lưu xong trang và dàn ý cạnh cuộc trò chuyện tải lại |
-| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn, tiến độ; "Tiếp theo" với điểm kế tiếp và lý do (F11); chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm, bấm điểm mở chi tiết, xem dạng Bảng (F11); kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; sửa dàn ý bằng tay; học lại từ đầu (F11); xóa lộ trình có hỏi lại |
+| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn (bấm nguồn là kho thì mở kho đó), tiến độ; "Tiếp theo" với điểm kế tiếp và lý do (F11); chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm, bấm điểm mở chi tiết, xem dạng Bảng (F11); kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; sửa dàn ý bằng tay; học lại từ đầu (F11); xóa lộ trình có hỏi lại |
 | Lộ trình đang bận | Câu hỏi bị từ chối trả lại ô nhập, kèm báo "Một cuộc trò chuyện khác của lộ trình này đang được trả lời" và liên kết mở cuộc trò chuyện đó |
 
 Mở một cuộc trò chuyện của lộ trình bằng đường dẫn chat thường thì được chuyển sang trang
