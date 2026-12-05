@@ -64,6 +64,23 @@ def current_embedding() -> tuple[str, Embed] | None:
     return embedding_key(config), embed
 
 
+def current_query_embedding() -> tuple[str, Callable[[str], Awaitable[list[float]]]] | None:
+    """The group's embedding model for a search: its key and a way to embed one query."""
+    from masterly.services.embedding.client import get_embedding_client
+    from masterly.services.embedding.config import get_embedding_config
+
+    try:
+        config = get_embedding_config()
+    except ValueError:
+        return None
+
+    async def embed(query: str) -> list[float]:
+        vectors = await get_embedding_client(config).embed([query], input_type="search_query")
+        return vectors[0]
+
+    return embedding_key(config), embed
+
+
 def store_for(user: CurrentUser) -> KnowledgeStore:
     return KnowledgeStore(user.group_id, user.id, language=user.language)
 

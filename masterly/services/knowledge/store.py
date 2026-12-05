@@ -139,6 +139,79 @@ class DocumentRecord:
         }
 
 
+@dataclass(frozen=True)
+class ChunkHit:
+    """A chunk a search found, with where it comes from."""
+
+    chunk_id: str
+    document_id: str
+    file_name: str
+    content: str
+    locator: dict[str, Any]
+    score: float
+
+
+# Keyword ranking (BM25, with the weights its usual implementations default to).
+BM25_K1 = 1.5
+BM25_B = 0.75
+_CANDIDATES = """
+    SELECT c.id, c.document_id, d.file_name, c.content, c.locator, c.{columns}
+    FROM chunks c JOIN documents d ON d.id = c.document_id
+    WHERE d.knowledge_base_id = :base AND d.status = 'ready'
+"""
+_BY_MEANING = f"""
+    WITH candidates AS ({_CANDIDATES.format(columns="embedding")})
+    SELECT id, document_id, file_name, content, locator,
+           1 - (embedding <=> CAST(:vector AS vector)) AS score
+    FROM candidates WHERE embedding IS NOT NULL
+    ORDER BY embedding <=> CAST(:vector AS vector) LIMIT :limit
+"""
+# Each query word's weight (idf) is counted over the base's own chunks; a chunk
+# scores the sum over the words it holds, damped by how often and against its length.
+_BY_WORDS = f"""
+    WITH words AS (
+        SELECT DISTINCT lexeme FROM unnest(to_tsvector('simple', :query))
+    ),
+    candidates AS ({_CANDIDATES.format(columns="search_text, c.term_count")}),
+    stats AS (
+        SELECT count(*) AS total, greatest(avg(term_count), 1) AS average FROM candidates
+    ),
+    hits AS (
+        SELECT c.id, w.lexeme, array_length(w.positions, 1) AS tf, c.term_count
+        FROM candidates c, unnest(c.search_text) w
+        WHERE w.lexeme IN (SELECT lexeme FROM words)
+    ),
+    spread AS (SELECT lexeme, count(*) AS df FROM hits GROUP BY lexeme),
+    scored AS (
+        SELECT hits.id,
+               sum(
+                   ln(1 + (stats.total - spread.df + 0.5) / (spread.df + 0.5))
+                   * hits.tf * ({BM25_K1} + 1)
+                   / (hits.tf + {BM25_K1} * (1 - {BM25_B} + {BM25_B} * hits.term_count / stats.average))
+               ) AS score
+        FROM hits JOIN spread USING (lexeme) CROSS JOIN stats
+        GROUP BY hits.id
+    )
+    SELECT c.id, c.document_id, c.file_name, c.content, c.locator, scored.score
+    FROM scored JOIN candidates c ON c.id = scored.id
+    ORDER BY scored.score DESC, c.id LIMIT :limit
+"""
+
+
+def _hits(rows) -> list[ChunkHit]:
+    return [
+        ChunkHit(
+            chunk_id=str(row.id),
+            document_id=str(row.document_id),
+            file_name=row.file_name,
+            content=row.content,
+            locator=dict(row.locator or {}),
+            score=float(row.score or 0.0),
+        )
+        for row in rows
+    ]
+
+
 def _uuid(value: Any) -> uuid.UUID | None:
     try:
         return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
@@ -726,6 +799,52 @@ class KnowledgeStore:
         await self.remove_image_files(sorted(old - {image.storage_key for image in images}))
         return True
 
+    # --- search -------------------------------------------------------------
+
+    async def search_by_meaning(
+        self, base_id: str, vector: list[float], limit: int
+    ) -> list[ChunkHit]:
+        """The base's ready chunks closest in meaning to *vector*, closest first."""
+        async with self._db() as db:
+            row = await self._base_row(db, base_id)
+            if row is None:
+                return []
+            found = await db.execute(
+                text(_BY_MEANING),
+                {"base": row.id, "vector": str([float(x) for x in vector]), "limit": limit},
+            )
+            return _hits(found.all())
+
+    async def search_by_words(self, base_id: str, query: str, limit: int) -> list[ChunkHit]:
+        """The base's ready chunks that best match the words of *query* (BM25)."""
+        query = unicodedata.normalize("NFC", query)
+        async with self._db() as db:
+            row = await self._base_row(db, base_id)
+            if row is None:
+                return []
+            found = await db.execute(
+                text(_BY_WORDS), {"base": row.id, "query": query, "limit": limit}
+            )
+            return _hits(found.all())
+
+    async def read_image(self, document_id: str, sha256: str) -> tuple[bytes, str] | None:
+        """A kept image of one of the account's documents, and its type."""
+        async with self._db() as db:
+            row = await self._document_row(db, document_id)
+            if row is None:
+                return None
+            image = await db.scalar(
+                select(DocumentImage).where(
+                    DocumentImage.document_id == row.id,
+                    DocumentImage.sha256 == sha256,
+                    DocumentImage.storage_key != "",
+                )
+            )
+        if image is None:
+            return None
+        data = await self._storage.get(image.storage_key)
+        return (data, image.mime or "image/jpeg") if data else None
+
     async def chunk_count(self, document_id: str) -> int:
         async with self._db() as db:
             return int(
@@ -760,6 +879,7 @@ def processing_documents_query():
 
 __all__ = [
     "BaseRecord",
+    "ChunkHit",
     "DEFAULT_NAMES",
     "DOCUMENT_TYPES",
     "DocumentRecord",
