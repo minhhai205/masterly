@@ -98,18 +98,16 @@ Kiểm thử:
 
 1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài và chọn một cuộc trò chuyện cũ
    → tự mở cuộc trò chuyện và gửi câu mở đầu; lộ trình có tên ngắn do AI đặt.
-2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, dạy trước hay kiểm tra trước)
+2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, muốn được dạy theo kiểu nào)
    → trả lời xong, mục "Về bạn" ở trang lộ trình có nội dung đó.
 3. Gia sư dựng dàn ý bằng tiếng Việt, các phần bám theo tài liệu đã chọn → dàn ý hiện ở bên trái màn trò chuyện.
 4. Bảo gia sư sửa một phần → chỉ phần đó đổi.
 5. Mở cuộc trò chuyện thứ hai của lộ trình, hỏi khi cuộc thứ nhất đang trả lời
    → bị từ chối, có liên kết tới cuộc đang trả lời.
-6. Sửa dàn ý bằng tay: đổi thứ tự, đổi tên phần, thêm điểm, lưu → trang lộ trình hiện đúng.
-   Để trống tên một điểm → nút Lưu bị khóa.
-7. Đổi tên lộ trình ngay trên trang; để trống → quay về tên AI đặt.
-8. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
-9. Xóa lộ trình → các cuộc trò chuyện của nó thành cuộc trò chuyện thường; tài liệu tải lên cho nó bị xóa theo.
-10. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
+6. Đổi tên lộ trình ngay trên trang; để trống → quay về tên AI đặt.
+7. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
+8. Xóa lộ trình → hộp xác nhận nêu số cuộc trò chuyện; xác nhận → lộ trình, các cuộc trò chuyện của nó và tài liệu tải lên cho nó bị xóa.
+9. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
 
 ## F09 – Học một điểm kiến thức
 
@@ -175,7 +173,7 @@ Kiểm thử:
 2. Bấm lại điểm đó → đóng; bấm điểm chưa làm → báo chưa có lần làm nào.
 3. Điểm khái niệm đã tự giải thích → thanh đầy, lần làm là "Tự giải thích đạt" kèm nhận xét của gia sư.
 4. Bấm tên điểm trong kế hoạch ôn → trang mở chi tiết điểm đó trong dàn ý và cuộn tới.
-5. Ô "Tiếp theo" → tên phần kèm câu lý do (kiểm tra nhanh, luyện tới ngưỡng, đến hạn ôn…).
+5. Ô "Tiếp theo" → tên phần kèm câu lý do (học trước rồi kiểm tra, luyện tới ngưỡng, đến hạn ôn…).
 6. Bấm "Bảng" → mỗi phần một cột, mỗi điểm một thẻ có trạng thái, loại, mức nắm vững, lần ôn tới.
 7. Mở một thẻ, bấm "Học điểm này" → cuộc mới ở chế độ Học, tự gửi "Hãy dạy tôi …".
 8. Đang xem Bảng, bấm tên điểm trong kế hoạch ôn → chuyển về Dàn ý, mở điểm đó.

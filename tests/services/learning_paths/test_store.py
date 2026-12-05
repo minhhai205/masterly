@@ -9,7 +9,7 @@ import pytest
 from masterly.db.engine import dispose_engine
 from masterly.learning.edits import build_outline, rename
 from masterly.learning.models import PathState
-from masterly.services.learning_paths import LearningPathStore, PathNotFound, StaleRevision
+from masterly.services.learning_paths import LearningPathStore, PathNotFound
 from masterly.services.session.store import ChatStore
 from tests.conftest import new_learner, new_owner
 from tests.learning.helpers import kp, module
@@ -67,10 +67,8 @@ def test_a_failed_change_saves_nothing_and_a_stale_one_is_refused(owner):
         again = await store.get(made.id)
         assert again.revision == 1 and again.state.name == ""
 
-        await store.mutate(made.id, lambda state: rename(state, "One"))
-        with pytest.raises(StaleRevision) as refused:
-            await store.mutate(made.id, lambda state: rename(state, "Two"), expected_revision=1)
-        assert refused.value.current == 2
+        changed, _ = await store.mutate(made.id, lambda state: rename(state, "One"))
+        assert changed.revision == 2
 
     run(work)
 

@@ -34,14 +34,6 @@ class PathNotFound(LookupError):
     """No such path among the account's own."""
 
 
-class StaleRevision(RuntimeError):
-    """The path changed since the caller read it."""
-
-    def __init__(self, current: int) -> None:
-        super().__init__(f"The path is at revision {current}")
-        self.current = current
-
-
 class PathAnswering(RuntimeError):
     """A conversation of the path is being answered; its tutor may change the outline."""
 
@@ -227,21 +219,17 @@ class LearningPathStore:
         path_id: str,
         change: Callable[[PathState], T],
         *,
-        expected_revision: int | None = None,
         unless_answering: bool = False,
     ) -> tuple[PathRecord, T]:
         """Apply *change* to the path's state and save it, under the row's lock.
 
-        *change* may raise to leave the path as it was. With *expected_revision*,
-        a path changed since then raises :class:`StaleRevision` instead. With
-        *unless_answering*, a path with a turn under way raises
+        *change* may raise to leave the path as it was. With *unless_answering*, a path with a turn under way raises
         :class:`PathAnswering`: a turn starts under the same lock, so none can
         begin until this change is saved.
         """
         return await self._locked(
             path_id,
             lambda state, _ledger: change(state),
-            expected_revision=expected_revision,
             unless_answering=unless_answering,
             with_assessments=False,
         )
@@ -289,7 +277,6 @@ class LearningPathStore:
         path_id: str,
         change: Callable[[PathState, AssessmentLedger], T],
         *,
-        expected_revision: int | None = None,
         unless_answering: bool = False,
         with_assessments: bool,
     ) -> tuple[PathRecord, T]:
@@ -306,8 +293,6 @@ class LearningPathStore:
             )
             if row is None:
                 raise PathNotFound(path_id)
-            if expected_revision is not None and row.revision != expected_revision:
-                raise StaleRevision(row.revision)
             if unless_answering:
                 from masterly.services.session.store import ACTIVE_TURN_STATUSES
 
@@ -428,6 +413,5 @@ __all__ = [
     "PathAnswering",
     "PathNotFound",
     "PathRecord",
-    "StaleRevision",
     "get_path_store",
 ]

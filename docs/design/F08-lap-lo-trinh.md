@@ -14,7 +14,7 @@ Web (Next.js)
    │  WebSocket /ws: start_turn kèm path_id
    ▼
 Backend (FastAPI)
-   ├─ Router lộ trình: danh sách, tạo kèm nguồn, mở, đổi tên, sửa dàn ý bằng tay, xóa
+   ├─ Router lộ trình: danh sách, tạo kèm nguồn, mở, đổi tên, xóa
    ├─ Kho đính kèm (F04): tệp tải lên, bản sao cuộc trò chuyện cũ, mục lục tệp dài
    ├─ Bộ chạy lượt: cuộc trò chuyện của lộ trình do gia sư trả lời;
    │     nguồn của lộ trình đứng đầu bảng đính kèm của mỗi lượt;
@@ -28,7 +28,7 @@ Backend (FastAPI)
    └─ Phần lõi lộ trình (không gọi mô hình, không lưu trữ)
          ├─ Dữ liệu: dàn ý, hồ sơ người học, nguồn, mức nắm vững
          ├─ Luật: nắm vững hay chưa, bước tiếp theo, tóm tắt dàn ý
-         ├─ Thay đổi: dựng, thêm, sửa dàn ý (gia sư, bằng tay); ghi hồ sơ; đổi tên
+         ├─ Thay đổi: dựng, thêm, sửa dàn ý (gia sư); ghi hồ sơ; đổi tên
          └─ Quan hệ: điểm tiên quyết, nguồn của từng điểm
    ▼
 PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
@@ -38,12 +38,12 @@ PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
 
 | Thành phần | Loại | Việc |
 |---|---|---|
-| Router lộ trình | API | Danh sách, tạo từ mục tiêu và nguồn, mở, đổi tên, sửa dàn ý bằng tay, xóa (kèm nguồn chỉ lộ trình dùng) |
+| Router lộ trình | API | Danh sách, tạo từ mục tiêu và nguồn, mở, đổi tên, xóa (kèm các cuộc trò chuyện và nguồn chỉ lộ trình dùng) |
 | Nguồn của lộ trình | Dịch vụ | Tệp tải lên và bản sao cuộc trò chuyện cũ, giữ trong kho đính kèm; mỗi lượt của gia sư có chúng ở đầu bảng đính kèm, đọc bằng công cụ đọc đính kèm. Kho tài liệu chọn làm nguồn thì gia sư tìm trong kho (F07) |
 | Đặt tên lộ trình | Dịch vụ | Một lời gọi ngắn tới mô hình cho việc nền; lỗi hay quá 8 giây thì lấy vế đầu của mục tiêu |
 | Kho lộ trình | Dịch vụ | Đọc, ghi trạng thái lộ trình trong một giao dịch có khóa dòng; chỉ trong không gian học của tài khoản |
 | Luật lộ trình | Lõi | Điểm đã nắm vững chưa, bước tiếp theo, tóm tắt dàn ý kèm trạng thái từng điểm |
-| Thay đổi dàn ý | Lõi | Dựng lại hoặc thêm phần, giữ mã và tiến độ của điểm không đổi; nhận dàn ý sửa tay sau khi kiểm chặt từng mục; ghi hồ sơ người học; đổi tên |
+| Thay đổi dàn ý | Lõi | Dựng lại hoặc thêm phần, giữ mã và tiến độ của điểm không đổi; ghi hồ sơ người học; đổi tên |
 | Quan hệ giữa các điểm | Lõi | Kiểm tra điểm tiên quyết (có thật, không vòng) và nguồn (có trong lộ trình, không phải mục tiêu) |
 | Gia sư | Dịch vụ | Chạy lượt của cuộc trò chuyện thuộc lộ trình: vòng trả lời của chat, lời dẫn mở đầu bằng vai gia sư và chế độ của cuộc trò chuyện, thêm bốn công cụ của gia sư |
 | Chế độ | Lõi | Lập dàn ý, học, ôn; công cụ nào thuộc chế độ nào. F08 chỉ có lập dàn ý |
@@ -85,7 +85,6 @@ từ thiết kế dữ liệu.
 | `POST /api/v1/learning-paths` | mục tiêu (1–2.000 ký tự), biểu tượng, nguồn (tối đa 16: tệp theo mã đính kèm, kho theo mã kèm mã tài liệu nếu chỉ chọn một tài liệu, cuộc trò chuyện theo mã) | lộ trình vừa tạo, chưa có dàn ý |
 | `GET /api/v1/learning-paths/{id}` | | một lộ trình |
 | `PATCH /api/v1/learning-paths/{id}` | tên (trống là trả về tên tự suy) | lộ trình sau khi đổi |
-| `PUT /api/v1/learning-paths/{id}/outline` | số phiên bản lúc đọc, cả dàn ý: các phần (mã nếu đã có, tên, câu "học xong làm được gì") và điểm (mã nếu đã có, tên, loại, điểm tiên quyết, nguồn) | lộ trình sau khi lưu |
 | `DELETE /api/v1/learning-paths/{id}` | | `{deleted: true}`; tệp và bản sao làm nguồn bị xóa theo, trừ khi một câu hỏi cũng dùng |
 
 Cuộc trò chuyện:
@@ -95,11 +94,6 @@ Cuộc trò chuyện:
 | `GET /api/v1/sessions?path_id=…` | | các cuộc trò chuyện của lộ trình |
 | `GET /api/v1/sessions` | | các cuộc trò chuyện không thuộc lộ trình nào |
 | `/ws` `start_turn` | thêm `path_id` (chỉ khi chưa có `session_id`) | lượt đầu tiên của một cuộc trò chuyện mới trên lộ trình |
-
-Lưu dàn ý sửa tay bị từ chối với 409 `stale` khi lộ trình đã đổi từ lúc đọc, 409 `path_busy` khi
-một cuộc trò chuyện của lộ trình đang được trả lời, 422 kèm lý do khi dàn ý không hợp lệ (không
-có phần, phần không tên hoặc không có điểm, tên điểm dưới 2 ký tự, loại lạ, quá 20 phần hoặc quá
-7 điểm một phần, tiên quyết hay nguồn không có). Bị từ chối thì không gì thay đổi.
 
 Tạo lộ trình bị từ chối (422, mã trong `detail`) khi một tệp không có (`attachment_not_found`),
 không phải tài liệu (`not_a_document`), hay cuộc trò chuyện không có (`conversation_not_found`);
@@ -126,12 +120,11 @@ Tạo lộ trình:
    mục tiêu.
 4. Lộ trình được lưu trong không gian học mặc định, chưa có dàn ý, phiên bản 1.
 
-Đổi dàn ý (gia sư dựng hoặc người học sửa tay):
+Đổi dàn ý (gia sư dựng hoặc sửa một phần):
 
-1. Kho đọc dòng lộ trình và khóa nó tới hết giao dịch. Sửa tay còn kiểm phiên bản lúc đọc và
-   không có lượt nào đang chạy ở các cuộc trò chuyện của lộ trình.
+1. Kho đọc dòng lộ trình và khóa nó tới hết giao dịch.
 2. Dàn ý mới được gán mã. Gia sư dựng lại cả dàn ý: điểm cùng tên và cùng loại với một điểm cũ
-   (và chỉ có một điểm như vậy ở cả hai bên) giữ mã cũ. Sửa tay và sửa một phần gửi kèm mã:
+   (và chỉ có một điểm như vậy ở cả hai bên) giữ mã cũ. Sửa một phần gửi kèm mã:
    điểm giữ mã khi tên và loại không đổi, đổi tên hay đổi loại thì là điểm mới. Mọi điểm khác
    nhận mã chưa từng dùng.
 3. Các tham chiếu trong yêu cầu (điểm tiên quyết, nguồn) được đổi sang mã cuối cùng, rồi
@@ -163,11 +156,11 @@ Dữ liệu và mã:
 
 - **Cả trạng thái trong một cột JSON, ghi khi đang khóa dòng.** Mỗi lần đổi dàn ý chạm tới
   nhiều phần cùng lúc (mã điểm, tiến độ, quan hệ); một dòng một giao dịch giữ chúng khớp
-  nhau. Số phiên bản cho phép từ chối một thay đổi dựa trên bản đã cũ.
+  nhau. Số phiên bản tăng mỗi lần ghi, để trang biết lộ trình đã đổi.
 - **Mã điểm theo nội dung, không theo vị trí.** Đổi thứ tự hay chèn thêm phần không được
   làm tiến độ của điểm này rơi sang điểm khác. Gia sư dựng lại cả dàn ý thì chỉ giữ mã khi tên
-  và loại khớp duy nhất, trùng tên thì coi là điểm mới để không đoán sai; sửa tay và sửa một
-  phần gửi kèm mã, giữ mã khi tên và loại không đổi.
+  và loại khớp duy nhất, trùng tên thì coi là điểm mới để không đoán sai; sửa một phần gửi
+  kèm mã, giữ mã khi tên và loại không đổi.
 - **Đổi tên hay đổi loại một điểm là điểm mới.** Tiến độ của "Định nghĩa giới hạn" không nên
   đi theo khi nó thành "Tính giới hạn bằng quy tắc L'Hôpital"; đổi chỗ thì giữ.
 - **Mã đã dùng không cấp lại.** Điểm mới không bao giờ nhận mã từng có tiến độ, kể cả khi
@@ -238,19 +231,12 @@ Nguồn:
 - **Không báo nguồn mà dàn ý chưa dùng.** Lời dẫn đã yêu cầu gia sư đưa mọi nguồn vào ít
   nhất một phần, và người học đã chọn nguồn thì gần như cần dùng hết.
 
-Sửa dàn ý bằng tay:
+Không sửa dàn ý bằng tay:
 
-- **Lưu cả dàn ý cùng một lúc, kèm số phiên bản lúc mở.** Gia sư có thể đổi dàn ý trong lúc
-  người học đang sửa; lưu đè sẽ xóa mất thay đổi đó, nên bản đã cũ bị từ chối và người học mở
-  lại để sửa trên bản mới. Đang có lượt chạy thì cũng từ chối, vì gia sư có thể đang sửa.
-- **Kiểm chặt, không âm thầm bỏ mục nào.** Dàn ý của mô hình được đọc dễ dãi (bỏ mục hỏng,
-  giữ phần dùng được); dàn ý người học bấm lưu thì hoặc lưu đúng như vậy, hoặc báo mục nào sai.
-- **Giữ và cho sửa câu "học xong làm được gì" của từng phần,** vì gia sư dựa vào câu đó khi
-  sửa một phần; mất nó thì những lần sửa sau không còn mốc.
-- **Xóa một điểm thì bỏ nó khỏi tiên quyết của các điểm khác,** thay vì từ chối lưu: xóa nó là
-  câu trả lời của người học cho các quan hệ đó.
-- **Hộp thoại nói trước điều gì giữ, điều gì mất tiến độ,** vì đổi tên một điểm trông như một
-  sửa nhỏ nhưng làm điểm đó tính lại từ đầu.
+- **Dàn ý chỉ đổi qua gia sư.** Người học nói muốn thêm, bớt, đổi thứ tự hay đổi tên điểm thì
+  gia sư sửa trong cuộc trò chuyện, giữ trong phạm vi câu "học xong làm được gì" của từng phần.
+  Một hộp sửa tay làm trùng việc đó, và dễ làm mất tiến độ: đổi tên một điểm là điểm đó học
+  lại từ đầu.
 
 Giao diện:
 
@@ -272,8 +258,7 @@ Giao diện:
 | Danh sách lộ trình | Thẻ từng lộ trình: biểu tượng, tên, mục tiêu, thanh tiến độ, số phần, số điểm đã nắm vững trên tổng, số cuộc trò chuyện; nút "Lộ trình mới"; màn trống mời tạo lộ trình đầu tiên |
 | Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được), thẻ "Kho tài liệu" (F07: cả kho hay mở kho chọn từng tài liệu) và thẻ "Cuộc trò chuyện" (tìm, đánh dấu nhiều cuộc), số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
 | Cuộc trò chuyện của lộ trình | Đầu màn: nút về trang lộ trình, biểu tượng, tên, ba nút chế độ (F09). Giữa: trò chuyện như F04, các bước của gia sư hiện thành dòng (đã đọc lộ trình, đã ghi lại điều bạn kể, đã dựng dàn ý, đã sửa một phần dàn ý). Bên trái (màn rộng từ 1280 px): dàn ý với trạng thái từng điểm, cập nhật sau mỗi câu trả lời, thu gọn thành một dải hẹp và nhớ lại lần sau; màn hẹp hơn nhường chỗ cho trò chuyện |
-| Sửa dàn ý | Nút "Sửa dàn ý" cạnh "Xóa lộ trình" mở hộp thoại: cảnh báo đổi tên, đổi loại, xóa điểm thì tính lại từ đầu; mỗi phần có số thứ tự, tên, câu "học xong làm được gì", nút lên xuống, xóa; mỗi điểm có tên, loại, nút lên xuống, xóa; thêm điểm (tối đa 7 một phần), thêm phần (tối đa 20). Mục sai được tô đỏ kèm lý do và nút Lưu khóa lại. Lưu xong trang và dàn ý cạnh cuộc trò chuyện tải lại |
-| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn (bấm nguồn là kho thì mở kho đó), tiến độ; "Tiếp theo" với điểm kế tiếp và lý do (F11); chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm, bấm điểm mở chi tiết, xem dạng Bảng (F11); kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; sửa dàn ý bằng tay; học lại từ đầu (F11); xóa lộ trình có hỏi lại, nêu số cuộc trò chuyện bị xóa theo |
+| Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn (bấm nguồn là kho thì mở kho đó), tiến độ; "Tiếp theo" với điểm kế tiếp và lý do (F11); chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý theo phần với câu "học xong làm được gì" và loại của từng điểm, bấm điểm mở chi tiết, xem dạng Bảng (F11); kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình và nút mở cuộc mới; học lại từ đầu (F11); xóa lộ trình có hỏi lại, nêu số cuộc trò chuyện bị xóa theo |
 | Lộ trình đang bận | Câu hỏi bị từ chối trả lại ô nhập, kèm báo "Một cuộc trò chuyện khác của lộ trình này đang được trả lời" và liên kết mở cuộc trò chuyện đó |
 
 Mở một cuộc trò chuyện của lộ trình bằng đường dẫn chat thường thì được chuyển sang trang
@@ -284,7 +269,6 @@ cuộc trò chuyện của lộ trình.
 - Mục tiêu tối đa 2.000 ký tự, tên 200 ký tự, biểu tượng 16 ký tự.
 - Tối đa 16 nguồn. Nguồn chỉ là tệp có chữ và cuộc trò chuyện; ảnh không làm nguồn được.
   Nguồn chọn lúc tạo, chưa thêm bớt được sau đó.
-- Dàn ý tối đa 20 phần khi sửa tay; mỗi phần tối đa 7 điểm khi sửa tay và khi gia sư sửa một
-  phần.
+- Mỗi phần tối đa 7 điểm khi gia sư sửa một phần.
 - Mỗi trường của hồ sơ người học tối đa 600 ký tự.
 - Lộ trình chỉ nằm ở không gian học mặc định cho tới khi có F05.

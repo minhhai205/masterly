@@ -5,9 +5,7 @@ from __future__ import annotations
 import pytest
 
 from masterly.learning.edits import (
-    OutlineError,
     build_outline,
-    edit_outline,
     record_learner_profile,
     rename,
 )
@@ -141,82 +139,3 @@ def test_the_profile_is_merged_and_reports_what_changed():
     assert state.learner_profile.prior_knowledge == "Some algebra"
     assert record_learner_profile(state, {"notes": "x" * 2000}) == ["notes"]
     assert len(state.learner_profile.notes) == 600
-
-
-def _hand(points, *, module_id="m0", name="Foundations", objective="Explain change"):
-    return {"id": module_id, "name": name, "objective": objective, "knowledge_points": points}
-
-
-def _edited_state() -> PathState:
-    state = PathState(sources=[source()])
-    build_outline(
-        state,
-        PATH,
-        [
-            module(
-                kp("a", name="Limits"),
-                kp("b", name="Derivatives", type=KnowledgeType.MEMORY, prerequisites=["a"]),
-            )
-        ],
-    )
-    state.modules[0].objective = "Explain change"
-    state.modules[0].knowledge_points[1].topic_source_ids = ["source_notes"]
-    state.mastery_levels = {"a": 0.5, "b": 0.95}
-    return state
-
-
-def test_a_hand_edit_keeps_reordered_points_and_starts_renamed_ones_afresh():
-    state = _edited_state()
-    edit_outline(
-        state,
-        PATH,
-        [
-            _hand(
-                [
-                    {"id": "b", "name": "Derivatives", "type": "memory",
-                     "prerequisite_ids": ["a"], "topic_source_ids": ["source_notes"]},
-                    {"id": "a", "name": "Limits, renamed", "type": "concept"},
-                    {"name": "Integrals"},
-                ],
-                objective="Explain change and area",
-            ),
-            _hand([{"id": "draft_1", "name": "Series"}], module_id="draft_m", name="Later"),
-        ],
-    )
-    first, second = state.modules
-    ids = [point.id for point in first.knowledge_points]
-    assert ids[0] == "b" and ids[1] not in {"a", "b"} and ids[2] not in {"a", "b"}
-    assert first.objective == "Explain change and area" and first.id == "m0"
-    # The prerequisite follows the renamed point to its new id.
-    assert first.knowledge_points[0].prerequisite_ids == [ids[1]]
-    assert first.knowledge_points[0].topic_source_ids == ["source_notes"]
-    assert state.mastery_levels == {"b": 0.95}
-    assert second.id.startswith(f"{PATH}_m_") and second.order == 1
-    assert second.knowledge_points[0].id != "draft_1"
-
-
-@pytest.mark.parametrize(
-    "modules, message",
-    [
-        ([], "at least one module"),
-        ([_hand([])], "needs at least one knowledge point"),
-        ([_hand([{"name": " "}])], "knowledge point 1 needs a name"),
-        ([_hand([{"name": "Limits", "type": "guess"}])], "unknown type"),
-        ([_hand([{"name": f"Point {n}"} for n in range(8)])], "at most 7"),
-        ([{**_hand([{"name": "Limits"}]), "name": ""}], "Module 1 needs a name"),
-    ],
-)
-def test_a_hand_edit_that_cannot_be_saved_says_why_and_changes_nothing(modules, message):
-    state = _edited_state()
-    before = state.model_dump()
-    with pytest.raises(OutlineError, match=message):
-        edit_outline(state, PATH, modules)
-    assert state.model_dump() == before
-
-
-def test_a_hand_edit_with_a_broken_prerequisite_changes_nothing():
-    state = _edited_state()
-    before = state.model_dump()
-    with pytest.raises(ObjectiveRelationError):
-        edit_outline(state, PATH, [_hand([{"name": "Limits", "prerequisite_ids": ["gone"]}])])
-    assert state.model_dump() == before

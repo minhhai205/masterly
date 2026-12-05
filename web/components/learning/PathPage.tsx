@@ -10,7 +10,6 @@ import {
   Library,
   LayoutGrid,
   List,
-  ListTree,
   Loader2,
   PencilRuler,
   RotateCcw,
@@ -31,7 +30,6 @@ import {
   setRecallTarget,
 } from "@/features/learning/api";
 import { baseRoute } from "@/features/knowledge/api";
-import { EditOutlineDialog } from "./EditOutlineDialog";
 import { Emblem } from "./emblems";
 import { ModuleOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
 import { PathBoard } from "./PathBoard";
@@ -59,7 +57,6 @@ export function PathPage({ pathId }: { pathId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState("");
-  const [editing, setEditing] = useState(false);
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState("");
   const [selectedPoint, setSelectedPoint] = useState<string | null>(null);
@@ -196,16 +193,6 @@ export function PathPage({ pathId }: { pathId: string }) {
             {t("Learning paths")}
           </Link>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              aria-label={t("Edit the outline")}
-              title={t("Edit the outline")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            >
-              <ListTree size={14} />
-              <span className="hidden sm:inline">{t("Edit the outline")}</span>
-            </button>
             {!noOutline && (
               <button
                 type="button"
@@ -407,19 +394,6 @@ export function PathPage({ pathId }: { pathId: string }) {
           </div>
         </div>
       </div>
-
-      {editing && (
-        <EditOutlineDialog
-          path={path}
-          onClose={() => setEditing(false)}
-          onStale={() => void reload()}
-          onSaved={(next) => {
-            setPath(next);
-            setEditing(false);
-            announcePathsChanged();
-          }}
-        />
-      )}
 
       <Modal
         isOpen={confirming}

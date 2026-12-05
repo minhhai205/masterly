@@ -27,6 +27,21 @@ def named(monkeypatch):
     monkeypatch.setattr(learning_paths, "suggest_path_name", name)
 
 
+def _outline(client, owner, path_id):
+    """One module, "Basics", with one point, "Limits", as the tutor would build it."""
+    from masterly.learning.edits import build_outline
+    from masterly.services.learning_paths import LearningPathStore
+    from tests.learning.helpers import kp, module
+
+    basics = module(kp("kp0", name="Limits"), name="Basics")
+    client.portal.call(
+        LearningPathStore(owner.id).mutate,
+        path_id,
+        lambda state: build_outline(state, path_id, [basics]),
+    )
+    return client.get(f"/api/v1/learning-paths/{path_id}").json()
+
+
 def _login(client, email, password):
     assert client.post("/api/auth/login", json={"email": email, "password": password}).status_code == 200
 
@@ -86,57 +101,6 @@ def test_another_account_gets_not_found(app, needs_db, named):
         assert client.delete(f"/api/v1/learning-paths/{path_id}").status_code == 404
 
 
-def test_an_outline_is_edited_by_hand(app, needs_db, named):
-    owner = new_owner()
-    with TestClient(app) as client:
-        _login(client, owner.email, "owner-pass")
-        path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
-        url = f"/api/v1/learning-paths/{path['id']}/outline"
-        first = client.put(
-            url,
-            json={
-                "revision": path["revision"],
-                "modules": [{"name": "Basics", "knowledge_points": [{"name": "Limits"}]}],
-            },
-        ).json()
-        module = first["map"]["modules"][0]
-        limits = module["knowledge_points"][0]["id"]
-        body = {
-            "revision": first["revision"],
-            "modules": [
-                {
-                    "id": module["id"],
-                    "name": "Foundations",
-                    "objective": "Explain limits",
-                    "knowledge_points": [
-                        {"name": "Derivatives", "type": "procedure", "prerequisite_ids": [limits]},
-                        {"id": limits, "name": "Limits"},
-                    ],
-                }
-            ],
-        }
-        saved = client.put(url, json=body)
-        assert saved.status_code == 200
-        edited = saved.json()["map"]["modules"][0]
-        assert (edited["id"], edited["name"], edited["objective"]) == (
-            module["id"],
-            "Foundations",
-            "Explain limits",
-        )
-        points = edited["knowledge_points"]
-        assert [p["name"] for p in points] == ["Derivatives", "Limits"]
-        assert points[1]["id"] == limits and points[0]["prerequisite_ids"] == [limits]
-
-        stale = client.put(url, json=body)
-        assert (stale.status_code, stale.json()["detail"]) == (409, "stale")
-        body["revision"] = saved.json()["revision"]
-        body["modules"][0]["knowledge_points"] = []
-        refused = client.put(url, json=body)
-        assert refused.status_code == 422 and "knowledge point" in refused.json()["detail"]
-        assert client.put(url, json={**body, "modules": []}).status_code == 422
-        assert client.put("/api/v1/learning-paths/nope/outline", json=body).status_code == 404
-
-
 def test_the_review_plan_and_its_recall_target(app, needs_db, named):
     owner = new_owner()
     with TestClient(app) as client:
@@ -164,13 +128,7 @@ def test_one_point_in_full(app, needs_db, named):
         _login(client, owner.email, "owner-pass")
         path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
         url = f"/api/v1/learning-paths/{path['id']}"
-        outlined = client.put(
-            f"{url}/outline",
-            json={
-                "revision": path["revision"],
-                "modules": [{"name": "Basics", "knowledge_points": [{"name": "Limits"}]}],
-            },
-        ).json()
+        outlined = _outline(client, owner, path["id"])
         limits = outlined["map"]["modules"][0]["knowledge_points"][0]["id"]
         point = client.get(f"{url}/points/{limits}")
         assert point.status_code == 200
@@ -190,13 +148,7 @@ def test_starting_a_path_over(app, needs_db, named):
         _login(client, owner.email, "owner-pass")
         path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
         url = f"/api/v1/learning-paths/{path['id']}"
-        outlined = client.put(
-            f"{url}/outline",
-            json={
-                "revision": path["revision"],
-                "modules": [{"name": "Basics", "knowledge_points": [{"name": "Limits"}]}],
-            },
-        ).json()
+        outlined = _outline(client, owner, path["id"])
         reset = client.post(f"{url}/reset")
         assert reset.status_code == 200
         body = reset.json()

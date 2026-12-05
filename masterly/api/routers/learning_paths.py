@@ -21,16 +21,8 @@ from masterly.learning.assessing import (
 )
 from masterly.learning.ledger import AssessmentLedger
 from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETENTION
-from masterly.learning.edits import (
-    MAX_ENTRY_NAME_LEN,
-    MAX_MODULE_OBJECTIVE_LEN,
-    MAX_MODULES,
-    OutlineError,
-    edit_outline,
-    rename,
-)
-from masterly.learning.models import KnowledgeType, PathState, TopicSource, TopicSourceKind
-from masterly.learning.relations import ObjectiveRelationError
+from masterly.learning.edits import rename
+from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.learning.naming import provisional_name, suggest_path_name
 from masterly.services.attachments import AttachmentError, AttachmentRecord, get_attachment_store
 from masterly.services.attachments.conversation import ConversationNotFound, copy_conversation
@@ -38,7 +30,6 @@ from masterly.services.learning_paths import (
     PathAnswering,
     PathNotFound,
     PathRecord,
-    StaleRevision,
     get_path_store,
 )
 from masterly.services.session.store import get_session_store
@@ -78,27 +69,6 @@ class RenamePath(BaseModel):
     name: str = Field(default="", max_length=200)
 
 
-class PointEdit(BaseModel):
-    """A knowledge point as edited; a new one has no id, or one the path never had."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(default="", max_length=200)
-    name: str = Field(max_length=MAX_ENTRY_NAME_LEN)
-    type: KnowledgeType = KnowledgeType.CONCEPT
-    prerequisite_ids: list[str] = Field(default_factory=list, max_length=50)
-    topic_source_ids: list[str] = Field(default_factory=list, max_length=50)
-
-
-class ModuleEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(default="", max_length=200)
-    name: str = Field(max_length=MAX_ENTRY_NAME_LEN)
-    objective: str = Field(default="", max_length=MAX_MODULE_OBJECTIVE_LEN)
-    knowledge_points: list[PointEdit] = Field(default_factory=list, max_length=50)
-
-
 class SetMode(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -113,15 +83,6 @@ class ReviewSettings(BaseModel):
     desired_retention: float = Field(
         ge=MIN_DESIRED_RETENTION, le=MAX_DESIRED_RETENTION, allow_inf_nan=False
     )
-
-
-class EditOutline(BaseModel):
-    """The whole outline as the learner left it, and the revision it was read at."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    revision: int = Field(ge=1)
-    modules: list[ModuleEdit] = Field(min_length=1, max_length=MAX_MODULES)
 
 
 def path_payload(record: PathRecord, ledger: AssessmentLedger | None = None) -> dict[str, Any]:
@@ -322,33 +283,6 @@ async def rename_path(path_id: str, body: RenamePath):
         record, _ = await get_path_store().mutate(path_id, lambda state: rename(state, body.name))
     except PathNotFound as exc:
         raise HTTPException(status_code=404, detail="Learning path not found") from exc
-    return path_payload(record)
-
-
-@router.put("/{path_id}/outline")
-async def edit_path_outline(path_id: str, body: EditOutline):
-    """Save an outline edited by hand.
-
-    Refused with 409 when the path changed since it was read (``stale``) or one of
-    its conversations is being answered (``path_busy``): the tutor may be changing
-    the same outline. A point renamed or retyped starts afresh.
-    """
-    raw = [module.model_dump(mode="json") for module in body.modules]
-    try:
-        record, _ = await get_path_store().mutate(
-            path_id,
-            lambda state: edit_outline(state, path_id, raw),
-            expected_revision=body.revision,
-            unless_answering=True,
-        )
-    except PathNotFound as exc:
-        raise HTTPException(status_code=404, detail="Learning path not found") from exc
-    except StaleRevision as exc:
-        raise HTTPException(status_code=409, detail="stale") from exc
-    except PathAnswering as exc:
-        raise HTTPException(status_code=409, detail="path_busy") from exc
-    except (OutlineError, ObjectiveRelationError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return path_payload(record)
 
 

@@ -170,5 +170,4 @@ có lời dẫn và giới hạn điểm là khác, nên kết quả ôn vào c�
 - Gia sư biết bài đến hạn từng điểm một qua bước tiếp theo, không có danh sách cả buổi.
 - Kế hoạch ôn liệt kê mọi điểm đã có lịch ôn, kể cả điểm chưa nắm vững; chế độ Ôn chỉ hỏi điểm
   đã nắm vững, nên ôn những điểm đó diễn ra trong chế độ Học.
-- Đổi mức ghi nhớ tăng phiên bản của lộ trình, nên hộp sửa dàn ý đang mở cùng lúc phải mở lại.
 - Đơn vị ngày đổi thành giây khi bật chế độ thử của lịch ôn, để thử mà không phải chờ.
