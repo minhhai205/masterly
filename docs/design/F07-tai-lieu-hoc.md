@@ -1,0 +1,143 @@
+# F07 – Tải lên và sắp xếp tài liệu học: ghi chú thiết kế
+
+Ghi chú này viết trong lúc làm F07, làm nguyên liệu cho chương 3 (thiết kế). F07 cho người học
+đưa tài liệu của môn học lên các kho, để gia sư tìm đúng đoạn liên quan khi trả lời trong chat
+và khi dạy theo lộ trình, rồi dẫn nguồn. Thiết kế các bảng nằm ở `docs/design/co-so-du-lieu.md`.
+
+Liên quan đặc tả: UC2.2 – Tải lên và sắp xếp tài liệu học; UC2.1 luồng thay thế 1 (đính kèm
+kho); UC1.1 (chọn nguồn cho lộ trình).
+
+Kho khác với tệp đính kèm. Tệp đính kèm là vài tệp cho một câu hỏi hay một lộ trình, đưa cả
+cho gia sư. Kho giữ lâu dài và nhiều tệp, quá nhiều để đưa hết, nên phải tìm trước những đoạn
+liên quan; việc tìm theo nghĩa cần mô hình embedding của nhóm.
+
+## 1. Vị trí trong kiến trúc
+
+```text
+Web (Next.js)
+   │  REST /api/v1/knowledge-bases
+   ▼
+Backend (FastAPI)
+   ├─ Router kho tài liệu: kho, thư mục, tải lên, tải về, thử lại, xóa, xử lý lại
+   ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
+   └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
+         ├─ Đọc chữ (tiến trình riêng, dùng chung với tệp đính kèm)
+         ├─ Cắt đoạn
+         └─ Embedding (mô hình của nhóm)
+   ▼
+PostgreSQL: knowledge_bases, documents, chunks (pgvector, tsvector)
+Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
+```
+
+## 2. Thành phần
+
+| Thành phần | Việc |
+|---|---|
+| Kho lưu tài liệu | Kho, thư mục, tài liệu và đoạn của một tài khoản; mọi đọc ghi giới hạn trong các không gian học của tài khoản đó |
+| Hàng xử lý | Nhận tài liệu vừa tải lên hoặc cần thử lại, xử lý nền, ghi tiến độ; tài liệu bị xóa giữa chừng thì dừng |
+| Đọc chữ | Lấy chữ và số trang từ PDF, Word, PowerPoint, văn bản, Markdown trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
+| Cắt đoạn | Chia chữ thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
+| Router kho tài liệu | Các thao tác của người học; mỗi từ chối có mã lỗi để trang dịch |
+
+## 3. Kho và kho mặc định
+
+- Kho thuộc một không gian học. Mỗi không gian có sẵn một kho mặc định, tạo lần đầu người học
+  mở danh sách kho, tên theo ngôn ngữ của tài khoản ("Tài liệu của tôi"). Có sẵn kho thì người
+  học tải tài liệu lên được ngay, không phải tạo kho trước.
+- Kho mặc định không xóa được; người học đặt kho khác làm mặc định thì kho cũ xóa được. Mỗi
+  không gian luôn đúng một kho mặc định.
+- Tên kho không trùng trong một không gian (không phân biệt hoa thường).
+- Xóa kho xóa mọi tài liệu, đoạn và tệp gốc của kho, và dừng các tài liệu đang xử lý.
+
+## 4. Thư mục
+
+- Thư mục chỉ để sắp xếp, không ảnh hưởng việc tìm. Đường dẫn gồm các tên ngăn bằng "/", sâu
+  tối đa năm tầng.
+- Kho giữ danh sách thư mục để thư mục trống vẫn hiện; tài liệu ghi đường dẫn thư mục của nó.
+- Tạo thư mục, chuyển tài liệu sang thư mục khác, chuyển cả một thư mục (kèm thư mục con và
+  tài liệu) vào thư mục khác. Không chuyển được thư mục vào chính nó hay thư mục con của nó,
+  hay vào nơi đã có thư mục cùng tên.
+- Tải lên cả một thư mục từ máy thì giữ nguyên cấu trúc thư mục con.
+
+## 5. Tải lên và xử lý một tài liệu
+
+Tải lên: mỗi lần tối đa 20 tệp; từng tệp được nhận hoặc từ chối riêng (sai loại, rỗng, quá
+dung lượng tải lên chung), tệp bị từ chối trả về kèm mã lỗi. Tệp trùng tên trong cùng thư mục
+thay tệp cũ. Tệp gốc lưu trước, rồi mới ghi dòng tài liệu ở trạng thái đang xử lý và đưa vào
+hàng xử lý; trang nhận kết quả ngay, không chờ xử lý xong.
+
+Các bước xử lý, mỗi bước ghi tiến độ để trang hiện:
+
+| Bước | Tiến độ | Việc |
+|---|---|---|
+| Đọc | 2% | Đọc chữ và số trang. PDF đọc tới khoảng ba triệu ký tự (cỡ một nghìn trang) |
+| Cắt đoạn | 8% | Chia thành các đoạn |
+| Embedding | 10–99% | Gửi từng nhóm 64 đoạn cho mô hình embedding của nhóm |
+| Lưu | 100% | Thay các đoạn cũ của tài liệu bằng đoạn mới trong một giao dịch; tài liệu sẵn sàng |
+
+Cắt đoạn:
+
+- Mỗi đoạn tối đa 512 token, đoạn sau lặp lại khoảng 50 token cuối của đoạn trước, để một ý
+  bị cắt đôi vẫn đọc trọn được ở một trong hai đoạn.
+- Chữ được xếp theo đoạn văn; đoạn văn dài hơn một đoạn thì tách theo câu, câu quá dài thì tách
+  theo token. Phần lặp lại là những câu cuối, không có câu nào vừa thì là những từ cuối.
+- Một đoạn có thể nối qua nhiều trang và ghi trang đầu, trang cuối, để khi dẫn nguồn người học
+  mở đúng chỗ. Word, văn bản, Markdown không có trang nên đoạn không ghi trang.
+- Chữ được chuẩn hóa Unicode về dạng dựng sẵn, để cùng một chữ tiếng Việt gõ theo hai cách vẫn
+  khớp nhau khi tìm.
+
+Lỗi, mỗi lỗi một mã để trang báo và cho thử lại:
+
+| Mã | Khi nào |
+|---|---|
+| `unreadable` | Tệp hỏng, sai định dạng, đọc quá lâu |
+| `protected` | PDF có mật khẩu |
+| `no_text` | Không có chữ (ví dụ bản scan) |
+| `missing` | Mất tệp gốc |
+| `embedding_not_set` | Nhóm chưa cấu hình mô hình embedding |
+| `embedding_failed` | Dịch vụ embedding lỗi |
+| `embedding_changed` | Kho đã có đoạn của mô hình embedding khác |
+
+- Thử lại chỉ áp dụng cho tài liệu lỗi; tài liệu đọc lại từ tệp gốc.
+- Xóa tài liệu xóa luôn các đoạn của nó trong cùng thao tác, nên từ lúc đó gia sư không tìm
+  thấy tài liệu này nữa, không cần xử lý lại cả kho.
+- Tài liệu bị xóa hay bị thay trong lúc đang xử lý thì việc xử lý dừng và không ghi gì.
+- Máy chủ dừng giữa chừng: khi chạy lại, các tài liệu còn đang xử lý được xử lý lại từ đầu, dưới
+  tài khoản sở hữu tài liệu, nên không có tài liệu nào kẹt mãi ở trạng thái đang xử lý.
+
+Trạng thái, lỗi và thử lại tính theo từng tài liệu chứ không theo cả kho: một tệp hỏng chỉ cần
+thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
+
+## 6. Mô hình embedding của kho
+
+- Vector của hai mô hình embedding khác nhau không so được với nhau. Kho ghi mô hình đã dùng cho
+  các đoạn của nó (tên dịch vụ, mô hình, số chiều).
+- Chủ nhóm đổi mô hình embedding: kho báo cần xử lý lại; tải lên và thử lại bị từ chối cho tới
+  khi người học bấm xử lý lại. Xử lý lại xóa mọi đoạn của kho, đặt kho sang mô hình mới rồi xử
+  lý lại từng tài liệu từ tệp gốc.
+- Nhóm chưa có mô hình embedding: danh sách kho báo chưa sẵn sàng; tài liệu tải lên được giữ
+  lại nhưng báo lỗi `embedding_not_set`, cấu hình xong thì thử lại.
+
+## 7. Lưu trữ
+
+- Tệp gốc nằm ở lớp lưu tệp, dưới khóa riêng của tài khoản; bảng chỉ giữ khóa tệp.
+- Mỗi đoạn có cột vector cho tìm theo nghĩa và cột tìm theo từ khóa sinh tự động từ chữ của
+  đoạn, kèm số từ của đoạn để xếp hạng theo từ khóa.
+- Cột vector không cố định số chiều vì mỗi nhóm có thể dùng mô hình khác nhau, nên không đặt chỉ
+  mục tìm gần đúng. Mỗi lần tìm chỉ xét các đoạn của kho đang tìm (vài nghìn đoạn với kho của
+  một người học), tìm chính xác đủ nhanh và không bỏ sót.
+- Cách xử lý tự viết trên PostgreSQL, không dùng thư viện xử lý tài liệu riêng: dữ liệu nằm theo
+  tài khoản cùng các bảng khác, xóa tài liệu là xóa luôn đoạn, và không thêm phụ thuộc nặng.
+
+## 8. Đã kiểm
+
+- Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
+  trống bị bỏ, chữ được chuẩn hóa.
+- Kiểm thử kho lưu: mỗi không gian một kho mặc định kể cả khi mở cùng lúc; tạo, đặt mặc định,
+  xóa kho; tài khoản khác không thấy gì; thay tệp trùng tên; chuyển tài liệu, thư mục; thử lại.
+- Kiểm thử xử lý (mô hình embedding giả): tài liệu sẵn sàng với đoạn nhớ trang; các lỗi có mã;
+  tài liệu bị xóa giữa chừng; xử lý lại với mô hình mới.
+- Kiểm thử API: tải lên nhiều tệp kèm tệp bị từ chối, xem trước, tải về, thử lại, xóa, thư mục,
+  tải cả thư mục, đổi mô hình embedding, tài khoản khác.
+- Đọc và cắt đoạn ba PDF thật (40–61 trang, có một tài liệu tiếng Việt): mỗi tệp đọc dưới một
+  giây, 46–110 đoạn, mỗi đoạn có trang.
