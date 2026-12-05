@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, CheckCircle2, Circle, CircleDot, MessageSquare } from "lucide-react";
+import { BookOpen, Circle, CircleCheck, CircleDot, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
@@ -12,14 +12,14 @@ import { TYPE_LABEL, type PointSelection } from "./ModuleOutline";
 import { PointDetail } from "./PointDetail";
 
 const STATUS_BORDER: Record<PointStatus, string> = {
-  mastered: "border-[var(--primary)]/50",
-  learning: "border-amber-500/50",
+  mastered: "border-green-500/50",
+  learning: "border-yellow-500/50",
   new: "border-[var(--border)]",
 };
 
 function StatusIcon({ status }: { status: PointStatus }) {
-  if (status === "mastered") return <CheckCircle2 size={14} className="shrink-0 text-[var(--primary)]" />;
-  if (status === "learning") return <CircleDot size={14} className="shrink-0 text-amber-500" />;
+  if (status === "mastered") return <CircleCheck size={14} className="shrink-0 text-green-500" />;
+  if (status === "learning") return <CircleDot size={14} className="shrink-0 text-yellow-500" />;
   return <Circle size={14} className="shrink-0 text-[var(--muted-foreground)]" />;
 }
 
@@ -34,14 +34,13 @@ export function PathBoard({ map, selection }: { map: PathMap; selection: PointSe
   const { language } = useAppShell();
   return (
     <div className="flex gap-4 overflow-x-auto pb-2">
-      {map.modules.map((module, index) => (
+      {map.modules.map((module) => (
         <div
           key={module.id}
-          className="flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/40 p-3"
+          className="flex w-64 shrink-0 flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 p-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="min-w-0 truncate text-[13px] font-semibold" title={module.name}>
-              <span className="mr-1 tabular-nums text-[var(--muted-foreground)]">{index + 1}.</span>
+            <h3 className="min-w-0 truncate text-[13px] font-semibold text-[var(--foreground)]" title={module.name}>
               {module.name}
             </h3>
             <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]">

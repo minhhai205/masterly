@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, MessageSquareText, XCircle } from "lucide-react";
+import { Check, Loader2, MessageSquareText, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
@@ -52,7 +52,7 @@ export function PointDetail({
 
   const shown = report?.id === pointId ? report : null;
   return (
-    <div className="mt-1.5 mb-2 ml-1 space-y-3 border-l border-[var(--border)] pl-3 text-xs">
+    <div className="mt-1 mb-2 ml-5 space-y-3 border-l border-[var(--border)] pl-3 text-xs">
       {failed && !shown ? (
         <p className="text-[var(--muted-foreground)]">
           {t("Could not load this knowledge point.")}{" "}
@@ -84,31 +84,27 @@ function Report({ report }: { report: PointReport }) {
         <p className="text-[var(--muted-foreground)]">{t("Set aside for later; it comes last in the outline.")}</p>
       )}
 
-      <Row label={t("Spaced review")}>
-        {review ? (
-          <>
-            {review.due
-              ? t("Due now")
-              : t("Due {{relative}} · {{absolute}}", {
-                  relative: formatRelative(review.due_at, language),
-                  absolute: formatDate(new Date(review.due_at * 1000), language),
-                })}
-            <span className="block text-[var(--muted-foreground)]">
-              {t("Recall {{recall}}% · memory lasts about {{stability}} days", {
-                recall: Math.round(review.retrievability * 100),
-                stability: review.stability.toFixed(1),
+      {review && (
+        <Row label={t("Spaced review")}>
+          {review.due
+            ? t("Due now")
+            : t("Due {{relative}} · {{absolute}}", {
+                relative: formatRelative(review.due_at, language),
+                absolute: formatDate(new Date(review.due_at * 1000), language),
               })}
-            </span>
-            <span className="block text-[var(--muted-foreground)]">
-              {t("risk {{risk}}%", { risk: Math.round(review.forgetting_risk * 100) })}
-              {review.lapse_count > 0 &&
-                ` · ${t("forgotten {{count}} times", { count: review.lapse_count })}`}
-            </span>
-          </>
-        ) : (
-          <span className="text-[var(--muted-foreground)]">{t("Not scheduled yet")}</span>
-        )}
-      </Row>
+          <span className="block text-[var(--muted-foreground)]">
+            {t("Recall {{recall}}% · memory lasts about {{stability}} days", {
+              recall: Math.round(review.retrievability * 100),
+              stability: review.stability.toFixed(1),
+            })}
+          </span>
+          <span className="block text-[var(--muted-foreground)]">
+            {t("risk {{risk}}%", { risk: Math.round(review.forgetting_risk * 100) })}
+            {review.lapse_count > 0 &&
+              ` · ${t("forgotten {{count}} times", { count: review.lapse_count })}`}
+          </span>
+        </Row>
+      )}
 
       {report.attempts.length > 0 ? (
         <div>
@@ -128,12 +124,12 @@ function Report({ report }: { report: PointReport }) {
                   {explanation ? (
                     <MessageSquareText
                       size={13}
-                      className={`mt-0.5 shrink-0 ${attempt.correct ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"}`}
+                      className={`mt-0.5 shrink-0 ${attempt.correct ? "text-green-500" : "text-[var(--muted-foreground)]"}`}
                     />
                   ) : attempt.correct ? (
-                    <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[var(--primary)]" />
+                    <Check size={12} className="mt-0.5 shrink-0 text-green-500" />
                   ) : (
-                    <XCircle size={13} className="mt-0.5 shrink-0 text-[var(--destructive)]" />
+                    <X size={12} className="mt-0.5 shrink-0 text-red-500" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="text-[var(--foreground)]">
@@ -201,29 +197,32 @@ function GateBar({ report }: { report: PointReport }) {
     report.mastery < report.threshold;
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-baseline justify-between">
         <span className="text-[var(--muted-foreground)]">
           {qualitative
             ? t("Explanation gate: explain it in your own words")
             : t("Mastery gate: {{pct}}%", { pct: thresholdPct })}
         </span>
         <span
-          className={`font-medium tabular-nums ${report.mastered ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"}`}
+          className={report.mastered ? "text-green-500" : "text-[var(--muted-foreground)]"}
         >
           {pct}%
         </span>
       </div>
-      <div className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--muted)]">
-        <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${pct}%` }} />
+      <div className="relative mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--accent)]">
+        <div
+          className={`h-full ${report.mastered ? "bg-[var(--primary)]" : "bg-[var(--muted-foreground)]"}`}
+          style={{ width: `${pct}%` }}
+        />
         {!qualitative && (
           <div
-            className="absolute top-0 h-full w-0.5 bg-[var(--foreground)]/60"
+            className="absolute inset-y-0 w-px bg-[var(--foreground)]/40"
             style={{ left: `${thresholdPct}%` }}
           />
         )}
       </div>
       {perfectButBelow && (
-        <p className="mt-1 text-[var(--muted-foreground)]">
+        <p className="mt-1.5 text-[11px] leading-4 text-[var(--muted-foreground)]">
           {t(
             "All {{total}} answers are right, but mastery also needs enough recent answers. A few more right answers will clear the gate.",
             { total: report.answered_count },
@@ -231,7 +230,7 @@ function GateBar({ report }: { report: PointReport }) {
         </p>
       )}
       {qualitative && !report.mastered && report.answered_count > 0 && (
-        <p className="mt-1 text-[var(--muted-foreground)]">
+        <p className="mt-1.5 text-[11px] leading-4 text-[var(--muted-foreground)]">
           {t(
             "Questions do not open this gate: it opens when you explain the idea in your own words and the tutor judges it. Your answers still count as practice.",
           )}

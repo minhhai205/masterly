@@ -1,105 +1,138 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-/** The path's name, renamed in place. An empty name goes back to the derived one. */
+import Tooltip from "@/shared/ui/Tooltip";
+
+const TITLE_TYPE = "font-serif text-[22px] font-semibold tracking-[-0.01em] text-[var(--foreground)]";
+
+/**
+ * The path's name, renamed in place. An empty name gives the path back the name
+ * it derives. Losing focus does not save: it only closes an unchanged editor.
+ */
 export function PathTitle({
   name,
   onRename,
 }: {
   name: string;
+  /** Resolves once the new name is saved; may reject. */
   onRename: (name: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(name);
-  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const save = async () => {
-    if (value.trim() === name) {
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  const open = () => {
+    setDraft(name);
+    setFailed(false);
+    setEditing(true);
+  };
+
+  const commit = async () => {
+    if (saving) return;
+    const next = draft.trim();
+    if (next === name.trim()) {
       setEditing(false);
       return;
     }
-    setBusy(true);
+    setSaving(true);
     try {
-      await onRename(value.trim());
+      await onRename(next);
       setEditing(false);
-      setFailed(false);
     } catch {
+      // The editor stays open with the text still in it.
       setFailed(true);
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
+  };
+
+  const cancel = () => {
+    setDraft(name);
+    setEditing(false);
   };
 
   if (!editing) {
     return (
-      <div className="group flex min-w-0 items-center gap-2">
-        <h1 className="truncate text-2xl font-semibold tracking-tight text-[var(--foreground)]">
-          {name}
-        </h1>
-        <button
-          type="button"
-          onClick={() => {
-            setValue(name);
-            setEditing(true);
-          }}
-          aria-label={t("Rename")}
-          title={t("Rename")}
-          className="shrink-0 rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-        >
-          <Pencil size={14} />
-        </button>
+      <div className="flex min-w-0 items-center gap-2">
+        <h1 className={`truncate ${TITLE_TYPE}`}>{name}</h1>
+        <Tooltip label={t("Rename")}>
+          <button
+            type="button"
+            onClick={open}
+            aria-label={t("Rename")}
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[var(--muted-foreground)]/60 transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+          >
+            <Pencil size={16} />
+          </button>
+        </Tooltip>
       </div>
     );
   }
+
   return (
     <div>
-      <form
-        className="flex items-center gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
+      <div className="flex min-w-0 items-center gap-2">
         <input
+          ref={inputRef}
+          value={draft}
           autoFocus
-          value={value}
-          maxLength={200}
-          disabled={busy}
-          onChange={(event) => setValue(event.target.value)}
+          disabled={saving}
+          onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setEditing(false);
+            if (event.key === "Enter") void commit();
+            if (event.key === "Escape") cancel();
           }}
+          onBlur={() => {
+            if (draft.trim() === name.trim()) setEditing(false);
+          }}
+          maxLength={200}
           aria-label={t("Name of the learning path")}
-          className="min-w-0 flex-1 rounded-lg border border-[var(--input)] bg-[var(--background)] px-2.5 py-1.5 text-xl font-semibold outline-none focus:border-[var(--ring)]"
+          placeholder={t("What is this path called?")}
+          className={`min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-1 outline-none focus:border-[var(--primary)] disabled:opacity-60 ${TITLE_TYPE}`}
         />
-        <button
-          type="submit"
-          disabled={busy}
-          aria-label={t("Save")}
-          className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-        >
-          <Check size={16} />
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setEditing(false)}
-          aria-label={t("Cancel")}
-          className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-        >
-          <X size={16} />
-        </button>
-      </form>
-      <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-        {failed
-          ? t("Could not rename. Try again.")
-          : t("Leave it empty to use the name the tutor gave.")}
-      </p>
+        {/* mousedown, not click: blur fires first. */}
+        <Tooltip label={t("Save")}>
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              void commit();
+            }}
+            aria-label={t("Save")}
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+          >
+            <Check size={16} />
+          </button>
+        </Tooltip>
+        <Tooltip label={t("Cancel")}>
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              cancel();
+            }}
+            aria-label={t("Cancel")}
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+          >
+            <X size={16} />
+          </button>
+        </Tooltip>
+      </div>
+      {failed && (
+        <p role="alert" className="mt-1 text-xs text-[var(--destructive)]">
+          {t("Could not rename. Try again.")}
+        </p>
+      )}
     </div>
   );
 }

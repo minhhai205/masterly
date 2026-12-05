@@ -295,7 +295,6 @@ export function PathSession({
                   <ModuleOutline
                     map={path.map}
                     nextId={path.next.knowledge_point_id}
-                    compact
                   />
                 </>
               ) : (

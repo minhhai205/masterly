@@ -26,7 +26,7 @@ export function formatTime(
   return new Intl.DateTimeFormat(getLocale(lang), options).format(date);
 }
 
-/** "in 3 days", "2 hours ago": how far *epochSeconds* is from now. */
+/** "in 3 days", "last month": how far *epochSeconds* is from now. */
 export function formatRelative(epochSeconds: number, lang: Language): string {
   const delta = epochSeconds - Date.now() / 1000;
   const abs = Math.abs(delta);
@@ -37,7 +37,14 @@ export function formatRelative(epochSeconds: number, lang: Language): string {
         ? [Math.round(abs / 60), "minute"]
         : abs < 86400
           ? [Math.round(abs / 3600), "hour"]
-          : [Math.round(abs / 86400), "day"];
+          : abs < 604800
+            ? [Math.round(abs / 86400), "day"]
+            : // Past a week, days stop being readable: "last month", not "31 days ago".
+              abs < 2592000
+              ? [Math.round(abs / 604800), "week"]
+              : abs < 31536000
+                ? [Math.round(abs / 2592000), "month"]
+                : [Math.round(abs / 31536000), "year"];
   return new Intl.RelativeTimeFormat(getLocale(lang), { numeric: "auto" }).format(
     delta < 0 ? -value : value,
     unit,
