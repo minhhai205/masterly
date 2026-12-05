@@ -32,6 +32,9 @@ dependencies = [
     "ddgs>=9.9.1",
     "lxml>=5.2",
     "pypdf>=5.0",
+    # Images in documents: open, check and shrink them; draw scanned PDF pages
+    "Pillow>=10.0",
+    "pypdfium2>=4.30",
     "tiktoken>=0.7",
     # Database
     "sqlalchemy[asyncio]>=2.0.30",

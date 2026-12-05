@@ -306,8 +306,35 @@ class Document(Base):
     pages: Mapped[int] = mapped_column(Integer, server_default="0")
     # A code the page translates, when failed.
     error: Mapped[str] = mapped_column(Text, server_default="")
+    # What a ready document left out, by code, with how many: scanned pages past
+    # the limit, images the chat model could not read.
+    notes: Mapped[dict] = _empty_object()
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class DocumentImage(Base):
+    """An image read by the chat model: a figure, a scanned page, or an image file.
+
+    ``text`` is what the model wrote (a description, or the words of a scanned
+    page); it is kept so that processing the document again reads only new images.
+    """
+
+    __tablename__ = "document_images"
+    __table_args__ = (CheckConstraint("kind IN ('figure', 'scan', 'file')", name="kind"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    document_id: Mapped[uuid.UUID] = _fk("documents.id")
+    kind: Mapped[str] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ordinal: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(Text)
+    # The image as sent to the model; "" for a scanned page, which is kept as text only.
+    storage_key: Mapped[str] = mapped_column(Text, server_default="")
+    mime: Mapped[str] = mapped_column(Text, server_default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, server_default="0")
+    text: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = _created()
 
 
 class Chunk(Base):
