@@ -235,7 +235,9 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 | id | uuid, PK | |
 | workspace_id | uuid, FK `workspaces` | |
 | name | text | |
-| embedding_model | text | Mô hình và số chiều đã dùng; đổi mô hình thì biết phải xử lý lại |
+| is_default | bool | Kho mặc định của không gian học; mỗi không gian đúng một kho, không xóa được |
+| embedding_model | text | Mô hình embedding đã dùng cho các đoạn của kho; khác mô hình của nhóm thì phải xử lý lại |
+| folders | jsonb | Danh sách đường dẫn thư mục, để thư mục trống vẫn hiện |
 | created_at | timestamptz | |
 
 `documents`
@@ -249,8 +251,12 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 | storage_key | text | Khóa tệp gốc trên S3 (hoặc thư mục) |
 | size_bytes | bigint | |
 | status | text | `processing`, `ready`, `failed` |
-| error | text | Lỗi xử lý, để thử lại |
-| created_at | timestamptz | |
+| stage, progress | text, int | Bước đang xử lý và tiến độ 0–100 |
+| pages | int | Số trang hoặc số slide đã đọc |
+| error | text | Mã lỗi xử lý, để báo và thử lại |
+| created_at, updated_at | timestamptz | |
+
+Mỗi tên tệp chỉ có một lần trong một thư mục của kho; tải lên tệp trùng tên thì thay tệp cũ.
 
 `chunks`: đoạn văn cắt từ tài liệu.
 
@@ -260,9 +266,10 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 | document_id | uuid, FK `documents` | |
 | ordinal | int | Thứ tự trong tài liệu, để ghép lại toàn văn |
 | content | text | |
-| locator | jsonb | Trang, chương, mục |
-| embedding | vector | Tìm theo nghĩa (chỉ mục HNSW) |
+| locator | jsonb | Trang hoặc slide đầu và cuối của đoạn |
+| embedding | vector | Tìm theo nghĩa; số chiều theo mô hình nên không đặt chỉ mục, tìm chính xác trong kho |
 | search_text | tsvector | Tìm theo từ khóa (chỉ mục GIN), sinh từ `content` |
+| term_count | int | Số từ trong `search_text`, để xếp hạng theo từ khóa |
 
 ### 3.6. Ghi chép
 
@@ -348,6 +355,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 |---|---|---|
 | 0001 | F01 | Tạo 14 bảng |
 | 0002 | F04 | `turns`: thêm trạng thái `queued`, `waiting_input`; thêm `capability`, `failure_code`, `retryable`; mỗi cuộc trò chuyện một lượt chưa xong |
+| 0003 | F07 | `knowledge_bases`: thêm `is_default` (mỗi không gian một kho mặc định), `folders`; `documents`: thêm `stage`, `progress`, `pages`, `updated_at`, tên tệp không trùng trong một thư mục; `chunks`: thêm `term_count` |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|

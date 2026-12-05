@@ -263,12 +263,26 @@ class Assessment(Base):
 
 
 class KnowledgeBase(Base):
+    """A learner's collection of documents in one workspace."""
+
     __tablename__ = "knowledge_bases"
+    __table_args__ = (
+        Index(
+            "uq_knowledge_bases_workspace_default",
+            "workspace_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _id()
     workspace_id: Mapped[uuid.UUID] = _fk("workspaces.id")
     name: Mapped[str] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(server_default=text("false"))
+    # The embedding model its chunks were embedded with; "" before the first.
     embedding_model: Mapped[str] = mapped_column(Text, server_default="")
+    # Folder paths ("a", "a/b"), kept so that an empty folder still shows.
+    folders: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = _created()
 
 
@@ -276,6 +290,7 @@ class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
         CheckConstraint("status IN ('processing', 'ready', 'failed')", name="status"),
+        Index("uq_documents_path", "knowledge_base_id", "folder", "file_name", unique=True),
     )
 
     id: Mapped[uuid.UUID] = _id()
@@ -285,8 +300,14 @@ class Document(Base):
     storage_key: Mapped[str] = mapped_column(Text)
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(Text, server_default="processing")
+    # While processing: the step under way and how far it is (0-100).
+    stage: Mapped[str] = mapped_column(Text, server_default="")
+    progress: Mapped[int] = mapped_column(Integer, server_default="0")
+    pages: Mapped[int] = mapped_column(Integer, server_default="0")
+    # A code the page translates, when failed.
     error: Mapped[str] = mapped_column(Text, server_default="")
     created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
 
 
 class Chunk(Base):
@@ -304,11 +325,13 @@ class Chunk(Base):
     content: Mapped[str] = mapped_column(Text)
     locator: Mapped[dict] = _empty_object()
     # The dimension depends on the group's embedding model, so it is not fixed
-    # here; the similarity index is added with the document feature.
+    # here. A knowledge base is searched exactly, without a similarity index.
     embedding: Mapped[list[float] | None] = mapped_column(Vector())
     search_text: Mapped[str | None] = mapped_column(
         TSVECTOR, Computed("to_tsvector('simple', content)", persisted=True)
     )
+    # Words in ``search_text``: the length keyword ranking weighs against.
+    term_count: Mapped[int] = mapped_column(Integer, server_default="0")
 
 
 # --- Notes -----------------------------------------------------------------
