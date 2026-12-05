@@ -70,6 +70,7 @@ class BaseRecord:
             "name": self.name,
             "is_default": self.is_default,
             "folders": self.folders,
+            "embedding_model": self.embedding_model,
             "created_at": self.created_at,
             "documents": self.documents,
             "ready": self.ready,
