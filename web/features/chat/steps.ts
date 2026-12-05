@@ -15,6 +15,8 @@ export interface ToolStep {
   unavailable?: string;
   /** On `read_attachment`: what was read. */
   attachment?: string;
+  /** On the knowledge tools: the knowledge base searched or listed. */
+  base?: string;
   /** On `ask_user`. The card is being written while the step runs. */
   card?: AskCard;
   reply?: CardReply;
@@ -37,6 +39,8 @@ const INPUT_OF: Record<string, string> = {
   web_search: "query",
   web_fetch: "url",
   read_attachment: "source",
+  knowledge_search: "query",
+  knowledge_files: "pattern",
   [ASK]: "intro",
   // The tutor's tools on a learning path; what they read or change is the path.
   mastery_status: "",
@@ -125,6 +129,9 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
         tool,
         callId,
         input: argument ? String(metadata.args?.[argument] ?? "") : "",
+        ...(tool.startsWith("knowledge_")
+          ? { base: String(metadata.args?.knowledge_base ?? "") }
+          : {}),
         offset: metadata.assistant_content_offset ?? 0,
         state: "running",
         sources: [],
@@ -141,6 +148,7 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
             sources: metadata.tool_metadata?.sources ?? [],
             unavailable: metadata.tool_metadata?.unavailable,
             attachment: metadata.tool_metadata?.attachment,
+            base: metadata.tool_metadata?.knowledge_base ?? step.base,
             card: metadata.tool_metadata?.ask_user,
             question: metadata.tool_metadata?.mastery_question,
             grade: metadata.tool_metadata?.mastery_grade?.result,

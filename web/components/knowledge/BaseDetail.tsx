@@ -40,7 +40,16 @@ const SECTIONS: { key: Section; label: string; Icon: typeof FileText }[] = [
 const POLL_MS = 2000;
 
 /** One knowledge base: its files, adding documents, and its settings. */
-export function BaseDetail({ baseId }: { baseId: string }) {
+export function BaseDetail({
+  baseId,
+  openDocument,
+  openPage,
+}: {
+  baseId: string;
+  /** Shown first, at this page: a source an answer cited. */
+  openDocument?: string;
+  openPage?: number;
+}) {
   const { t } = useTranslation();
   const text = useKnowledgeText();
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -190,6 +199,8 @@ export function BaseDetail({ baseId }: { baseId: string }) {
           <FilesTab
             base={base}
             documents={documents}
+            openDocument={openDocument}
+            openPage={openPage}
             onChanged={load}
             onAdd={() => setSection("add")}
           />
