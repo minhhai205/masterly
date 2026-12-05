@@ -19,6 +19,16 @@ const FAILURES: Record<string, string> = {
   embedding_not_set: "No embedding model is set for your group.",
   embedding_failed: "The embedding model did not answer. Try again.",
   embedding_changed: "The embedding model changed while the file was processed.",
+  images_failed: "The chat model could not read the images. Try again.",
+  needs_vision: "This file is an image or a scan, and the group's chat model cannot read images.",
+};
+
+/** What a ready document left out, by code. */
+const NOTES: Record<string, string> = {
+  figures_left: "{{count}} images past the first 64 were left out.",
+  images_failed: "{{count}} images could not be read.",
+  images_skipped: "{{count}} images were left out: the group's chat model cannot read images.",
+  scans_left: "{{count}} scanned pages past the first 100 were not read.",
 };
 
 /** Why the server refused a request, by its code. */
@@ -42,6 +52,7 @@ const REFUSALS: Record<string, string> = {
 
 const STAGES: Record<string, string> = {
   reading: "Reading",
+  images: "Reading images",
   chunking: "Splitting into passages",
   embedding: "Indexing",
 };
@@ -55,6 +66,10 @@ export function useKnowledgeText() {
         mb: MAX_DOCUMENT_MB,
         count: MAX_UPLOAD_FILES,
       }),
+    notes: (document: KnowledgeDocument) =>
+      Object.entries(document.notes ?? {})
+        .filter(([code, count]) => NOTES[code] && count > 0)
+        .map(([code, count]) => t(NOTES[code], { count })),
     stage: (document: KnowledgeDocument) =>
       document.stage ? t(STAGES[document.stage] ?? "Processing") : t("Waiting"),
   };

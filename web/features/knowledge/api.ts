@@ -20,7 +20,7 @@ export interface KnowledgeBase {
 }
 
 export type DocumentStatus = "processing" | "ready" | "failed";
-export type DocumentStage = "" | "reading" | "chunking" | "embedding";
+export type DocumentStage = "" | "reading" | "images" | "chunking" | "embedding";
 
 export interface KnowledgeDocument {
   id: string;
@@ -35,6 +35,8 @@ export interface KnowledgeDocument {
   pages: number | null;
   /** Why it failed: a code the page translates. */
   error: string;
+  /** What a ready document left out, by code, with how many. */
+  notes: Record<string, number>;
   created_at: number;
   updated_at: number;
 }
@@ -52,14 +54,15 @@ export interface RefusedFile {
 }
 
 /** The types a knowledge base takes; must match the server. */
-export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "pptx", "txt", "md", "markdown"];
+export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "pptx", "txt", "md", "markdown", "png", "jpg", "jpeg"];
 export const ACCEPTED_DOCUMENTS = DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(",");
 /** Files per upload, as the server takes. */
 export const MAX_UPLOAD_FILES = 20;
 /** Must match the server: it says so when a file is larger anyway. */
 export const MAX_DOCUMENT_MB = 20;
 /** Opened in the page; the others are only downloaded. */
-const PREVIEWABLE = new Set(["pdf", "txt", "md", "markdown"]);
+const PREVIEWABLE = new Set(["pdf", "txt", "md", "markdown", "png", "jpg", "jpeg"]);
+export const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg"]);
 
 const BASE = "/api/v1/knowledge-bases";
 

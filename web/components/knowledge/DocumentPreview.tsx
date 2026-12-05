@@ -19,6 +19,7 @@ import {
   documentFileUrl,
   extensionOf,
   formatBytes,
+  IMAGE_EXTENSIONS,
   type KnowledgeDocument,
 } from "@/features/knowledge/api";
 import { apiFetch } from "@/lib/api";
@@ -152,6 +153,7 @@ function PreviewBody({ baseId, document }: { baseId: string; document: Knowledge
   const ext = extensionOf(document.name);
   const url = documentFileUrl(baseId, document.id, true);
   const isText = ext === "txt" || ext === "md" || ext === "markdown";
+  const isImage = IMAGE_EXTENSIONS.has(ext);
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -171,6 +173,14 @@ function PreviewBody({ baseId, document }: { baseId: string; document: Knowledge
 
   if (ext === "pdf") {
     return <iframe src={url} title={document.name} className="h-full w-full border-0 bg-white" />;
+  }
+  if (isImage) {
+    return (
+      <div className="flex h-full items-center justify-center overflow-auto p-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a private file, not a site asset */}
+        <img src={url} alt={document.name} className="max-h-full max-w-full object-contain" />
+      </div>
+    );
   }
   if (!isText) {
     return (
