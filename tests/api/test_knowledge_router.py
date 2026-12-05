@@ -178,3 +178,29 @@ def test_another_account_gets_not_found(app, needs_db, embedding):
         assert client.get(f"{URL}/{base_id}/documents/{doc['id']}/file").status_code == 404
         assert client.delete(f"{URL}/{base_id}/documents/{doc['id']}").status_code == 404
         assert client.delete(f"{URL}/{base_id}").status_code == 404
+
+
+def test_an_image_is_read_by_the_chat_model_and_shown_in_the_page(
+    app, needs_db, embedding, monkeypatch
+):
+    from tests.services.knowledge.test_document_images import picture
+
+    async def read(image):
+        return "Sơ đồ khối của máy tính."
+
+    monkeypatch.setattr(processing, "current_reader", lambda language="vi": (read, True))
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        base_id = client.get(URL).json()["bases"][0]["id"]
+        sent = client.post(
+            f"{URL}/{base_id}/documents",
+            files=[("files", ("so-do.png", picture(300, 200, fmt="PNG"), "image/png"))],
+        )
+        assert sent.json()["refused"] == []
+        doc = _settled(client, base_id)["documents"][0]
+        assert (doc["status"], doc["notes"]) == ("ready", {})
+
+        shown = client.get(f"{URL}/{base_id}/documents/{doc['id']}/file?preview=true")
+        assert shown.headers["content-type"] == "image/png"
+        assert shown.headers["content-disposition"].startswith("inline")
