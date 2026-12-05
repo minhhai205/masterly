@@ -37,10 +37,13 @@ class DocumentError(Exception):
         self.code = code
 
 
-def extract_text(data: bytes, ext: str, max_chars: int = MAX_CHARS) -> tuple[str, int]:
+def extract_text(
+    data: bytes, ext: str, max_chars: int = MAX_CHARS, *, allow_empty: bool = False
+) -> tuple[str, int]:
     """The text and the number of pages or slides (0 when there are none).
 
     A PDF stops being read past about *max_chars*; other formats are read whole.
+    No text at all is ``no_text`` unless *allow_empty* (the pages may be scans).
     """
     if ext == "pdf":
         text, pages = _pdf(data, max_chars)
@@ -50,13 +53,18 @@ def extract_text(data: bytes, ext: str, max_chars: int = MAX_CHARS) -> tuple[str
     else:
         text, pages = _plain(data), 0
     text = text.replace("\x00", "").strip()
-    if not re.search(r"\w", re.sub(r"(?m)^--- (Page|Slide|Sheet)\b.*---$", "", text)):
+    if not allow_empty and not re.search(r"\w", re.sub(r"(?m)^--- (Page|Slide|Sheet)\b.*---$", "", text)):
         raise DocumentError("no_text")
     return text, pages
 
 
 async def read_document(
-    data: bytes, ext: str, *, max_chars: int = MAX_CHARS, seconds: float = 90
+    data: bytes,
+    ext: str,
+    *,
+    max_chars: int = MAX_CHARS,
+    seconds: float = 90,
+    allow_empty: bool = False,
 ) -> tuple[str, int, int]:
     """Read *data* in a separate process: the text, its pages and its full length.
 
@@ -74,6 +82,7 @@ async def read_document(
             ext,
             str(max_chars),
             str(max(1, int(seconds))),
+            "1" if allow_empty else "0",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -282,8 +291,9 @@ def main() -> None:
     ext = sys.argv[1]
     max_chars = int(sys.argv[2]) if len(sys.argv) > 2 else MAX_CHARS
     _limit_resources(int(sys.argv[3]) if len(sys.argv) > 3 else 60)
+    allow_empty = len(sys.argv) > 4 and sys.argv[4] == "1"
     try:
-        text, pages = extract_text(sys.stdin.buffer.read(), ext, max_chars)
+        text, pages = extract_text(sys.stdin.buffer.read(), ext, max_chars, allow_empty=allow_empty)
         result: dict[str, Any] = {"text": text[:max_chars], "pages": pages, "length": len(text)}
     except DocumentError as exc:
         result = {"error": exc.code}
