@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
 from masterly.db.models import Assessment as AssessmentRow
-from masterly.db.models import LearningPath, Session, Turn, Workspace
+from masterly.db.models import LearningPath, Message, Session, Turn, Workspace
 from masterly.learning.ledger import Assessment, AssessmentLedger
 from masterly.learning.models import PathState
 
@@ -365,16 +365,55 @@ class LearningPathStore:
                 )
             )
 
-    async def delete(self, path_id: str) -> bool:
-        """Remove the path; its conversations stay, as ordinary conversations."""
+    async def delete(self, path_id: str) -> list[str]:
+        """Remove the path with its conversations and everything in them.
+
+        Refused with ``PathAnswering`` while one of them is being answered: the
+        row lock is the one a turn takes to start, so none can start meanwhile.
+        Returns the attachments their questions came with, for the caller to
+        discard those nothing else uses. ``PathNotFound`` if it is not the
+        account's.
+        """
+        from masterly.services.session.store import ACTIVE_TURN_STATUSES
+
         pid = _uuid(path_id)
-        if pid is None:
-            return False
         async with self._db() as db:
-            result = await db.execute(
-                delete(LearningPath).where(LearningPath.id == pid, self._mine())
+            found = (
+                await db.scalar(
+                    select(LearningPath.id)
+                    .where(LearningPath.id == pid, self._mine())
+                    .with_for_update()
+                )
+                if pid
+                else None
             )
-            return bool(result.rowcount)
+            if found is None:
+                raise PathNotFound(path_id)
+            busy = await db.scalar(
+                select(Turn.session_id)
+                .join(Session, Session.id == Turn.session_id)
+                .where(Session.path_id == pid, Turn.status.in_(ACTIVE_TURN_STATUSES))
+                .limit(1)
+            )
+            if busy is not None:
+                raise PathAnswering(str(busy))
+            attached = await db.scalars(
+                select(Message.extra["attachments"])
+                .join(Session, Session.id == Message.session_id)
+                .where(Session.path_id == pid, Message.extra.has_key("attachments"))
+            )
+            attachments = list(
+                dict.fromkeys(
+                    str(item["id"])
+                    for items in attached
+                    if isinstance(items, list)
+                    for item in items
+                    if isinstance(item, dict) and item.get("id")
+                )
+            )
+            await db.execute(delete(Session).where(Session.path_id == pid))
+            await db.execute(delete(LearningPath).where(LearningPath.id == pid))
+            return attachments
 
 
 def get_path_store() -> LearningPathStore:

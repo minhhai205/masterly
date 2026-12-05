@@ -543,7 +543,6 @@
   "I want to talk about how far I need to get": "Tôi muốn bàn xem cần học tới mức nào",
   "I want to understand derivatives well enough to solve the exercises in my calculus course on my own.": "Tôi muốn hiểu đạo hàm đủ để tự giải các bài tập trong môn giải tích.",
   "In a conversation the tutor reads your materials, asks what you already know and how much time you have, then designs the outline with you.": "Trong một cuộc trò chuyện, gia sư đọc tài liệu của bạn, hỏi bạn đã biết gì và có bao nhiêu thời gian, rồi cùng bạn lập dàn ý.",
-  "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.": "Dàn ý, tiến độ và tài liệu đã tải lên cho lộ trình sẽ bị xóa. Các cuộc trò chuyện vẫn còn, thành cuộc trò chuyện thường.",
   "Judged your explanation": "Đã chấm phần giải thích của bạn",
   "Judging your explanation…": "Đang chấm phần giải thích của bạn…",
   "Keep at least one module.": "Cần giữ ít nhất một phần.",
@@ -820,5 +819,7 @@
   "Covered by the whole knowledge base": "Đã gồm trong cả kho",
   "Hide documents": "Ẩn tài liệu",
   "The tutor searches a knowledge base rather than reading it whole.": "Gia sư tìm trong kho chứ không đọc hết cả kho.",
-  "Please tutor me on {{name}}. Teach it to me first, then check that I understood.": "Hãy dạy tôi {{name}}. Giảng cho tôi trước, rồi kiểm tra xem tôi đã hiểu chưa."
+  "Please tutor me on {{name}}. Teach it to me first, then check that I understood.": "Hãy dạy tôi {{name}}. Giảng cho tôi trước, rồi kiểm tra xem tôi đã hiểu chưa.",
+  "Its outline, progress and the materials uploaded for it are deleted. This cannot be undone.": "Dàn ý, tiến độ và tài liệu đã tải lên cho lộ trình sẽ bị xóa. Không thể hoàn tác.",
+  "Its outline, progress, the materials uploaded for it and its {{count}} conversations are deleted. This cannot be undone.": "Dàn ý, tiến độ, tài liệu đã tải lên cho lộ trình và {{count}} cuộc trò chuyện của nó sẽ bị xóa. Không thể hoàn tác."
 }

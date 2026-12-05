@@ -104,32 +104,42 @@ def test_another_account_cannot_reach_the_path(owner):
         assert await other.list_paths() == []
         with pytest.raises(PathNotFound):
             await other.mutate(made.id, lambda state: rename(state, "x"))
-        assert await other.delete(made.id) is False
+        with pytest.raises(PathNotFound):
+            await other.delete(made.id)
         assert await mine.get("not-an-id") is None
 
     run(work)
 
 
-def test_deleting_a_path_keeps_its_conversations(owner):
+def test_deleting_a_path_deletes_its_conversations(owner):
+    from masterly.services.learning_paths import PathAnswering
+
     paths = LearningPathStore(owner.id)
     chats = ChatStore(owner.id)
+    stranger = LearningPathStore(new_owner().id)
 
     async def work():
         made = await paths.create("Goal", PathState())
-        session = await chats.create_session("Study")
-        from sqlalchemy import update
-
-        from masterly.db import get_session_factory
-        from masterly.db.models import Session
-
-        async with get_session_factory()() as db, db.begin():
-            await db.execute(
-                update(Session).where(Session.id == session["id"]).values(path_id=made.id)
-            )
+        study = await chats.create_session("Study", path_id=made.id)
+        other = await chats.create_session("Other")
+        await chats.add_message(study["id"], "user", "q", attachments=[{"id": "a1"}, {"id": "a2"}])
+        await chats.add_message(study["id"], "user", "again", attachments=[{"id": "a1"}])
+        await chats.add_message(other["id"], "user", "q", attachments=[{"id": "a3"}])
         assert (await paths.get(made.id)).session_count == 1
-        assert await paths.delete(made.id) is True
+        with pytest.raises(PathNotFound):
+            await stranger.delete(made.id)
+
+        turn = await chats.begin_turn(study["id"], "learning_path")
+        with pytest.raises(PathAnswering):
+            await paths.delete(made.id)
+        await chats.transition_turn(turn["id"], "completed")
+
+        assert await paths.delete(made.id) == ["a1", "a2"]
         assert await paths.get(made.id) is None
-        assert (await chats.get_session(session["id"])) is not None
+        assert await chats.get_session(study["id"]) is None
+        assert await chats.get_session(other["id"]) is not None
+        with pytest.raises(PathNotFound):
+            await paths.delete(made.id)
 
     run(work)
 

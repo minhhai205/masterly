@@ -333,8 +333,11 @@ export async function resetPath(id: string): Promise<LearningPath> {
   return json(response);
 }
 
+/** Deletes the path with its conversations; refused while one is being answered. */
 export async function deletePath(id: string): Promise<void> {
-  await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
+  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" });
+  if (response.status === 409) throw new PathBusy();
+  await json(response);
 }
 
 interface StoredSession {

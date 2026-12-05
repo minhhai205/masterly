@@ -61,7 +61,7 @@ def test_sources_are_kept_read_and_discarded_with_the_path(client, seen):  # noq
     assert sources[2]["metadata"] == {"session_id": talk}
     copy_id = sources[2]["source_id"]
 
-    _ask(client, path_id=made.json()["id"])
+    studied = _ask(client, path_id=made.json()["id"])
     manifest = seen[-1]
     assert "chose for this learning path" in manifest
     assert "at-1: notes.md" in manifest and "at-2: Greeting (a past conversation" in manifest
@@ -70,7 +70,8 @@ def test_sources_are_kept_read_and_discarded_with_the_path(client, seen):  # noq
     assert client.delete(f"{URL}/{made.json()['id']}").json() == {"deleted": True}
     assert client.get(f"/api/v1/attachments/{notes['id']}").status_code == 404
     assert client.delete(f"/api/v1/attachments/{copy_id}").status_code == 404
-    # The conversation itself is not touched.
+    # Its own conversation goes; the one it copied is not touched.
+    assert client.get(f"/api/v1/sessions/{studied}").status_code == 404
     assert client.get(f"/api/v1/sessions/{talk}").status_code == 200
 
 
@@ -84,8 +85,16 @@ def test_a_source_a_question_used_stays_when_the_path_goes(client, seen):  # noq
         ws.send_json({"type": "start_turn", "content": "Hi", "attachments": [notes["id"]], **V})
         _until(ws, "done")
     assert "Attached to this conversation by the user:\n- at-1: notes.md" in seen[-1]
+    sheet = _upload(client, "sheet.md")
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json(
+            {"type": "start_turn", "content": "Hi", "attachments": [sheet["id"]], "path_id": path["id"], **V}
+        )
+        _until(ws, "done")
     client.delete(f"{URL}/{path['id']}")
     assert client.get(f"/api/v1/attachments/{notes['id']}").status_code == 200
+    # Attached in one of the path's own conversations: it goes with them.
+    assert client.get(f"/api/v1/attachments/{sheet['id']}").status_code == 404
 
 
 def test_sources_that_cannot_be_kept_are_refused(client, seen):  # noqa: F811

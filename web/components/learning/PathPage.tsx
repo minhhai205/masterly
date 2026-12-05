@@ -58,7 +58,7 @@ export function PathPage({ pathId }: { pathId: string }) {
   const sessions = usePathSessions(pathId);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState("");
   const [editing, setEditing] = useState(false);
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState("");
@@ -171,8 +171,12 @@ export function PathPage({ pathId }: { pathId: string }) {
       await deletePath(pathId);
       announcePathsChanged();
       router.replace("/paths");
-    } catch {
-      setDeleteFailed(true);
+    } catch (error) {
+      setDeleteFailed(
+        error instanceof PathBusy
+          ? t("The tutor is answering in one of this path's conversations. Try again when it has finished.")
+          : t("Could not delete the learning path. Try again."),
+      );
       setDeleting(false);
     }
   };
@@ -220,7 +224,7 @@ export function PathPage({ pathId }: { pathId: string }) {
             <button
               type="button"
               onClick={() => {
-                setDeleteFailed(false);
+                setDeleteFailed("");
                 setConfirming(true);
               }}
               aria-label={t("Delete path")}
@@ -445,13 +449,18 @@ export function PathPage({ pathId }: { pathId: string }) {
       >
         <div className="px-5 py-4">
           <p className="text-sm leading-6 text-[var(--muted-foreground)]">
-            {t(
-              "Its outline, progress and the materials uploaded for it are deleted. Its conversations stay, as ordinary conversations.",
-            )}
+            {path.session_count
+              ? t(
+                  "Its outline, progress, the materials uploaded for it and its {{count}} conversations are deleted. This cannot be undone.",
+                  { count: path.session_count },
+                )
+              : t(
+                  "Its outline, progress and the materials uploaded for it are deleted. This cannot be undone.",
+                )}
           </p>
           {deleteFailed && (
             <p role="alert" className="mt-3 text-sm text-[var(--destructive)]">
-              {t("Could not delete the learning path. Try again.")}
+              {deleteFailed}
             </p>
           )}
         </div>

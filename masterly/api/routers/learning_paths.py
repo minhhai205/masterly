@@ -378,26 +378,38 @@ async def set_session_mode(path_id: str, session_id: str, body: SetMode):
 
 @router.delete("/{path_id}")
 async def delete_path(path_id: str):
-    """Its conversations stay, as ordinary conversations; what was kept for it alone
-    goes with it."""
+    """The path goes with its conversations and what was kept for it alone.
+
+    Refused while one of its conversations is being answered.
+    """
     store = get_path_store()
     record = await store.get(path_id)
-    if record is None or not await store.delete(path_id):
+    if record is None:
         raise HTTPException(status_code=404, detail="Learning path not found")
-    await _discard_sources(record)
+    try:
+        attached = await store.delete(path_id)
+    except PathNotFound as exc:
+        raise HTTPException(status_code=404, detail="Learning path not found") from exc
+    except PathAnswering as exc:
+        raise HTTPException(status_code=409, detail="path_busy") from exc
+    own = [
+        source.source_id
+        for source in record.state.sources
+        if source.kind in _OWN_KINDS and source.source_id
+    ]
+    await _discard_unused([*own, *attached], record.id)
     return {"deleted": True}
 
 
-async def _discard_sources(record: PathRecord) -> None:
-    """Uploads and conversation copies made for the path, unless a question used one too."""
+async def _discard_unused(ids: list[str], path_id: str) -> None:
+    """Attachments kept for a deleted path or its conversations, unless a question
+    elsewhere came with one too."""
     attachments = get_attachment_store()
     sessions = get_session_store()
-    for source in record.state.sources:
-        if source.kind not in _OWN_KINDS or not source.source_id:
-            continue
+    for attachment_id in dict.fromkeys(ids):
         try:
-            kept = await attachments.get(source.source_id)
+            kept = await attachments.get(attachment_id)
             if kept is not None and not await sessions.uses_attachment(kept.id):
                 await attachments.delete(kept)
         except Exception:
-            logger.warning("Could not discard source %s of path %s", source.source_id, record.id)
+            logger.warning("Could not discard attachment %s of path %s", attachment_id, path_id)
