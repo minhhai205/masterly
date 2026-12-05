@@ -52,7 +52,7 @@ export interface PathReview {
 }
 
 export interface NextStep {
-  action: "answer_pending" | "review" | "probe" | "teach" | "practice" | "assess" | "complete";
+  action: "answer_pending" | "review" | "teach" | "practice" | "assess" | "complete";
   module_name: string;
   knowledge_point_id: string;
   knowledge_point_name: string;
@@ -98,7 +98,6 @@ export interface LearnerProfile {
   target_level: string;
   time_budget: string;
   preferences: string;
-  teaching_strategy: "probe_first" | "teach_first";
   notes: string;
 }
 

@@ -11,19 +11,13 @@ import type { LearnerProfile } from "@/features/learning/api";
  */
 export function ProfileCard({ profile }: { profile: LearnerProfile | null }) {
   const { t } = useTranslation();
-  const teaching = [
-    profile?.preferences?.trim(),
-    profile?.teaching_strategy === "teach_first" ? t("Teach before checking") : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const rows: [string, string][] = profile
     ? (
         [
           [t("Already knows"), profile.prior_knowledge],
           [t("Wants to reach"), profile.target_level],
           [t("Time available"), profile.time_budget],
-          [t("How to teach it"), teaching],
+          [t("How to teach it"), profile.preferences],
           [t("Other"), profile.notes],
         ] as [string, string][]
       ).filter(([, value]) => value?.trim())

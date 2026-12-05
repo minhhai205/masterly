@@ -61,7 +61,7 @@ còn lại nằm trong `state`:
 |---|---|
 | `name` | Tên hiển thị; trống thì lấy tên phần đầu tiên, rồi vế đầu của mục tiêu |
 | `emoji` | Biểu tượng của lộ trình |
-| `learner_profile` | Đã biết gì, muốn tới đâu, thời gian có, cách học ưa thích, dạy trước hay kiểm tra trước, ghi chú; trống nghĩa là chưa hỏi |
+| `learner_profile` | Đã biết gì, muốn tới đâu, thời gian có, cách học ưa thích, ghi chú; trống nghĩa là chưa hỏi |
 | `sources` | Nguồn của lộ trình theo thứ tự chọn: mục tiêu (luôn đứng đầu), tệp tải lên, kho tài liệu (cả kho hay một tài liệu trong kho), cuộc trò chuyện cũ; mỗi nguồn có mã, tên và mã đính kèm hay mã kho chứa nội dung. Chừa sẵn ghi chép |
 | `modules` | Các phần theo thứ tự; mỗi phần có tên, câu "học xong làm được gì" và các điểm kiến thức |
 | `mastery_levels` | Độ chính xác có trọng số theo thời gian của mỗi điểm đã được hỏi |
@@ -153,8 +153,8 @@ Một lượt lập dàn ý:
 5. Gia sư gọi xem lộ trình trước tiên. Hồ sơ còn trống thì đọc nguồn, hỏi bằng thẻ hỏi lại,
    ghi hồ sơ; rồi dựng dàn ý, giải thích từng phần và sửa theo ý người học tới khi xong.
 
-Bước tiếp theo: điểm đầu tiên theo thứ tự dàn ý chưa nắm vững. Điểm mới thì kiểm tra trước,
-hoặc dạy trước nếu hồ sơ chọn vậy; điểm đã hỏi mà chưa đạt thì luyện tiếp (ghi nhớ, quy
+Bước tiếp theo: điểm đầu tiên theo thứ tự dàn ý chưa nắm vững. Điểm mới thì dạy trước rồi
+mới kiểm tra; điểm đã hỏi mà chưa đạt thì luyện tiếp (ghi nhớ, quy
 trình) hoặc kiểm bằng tự giải thích (khái niệm, thiết kế). Hết điểm thì hoàn thành.
 
 ## 6. Quyết định thiết kế
@@ -177,6 +177,12 @@ Dữ liệu và mã:
   làm lệch vị trí đang học.
 - **Quan hệ giữa các điểm chỉ để mô tả.** Điểm tiên quyết không quyết định thứ tự học; thứ
   tự dàn ý mới quyết định. Chúng chỉ phải hợp lệ.
+- **Điểm mới luôn dạy trước rồi mới kiểm tra.** Kiểm tra trước một điểm chưa học thì người
+  mới chỉ bị hỏi điều mình chưa biết. Những gì đã biết người học nói ngay ở câu hỏi đầu, nên
+  hồ sơ không còn lựa chọn thứ tự này; điểm đã biết thì hoãn được.
+- **Hỏi cách dạy kèm ví dụ.** Gia sư hỏi theo ý "Bạn muốn mình dạy theo kiểu nào, như đi từ
+  ví dụ trước hay lý thuyết trước, giải thích kỹ hay ngắn gọn?". Hỏi mở hoàn toàn thì người
+  mới không biết trả lời gì.
 - **Hồ sơ người học được gộp, không ghi đè.** Một câu trả lời mới chỉ đổi đúng trường đó.
   Mỗi trường tối đa 600 ký tự vì cả hồ sơ đi vào mọi lượt của gia sư.
 

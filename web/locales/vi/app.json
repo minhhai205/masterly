@@ -225,7 +225,6 @@
   "Password": "Mật khẩu",
   "Personal": "Cá nhân",
   "Pick one or more": "Chọn một hoặc nhiều",
-  "Please tutor me on {{name}}. Start with a quick check of what I already know, then guide me step by step.": "Hãy dạy tôi {{name}}. Bắt đầu bằng một câu kiểm tra nhanh xem tôi đã biết gì, rồi hướng dẫn tôi từng bước.",
   "Predicts the line you are likely to type next.": "Đoán trước câu bạn có thể gõ tiếp.",
   "Previous version": "Bản trước",
   "Provider URL": "Địa chỉ nhà cung cấp",
@@ -300,7 +299,6 @@
   "Start a new conversation": "Bắt đầu cuộc trò chuyện mới",
   "Start over": "Học lại từ đầu",
   "Start this path over?": "Học lại lộ trình từ đầu?",
-  "Start with a quick check: if you already know it, you move on.": "Bắt đầu bằng một câu kiểm tra nhanh: nếu bạn đã biết thì đi tiếp.",
   "Starter suggestions": "Gợi ý mở đầu",
   "Starting over…": "Đang đặt lại…",
   "Stop answering": "Dừng trả lời",
@@ -646,7 +644,6 @@
   "Stopped setting the question aside": "Đã dừng bỏ câu hỏi",
   "Study mode": "Học",
   "Submit": "Gửi",
-  "Teach before checking": "Dạy trước rồi mới kiểm tra",
   "Teach me from intuition and one concrete example": "Dạy tôi từ trực giác và một ví dụ cụ thể",
   "Tell the tutor in a conversation if any of this has changed.": "Nếu có gì thay đổi, hãy nói với gia sư trong một cuộc trò chuyện.",
   "Tell the tutor what you want to learn. It asks what you already know and how much time you have, then designs the first outline with you.": "Hãy nói với gia sư bạn muốn học gì. Gia sư sẽ hỏi bạn đã biết gì, có bao nhiêu thời gian, rồi cùng bạn lập dàn ý đầu tiên.",
@@ -822,5 +819,6 @@
   "Could not be processed": "Không xử lý được",
   "Covered by the whole knowledge base": "Đã gồm trong cả kho",
   "Hide documents": "Ẩn tài liệu",
-  "The tutor searches a knowledge base rather than reading it whole.": "Gia sư tìm trong kho chứ không đọc hết cả kho."
+  "The tutor searches a knowledge base rather than reading it whole.": "Gia sư tìm trong kho chứ không đọc hết cả kho.",
+  "Please tutor me on {{name}}. Teach it to me first, then check that I understood.": "Hãy dạy tôi {{name}}. Giảng cho tôi trước, rồi kiểm tra xem tôi đã hiểu chưa."
 }

@@ -37,7 +37,7 @@ PostgreSQL: learning_paths (state), assessments
 | Bảng | Nút chuyển Dàn ý / Bảng; mỗi phần một cột, mỗi điểm một thẻ (tên, trạng thái, loại, mức nắm vững, lần ôn tới); thẻ mở chi tiết điểm kèm nút Học điểm này |
 | Học điểm này | Mở cuộc trò chuyện mới ở chế độ Học và tự gửi câu nhờ gia sư dạy điểm đó |
 | Kế hoạch ôn | Tên điểm mở chi tiết điểm đó trong dàn ý (chuyển về Dàn ý nếu đang xem Bảng) và cuộn tới |
-| Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: kiểm tra nhanh, học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
+| Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
 | Học lại từ đầu (lõi) | Xóa mức nắm vững, kết quả tự giải thích, trạng thái nhớ, hàng đợi ôn, điểm hoãn, câu hỏi đang chờ và mọi lần chấm; giữ dàn ý và mức ghi nhớ |
 | Nút Học lại từ đầu | Trên trang lộ trình khi đã có dàn ý; hỏi lại, báo rõ cái gì giữ, cái gì mất |
 

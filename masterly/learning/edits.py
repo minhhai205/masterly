@@ -47,7 +47,6 @@ LEARNER_PROFILE_FIELDS: tuple[str, ...] = (
     "target_level",
     "time_budget",
     "preferences",
-    "teaching_strategy",
     "notes",
 )
 
@@ -388,11 +387,6 @@ def record_learner_profile(state: PathState, fields: dict[str, str | None]) -> l
         for key, value in fields.items()
         if key in LEARNER_PROFILE_FIELDS and value is not None
     }
-    if "teaching_strategy" in cleaned and cleaned["teaching_strategy"] not in {
-        "probe_first",
-        "teach_first",
-    }:
-        raise ValueError("teaching_strategy must be probe_first or teach_first")
     profile = state.learner_profile or LearnerProfile()
     changed = [key for key, value in cleaned.items() if getattr(profile, key) != value]
     if changed:

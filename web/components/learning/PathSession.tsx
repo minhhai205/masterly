@@ -140,7 +140,7 @@ export function PathSession({
       .map((candidate) => candidate.name);
     if (opensIn === "study" && named.length) {
       return t(
-        "Please tutor me on {{name}}. Start with a quick check of what I already know, then guide me step by step.",
+        "Please tutor me on {{name}}. Teach it to me first, then check that I understood.",
         { name: named[0] },
       );
     }

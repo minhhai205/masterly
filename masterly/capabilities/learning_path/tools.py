@@ -371,17 +371,8 @@ class MasteryProfileTool(BaseTool):
                     name="preferences",
                     type="string",
                     description=(
-                        "How they want it taught: language, worked examples over "
-                        "prose, intuition before formalism."
-                    ),
-                    required=False,
-                ),
-                ToolParameter(
-                    name="teaching_strategy",
-                    type="string",
-                    description=(
-                        "Use 'teach_first' only when the learner explicitly asks to be taught "
-                        "before being quizzed; use 'probe_first' to restore the diagnostic default."
+                        "How they want it taught: examples or theory first, "
+                        "explained in depth or kept short."
                     ),
                     required=False,
                 ),
@@ -407,17 +398,10 @@ class MasteryProfileTool(BaseTool):
             return ToolResult(
                 content=(
                     "mastery_profile needs at least one of prior_knowledge, "
-                    "target_level, time_budget, preferences, teaching_strategy or notes — pass "
+                    "target_level, time_budget, preferences or notes — pass "
                     "what the learner actually told you."
                 ),
                 success=False,
-            )
-        if "teaching_strategy" in fields and fields["teaching_strategy"] not in {
-            "probe_first",
-            "teach_first",
-        }:
-            return ToolResult(
-                content="teaching_strategy must be probe_first or teach_first.", success=False
             )
         from masterly.services.learning_paths import PathNotFound
 

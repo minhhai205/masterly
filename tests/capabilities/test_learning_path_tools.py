@@ -75,8 +75,6 @@ def test_a_new_path_asks_for_intake_and_a_first_draft(tutor):
         assert recorded["intake_needed"] is False
         refused, message = await _call(MasteryProfileTool(), path_id)
         assert not refused.success and "at least one" in message
-        refused, message = await _call(MasteryProfileTool(), path_id, teaching_strategy="later")
-        assert not refused.success
 
     tutor(scenario)
 
@@ -94,7 +92,7 @@ def test_building_reads_loose_shapes_and_keeps_the_name(tutor):
         assert second.knowledge_points[0].name == "Slope Of A Curve"
 
         _, status = await _call(MasteryStatusTool(), path_id)
-        assert status["status"] == "active" and status["next"]["action"] == "probe"
+        assert status["status"] == "active" and status["next"]["action"] == "teach"
         assert status["map"]["counts"]["total"] == 4
 
         _, appended = await _call(

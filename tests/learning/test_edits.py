@@ -137,11 +137,8 @@ def test_the_profile_is_merged_and_reports_what_changed():
         "time_budget",
     ]
     assert record_learner_profile(state, {"time_budget": "2 weeks", "notes": None, "x": "y"}) == []
-    assert record_learner_profile(state, {"teaching_strategy": "teach_first"}) == ["teaching_strategy"]
-    profile = state.learner_profile
-    assert profile.prior_knowledge == "Some algebra" and profile.teaching_strategy == "teach_first"
-    with pytest.raises(ValueError, match="teaching_strategy"):
-        record_learner_profile(state, {"teaching_strategy": "random"})
+    assert record_learner_profile(state, {"teaching_strategy": "teach_first"}) == []
+    assert state.learner_profile.prior_knowledge == "Some algebra"
     assert record_learner_profile(state, {"notes": "x" * 2000}) == ["notes"]
     assert len(state.learner_profile.notes) == 600
 

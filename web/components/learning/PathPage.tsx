@@ -43,7 +43,6 @@ import { usePath, usePathSessions } from "./usePath";
 
 /** Why the next step is what it is, by its kind. */
 const NEXT_REASONS: Record<string, string> = {
-  probe: "Start with a quick check: if you already know it, you move on.",
   teach: "Learn this knowledge point first, then check that it is understood.",
   practice: "Keep practising until you clear the mastery gate reliably.",
   assess: "Explain it in your own words; that is what clears this point.",

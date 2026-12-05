@@ -104,8 +104,6 @@ class LearnerProfile(BaseModel):
     time_budget: str = ""
     #: How they want it taught.
     preferences: str = ""
-    #: Ask before teaching a new point, or teach first.
-    teaching_strategy: Literal["probe_first", "teach_first"] = "probe_first"
     notes: str = ""
     updated_at: float = Field(default_factory=time.time)
 
@@ -116,7 +114,6 @@ class LearnerProfile(BaseModel):
                 self.target_level.strip(),
                 self.time_budget.strip(),
                 self.preferences.strip(),
-                self.teaching_strategy != "probe_first",
                 self.notes.strip(),
             )
         )
