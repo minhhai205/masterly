@@ -15,6 +15,7 @@ import { MAX_ATTACHMENTS } from "@/features/chat/attachments";
 import type { ModelChoice } from "@/features/chat/models";
 import type { useAttachments } from "@/features/chat/useAttachments";
 import { AttachMenu } from "./AttachMenu";
+import { KnowledgePicker } from "./KnowledgePicker";
 import { ModelPicker } from "./ModelPicker";
 import { PendingAttachments } from "./Attachments";
 
@@ -29,6 +30,9 @@ interface ComposerProps {
   attachments: ReturnType<typeof useAttachments>;
   model: ModelChoice | null;
   onModel: (model: ModelChoice | null) => void;
+  /** The knowledge bases searched; no `onKnowledge` where none can be (a path's conversation). */
+  knowledge?: string[];
+  onKnowledge?: (bases: string[]) => void;
   answering: boolean;
   /** The answer waits for the learner: what is sent answers it. */
   replying: boolean;
@@ -46,6 +50,8 @@ export function Composer({
   attachments,
   model,
   onModel,
+  knowledge,
+  onKnowledge,
   answering,
   replying,
   stopping,
@@ -136,6 +142,7 @@ export function Composer({
             onConversation={attachments.addConversation}
           />
         )}
+        {attaching && onKnowledge && <KnowledgePicker value={knowledge} onChange={onKnowledge} />}
         <div className="flex min-w-0 flex-1 justify-end">
           {!replying && <ModelPicker value={model} onChange={onModel} />}
         </div>

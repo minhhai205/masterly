@@ -11,11 +11,21 @@ interface FilesTabProps {
   documents: KnowledgeDocument[];
   onChanged: () => Promise<void>;
   onAdd: () => void;
+  /** Selected at first, shown at this page. */
+  openDocument?: string;
+  openPage?: number;
 }
 
 /** The documents on the left, the selected one on the right; on phones one at a time. */
-export function FilesTab({ base, documents, onChanged, onAdd }: FilesTabProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+export function FilesTab({
+  base,
+  documents,
+  onChanged,
+  onAdd,
+  openDocument,
+  openPage,
+}: FilesTabProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(openDocument ?? null);
   const [listCollapsed, setListCollapsed] = useState(false);
   const selected = documents.find((document) => document.id === selectedId) ?? null;
 
@@ -39,6 +49,7 @@ export function FilesTab({ base, documents, onChanged, onAdd }: FilesTabProps) {
         <DocumentPreview
           baseId={base.id}
           document={selected}
+          page={selected && selected.id === openDocument ? openPage : undefined}
           listCollapsed={listCollapsed}
           onToggleList={() => setListCollapsed((value) => !value)}
           onBack={() => setSelectedId(null)}

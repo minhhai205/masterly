@@ -381,6 +381,12 @@ export function ChatView({
         conversationId={id}
         model={conversation?.model ?? null}
         onModel={(model) => chat.setModel(id, model)}
+        knowledge={conversation?.knowledgeBases}
+        onKnowledge={
+          pathId || id.startsWith(`${NEW}:`)
+            ? undefined
+            : (bases) => chat.setKnowledge(id, bases)
+        }
         attachments={attachments}
         answering={Boolean(turn)}
         replying={asked}

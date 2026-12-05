@@ -15,9 +15,10 @@ liên quan; việc tìm theo nghĩa cần mô hình embedding của nhóm.
 
 ```text
 Web (Next.js)
-   │  REST /api/v1/knowledge-bases
-   ▼
+   │  REST /api/v1/knowledge-bases          │  /ws (lượt chat, kèm kho đã chọn)
+   ▼                                        ▼
 Backend (FastAPI)
+   ├─ Vòng trả lời của chat: công cụ tìm trong kho, liệt kê tài liệu
    ├─ Router kho tài liệu: kho, thư mục, tải lên, tải về, thử lại, xóa, xử lý lại
    ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
    └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
@@ -40,6 +41,8 @@ Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 | Lấy ảnh | Lấy hình trong PDF, Word, PowerPoint, vẽ trang scan thành ảnh, thu nhỏ ảnh tải lên, trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
 | Đọc ảnh | Gửi từng ảnh cho mô hình chat của nhóm để mô tả hình hoặc chép chữ |
 | Cắt đoạn | Chia chữ thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
+| Tìm | Tìm các đoạn của một kho theo nghĩa và theo từ khóa, gộp hai bảng xếp hạng |
+| Công cụ của gia sư | Tìm trong kho (đoạn đánh số để dẫn nguồn), liệt kê tài liệu của kho |
 | Router kho tài liệu | Các thao tác của người học; mỗi từ chối có mã lỗi để trang dịch |
 
 ## 3. Kho và kho mặc định
@@ -171,7 +174,67 @@ chữ còn lại.
 - Cách xử lý tự viết trên PostgreSQL, không dùng thư viện xử lý tài liệu riêng: dữ liệu nằm theo
   tài khoản cùng các bảng khác, xóa tài liệu là xóa luôn đoạn, và không thêm phụ thuộc nặng.
 
-## 9. Trang Tài liệu
+## 9. Tìm trong kho khi trò chuyện
+
+Mỗi cuộc trò chuyện chọn những kho gia sư được tìm. Gia sư tự quyết khi nào tìm, tìm gì,
+tìm ở kho nào, như với tìm web, rồi dẫn nguồn bằng số.
+
+Chọn kho:
+
+- Ô chọn kho nằm ở khung soạn tin, cạnh nút đính kèm, chọn được nhiều kho (tối đa năm) hoặc
+  không kho nào. Cuộc trò chuyện mới có sẵn kho mặc định của không gian học, nên người học
+  tải tài liệu lên rồi hỏi ngay được, không phải nhớ bật.
+- Lựa chọn lưu theo cuộc trò chuyện và giữ cho các câu hỏi sau, như mô hình đã chọn: kho là
+  phạm vi của cả cuộc trò chuyện, không phải thứ đính kèm cho một câu hỏi.
+- Cuộc trò chuyện chưa từng chọn thì dùng kho mặc định. Kho bị xóa thì tự rời khỏi lựa chọn;
+  kho của tài khoản khác không bao giờ được nhận.
+- Cuộc trò chuyện của lộ trình không có ô này; nguồn của lộ trình là phần riêng.
+
+Gia sư biết gì về kho đã chọn:
+
+- Lời dẫn của lượt có bản kê các kho đã chọn: tên, số tài liệu (bao nhiêu tìm được, bao nhiêu
+  đang xử lý hay lỗi) và tên hai mươi tài liệu đầu. Tìm kiếm chỉ trả về những đoạn khớp, nên
+  không trả lời được "kho có mấy tài liệu", "đã tải tệp X chưa"; bản kê trả lời những câu đó mà
+  không cần gọi công cụ.
+- Công cụ liệt kê tài liệu cho danh sách đầy đủ, lọc được theo tên (ví dụ chỉ các tệp PDF).
+- Không chọn kho nào thì gia sư không có hai công cụ này và lời dẫn không nhắc tới kho.
+
+Tìm một kho:
+
+| Bước | Việc |
+|---|---|
+| Theo nghĩa | Câu tìm qua mô hình embedding của nhóm, lấy các đoạn gần nhất (khoảng cách cosine) |
+| Theo từ khóa | Xếp các đoạn theo BM25 trên chính các đoạn của kho đó |
+| Gộp | Mỗi cách lấy gấp đôi số đoạn cần; gộp theo thứ hạng (reciprocal rank fusion), giữ năm đoạn đầu |
+
+- Hai cách bù nhau: theo nghĩa bắt được câu hỏi diễn đạt khác tài liệu, theo từ khóa bắt được
+  tên riêng, ký hiệu, thuật ngữ mà embedding hay bỏ qua. Gộp theo thứ hạng không cần đưa hai
+  loại điểm về cùng thang, và đoạn cả hai cách cùng tìm thấy lên đầu.
+- BM25 tính ngay trong PostgreSQL từ cột tìm theo từ khóa và số từ của mỗi đoạn: độ hiếm của
+  từ tính trên các đoạn của kho đang tìm. Không cần dựng và giữ một chỉ mục riêng ngoài cơ sở
+  dữ liệu, nên tài liệu vừa xử lý xong là tìm được ngay, xóa là hết.
+- Chỉ tìm tài liệu đã sẵn sàng. Kho làm bằng mô hình embedding khác mô hình của nhóm bây giờ
+  thì gia sư được báo là kho cần xử lý lại; dịch vụ embedding lỗi thì báo tìm không được, câu
+  trả lời vẫn tiếp tục.
+
+Dẫn nguồn:
+
+- Mỗi đoạn tìm được mang một số, dùng chung dãy số với nguồn web của cuộc trò chuyện; cùng một
+  trang của cùng tài liệu tìm lại vẫn giữ số cũ. Gia sư ghi số ngay sau câu dùng đoạn đó.
+- Nguồn ghi tên tệp và trang hoặc slide (ví dụ "tr. 3–4"). Bấm vào nguồn mở trang Tài liệu ở
+  đúng tài liệu; PDF mở tới đúng trang.
+- Bước tìm hiện trong câu trả lời ("Đã tìm … trong tài liệu", số kết quả), mở ra xem các nguồn.
+
+Hình khi tìm trúng:
+
+- Đoạn là mô tả của một hình (hoặc một tệp ảnh) và mô hình chat đọc được ảnh thì kèm luôn ảnh
+  đó, tối đa hai ảnh một lần tìm, để gia sư nhìn hình thật thay vì chỉ đọc lời mô tả.
+- Ảnh chỉ đi kèm lượt gọi mô hình, không lưu vào lịch sử trò chuyện, nên không hiện thành tin
+  nhắn của người học và không làm phình các lượt sau.
+- Mô hình không đọc được ảnh thì gia sư được dặn chỉ dựa vào lời mô tả, không nói là đã nhìn
+  thấy hình.
+
+## 10. Trang Tài liệu
 
 Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, kho mặc định có dấu sao,
 số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
@@ -213,7 +276,7 @@ Một kho có ba thẻ:
 - Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
   xóa trên mỗi dòng luôn hiện vì không có di chuột.
 
-## 10. Đã kiểm
+## 11. Đã kiểm
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
@@ -240,3 +303,15 @@ Một kho có ba thẻ:
 - Thử trên trình duyệt với mô hình chat giả: tải lên cùng lúc PDF scan hai trang, tệp Word có hình
   và một ảnh PNG; cả ba sẵn sàng, đoạn lưu đúng trang và ảnh nguồn; xem trước ảnh. Chưa đo thời
   gian và chi phí với mô hình thật.
+- Kiểm thử tìm (cơ sở dữ liệu thật, embedding giả): BM25 khớp với phép tính tay; theo nghĩa xếp
+  đúng theo cosine; gộp thứ hạng đưa đoạn cả hai cùng thấy lên đầu; chỉ tìm tài liệu sẵn sàng
+  của kho mình; mô hình embedding khác hay lỗi thì báo.
+- Kiểm thử công cụ: đoạn đánh số kèm trang, số cũ được giữ; tên kho sai thì nêu các kho đã chọn;
+  ảnh chỉ gửi cho mô hình đọc được ảnh, tối đa hai; liệt kê và lọc tài liệu; bản kê trong lời
+  dẫn; ảnh chèn sau lô kết quả công cụ mà không vào lịch sử.
+- Kiểm thử lượt chat: cuộc mới dùng kho mặc định; chọn kho thì nhớ cho câu sau; kho của tài khoản
+  khác bị bỏ; không chọn kho thì không có công cụ; kho bị xóa tự rời.
+- Thử trên trình duyệt với mô hình giả: ô chọn kho có sẵn kho mặc định; gia sư tìm, bước tìm và
+  nguồn hiện tên tệp, trang; bấm nguồn mở đúng PDF ở đúng trang; bỏ chọn kho được nhớ sau khi
+  tải lại; nền tối, tiếng Anh, điện thoại. Chưa thử với mô hình thật (gia sư có tự tìm và dẫn
+  số đúng chỗ không), chưa thử gửi hình cho mô hình đọc được ảnh.

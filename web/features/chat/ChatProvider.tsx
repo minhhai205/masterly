@@ -49,6 +49,13 @@ function pathOf(id: string): string | null {
   return id.startsWith(`${NEW}:`) ? id.slice(NEW.length + 1) : null;
 }
 
+/** The knowledge bases to send: only once the conversation chose. */
+function chosenKnowledge(conversation: Conversation): { knowledge_bases?: string[] } {
+  return conversation.knowledgeBases === undefined || conversation.pathId
+    ? {}
+    : { knowledge_bases: conversation.knowledgeBases };
+}
+
 /** A question sent and not yet confirmed by the server. */
 interface Pending {
   temporaryId: number;
@@ -90,6 +97,8 @@ interface ChatContextValue {
   regenerate: (id: string) => boolean;
   /** Answer the next questions with this model; null for the group's default. */
   setModel: (id: string, model: ModelChoice | null) => void;
+  /** Search these knowledge bases for the next questions. */
+  setKnowledge: (id: string, bases: string[]) => void;
   /** What a conversation on a path is doing, as saved or as a new one opens. */
   setLearningMode: (id: string, mode: string) => void;
   stop: (id: string) => void;
@@ -337,6 +346,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         content,
         attachments: attachments.map((attachment) => attachment.id),
         model: conversation.model,
+        ...chosenKnowledge(conversation),
         ...(card?.answer !== undefined
           ? { mastery_answer: { question_id: card.questionId, text: card.answer } }
           : card
@@ -366,8 +376,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const conversation = latest.current[id];
     if (!conversation || conversation.turn || pending.current[id]) return false;
     const { model } = conversation;
-    return socket.current?.send({ type: "regenerate", session_id: id, model }) ?? false;
+    return (
+      socket.current?.send({
+        type: "regenerate",
+        session_id: id,
+        model,
+        ...chosenKnowledge(conversation),
+      }) ?? false
+    );
   }, []);
+
+  const setKnowledge = useCallback(
+    (id: string, knowledgeBases: string[]) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
+      update(id, { ...conversation, knowledgeBases });
+    },
+    [update],
+  );
 
   const setModel = useCallback(
     (id: string, model: ModelChoice | null) => {
@@ -482,6 +507,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       setModel,
+      setKnowledge,
       setLearningMode,
       stop,
       reply,
@@ -502,6 +528,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ask,
       regenerate,
       setModel,
+      setKnowledge,
       setLearningMode,
       stop,
       reply,

@@ -32,6 +32,8 @@ const MAX_PREVIEW_CHARS = 400_000;
 interface DocumentPreviewProps {
   baseId: string;
   document: KnowledgeDocument | null;
+  /** The page a PDF opens at. */
+  page?: number;
   listCollapsed: boolean;
   onToggleList: () => void;
   /** On phones, back to the list. */
@@ -42,6 +44,7 @@ interface DocumentPreviewProps {
 export function DocumentPreview({
   baseId,
   document,
+  page,
   listCollapsed,
   onToggleList,
   onBack,
@@ -142,13 +145,21 @@ export function DocumentPreview({
         </Tooltip>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        <PreviewBody key={document.id} baseId={baseId} document={document} />
+        <PreviewBody key={document.id} baseId={baseId} document={document} page={page} />
       </div>
     </div>
   );
 }
 
-function PreviewBody({ baseId, document }: { baseId: string; document: KnowledgeDocument }) {
+function PreviewBody({
+  baseId,
+  document,
+  page,
+}: {
+  baseId: string;
+  document: KnowledgeDocument;
+  page?: number;
+}) {
   const { t } = useTranslation();
   const ext = extensionOf(document.name);
   const url = documentFileUrl(baseId, document.id, true);
@@ -172,7 +183,13 @@ function PreviewBody({ baseId, document }: { baseId: string; document: Knowledge
   }, [isText, url]);
 
   if (ext === "pdf") {
-    return <iframe src={url} title={document.name} className="h-full w-full border-0 bg-white" />;
+    return (
+      <iframe
+        src={page ? `${url}#page=${page}` : url}
+        title={document.name}
+        className="h-full w-full border-0 bg-white"
+      />
+    );
   }
   if (isImage) {
     return (

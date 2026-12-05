@@ -62,6 +62,8 @@ export interface Conversation {
   model: ModelChoice | null;
   /** The chosen model was gone when the last question was asked. */
   modelReset?: boolean;
+  /** The knowledge bases it searches; undefined until chosen (the default one). */
+  knowledgeBases?: string[];
   /** The learning path the conversation belongs to; its tutor answers it. */
   pathId?: string | null;
   /** On a path: what the conversation is doing (outline, study, review). */

@@ -118,6 +118,8 @@ class _Execution:
     attachments: list[AttachmentRecord]
     attachment_store: AttachmentStore
     model: _ModelChoice
+    # The knowledge bases the turn searches, by id; None for a learning path's.
+    knowledge_bases: list[str] | None = None
     #: The question card this message answers (``question_id``, ``text``) or declines.
     card_answer: dict[str, str] | None = None
     card_skip: dict[str, str] | None = None
@@ -232,6 +234,7 @@ class TurnRuntime:
         learning_mode: str | None = None,
         attachments: list[str] | None = None,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
+        knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
     ) -> dict[str, Any]:
@@ -283,6 +286,7 @@ class TurnRuntime:
             raise
         try:
             choice = await self._choose_model(store, session, model)
+            searched = await self._choose_knowledge(store, session, knowledge_bases)
             question_id = await store.add_message(
                 sid,
                 "user",
@@ -310,6 +314,7 @@ class TurnRuntime:
             records,
             choice,
             session,
+            knowledge_bases=searched,
             card_answer=card_answer,
             card_skip=card_skip,
         )
@@ -363,8 +368,37 @@ class TurnRuntime:
             await store.update_session_preferences(session["id"], {"llm_selection": stored})
         return _ModelChoice(selection, name, gone)
 
+    @staticmethod
+    async def _choose_knowledge(
+        store: ChatStore, session: dict[str, Any], wanted: list[str] | _Unchanged
+    ) -> list[str] | None:
+        """The knowledge bases the conversation searches, remembered for its next questions.
+
+        One it never chose searches the workspace's default base; bases since
+        deleted drop out. A learning path's conversation keeps none (None).
+        """
+        if session.get("path_id"):
+            return None
+        from masterly.multi_user.context import get_current_user
+        from masterly.services.knowledge.chat import PREFERENCE, chosen_ids, resolve_bases
+        from masterly.services.knowledge.processing import store_for
+
+        kept = chosen_ids(session.get("preferences"))
+        asked = kept if isinstance(wanted, _Unchanged) else list(wanted)
+        bases = await resolve_bases(
+            store_for(get_current_user()), session.get("workspace_id"), asked
+        )
+        ids = [base.id for base in bases]
+        if not isinstance(wanted, _Unchanged) and ids != kept:
+            await store.update_session_preferences(session["id"], {PREFERENCE: ids})
+        return ids
+
     async def regenerate(
-        self, session_id: str, *, model: dict[str, str] | None | _Unchanged = _UNCHANGED
+        self,
+        session_id: str,
+        *,
+        model: dict[str, str] | None | _Unchanged = _UNCHANGED,
+        knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
     ) -> dict[str, Any]:
         """Answer the conversation's last question again.
 
@@ -386,6 +420,7 @@ class TurnRuntime:
         turn = await self._begin(store, session_id, capability)
         try:
             choice = await self._choose_model(store, session, model)
+            searched = await self._choose_knowledge(store, session, knowledge_bases)
         except Exception:
             await store.transition_turn(
                 turn["id"], "failed", error="The turn could not be started.", retryable=True
@@ -400,6 +435,7 @@ class TurnRuntime:
             _records(question["attachments"]),
             choice,
             session,
+            knowledge_bases=searched,
         )
         return turn
 
@@ -425,6 +461,7 @@ class TurnRuntime:
         model: _ModelChoice,
         session: dict[str, Any],
         *,
+        knowledge_bases: list[str] | None = None,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
     ) -> None:
@@ -446,6 +483,7 @@ class TurnRuntime:
             attachments=attachments,
             attachment_store=get_attachment_store(),
             model=model,
+            knowledge_bases=None if path_id else knowledge_bases,
             card_answer=card_answer if path_id else None,
             card_skip=card_skip if path_id else None,
         )
@@ -571,6 +609,7 @@ class TurnRuntime:
             context.runtime.model_history = history.model_history
             context.runtime.previous_model_turn = history.previous_model_turn
         await self._put_attachments(execution, context, llm_config.binding)
+        await self._put_knowledge(execution, context, llm_config)
         await self._settle_card(execution, context)
 
         async for event in run_turn(context):
@@ -749,6 +788,33 @@ class TurnRuntime:
                 context.runtime.model_history, anthropic=is_anthropic_binding(binding)
             )
         context.attachments = await shelf.images(execution.attachments, shown)
+
+    @staticmethod
+    async def _put_knowledge(execution: _Execution, context: UnifiedContext, llm_config) -> None:
+        """Give the turn the knowledge bases its conversation searches."""
+        if not execution.knowledge_bases:
+            return
+        from masterly.multi_user.context import get_current_user
+        from masterly.services.knowledge.chat import load_knowledge
+        from masterly.services.knowledge.processing import store_for
+        from masterly.services.llm.capabilities import supports_vision
+
+        store = store_for(get_current_user())
+        bases = [
+            base
+            for base_id in execution.knowledge_bases
+            if (base := await store.get_base(base_id)) is not None
+        ]
+        binding = getattr(llm_config, "binding", None) or ""
+        knowledge = await load_knowledge(
+            store,
+            bases,
+            vision=supports_vision(binding, getattr(llm_config, "model", None)),
+            anthropic=is_anthropic_binding(binding),
+        )
+        if knowledge is not None:
+            context.runtime.knowledge = knowledge
+            context.knowledge_manifest = knowledge.inventory()
 
     async def _wait_for_reply(self, execution: _Execution) -> dict[str, Any]:
         """Hold the turn until the learner answers, or stops it."""

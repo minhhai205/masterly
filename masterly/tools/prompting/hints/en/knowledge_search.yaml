@@ -1,0 +1,4 @@
+short_description: "Search a knowledge base the learner chose, with numbered passages (document, page) to cite."
+when_to_use: "The question is likely covered by the learner's own documents: definitions, formulas, explanations, exercises, what a course or a teacher said. Search before answering from general knowledge or the web, and cite the passages you use."
+input_format: "{\"query\": \"what to look for, in the documents' language\", \"knowledge_base\": \"one of the chosen knowledge base names\"}"
+guideline: "To consult several knowledge bases, call once per knowledge base in the same round. If the passages miss, search again with other words before giving up; if the documents do not cover the question, say so and answer from general knowledge."

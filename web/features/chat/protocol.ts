@@ -18,11 +18,18 @@ export type Command =
       attachments?: string[];
       /** Null for the group's default. */
       model: ModelChoice | null;
+      /** The knowledge bases to search from now on; left out keeps the conversation's. */
+      knowledge_bases?: string[];
       /** The question card this message answers, or declines. */
       mastery_answer?: { question_id: string; text: string };
       mastery_skip?: { question_id: string };
     }
-  | { type: "regenerate"; session_id: string; model: ModelChoice | null }
+  | {
+      type: "regenerate";
+      session_id: string;
+      model: ModelChoice | null;
+      knowledge_bases?: string[];
+    }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
   | { type: "cancel_turn"; turn_id: string; command_id: string }
   | {
@@ -66,6 +73,8 @@ export interface EventMetadata {
     unavailable?: string;
     ask_user?: AskCard;
     attachment?: string;
+    /** On the knowledge tools: the base searched or listed. */
+    knowledge_base?: string;
     mastery_question?: MasteryQuestion;
     mastery_grade?: { result?: GradeResult };
     mastery_skip_question?: { skipped?: boolean; question_id?: string };
@@ -119,11 +128,18 @@ export interface GradeResult {
   explanation: string;
 }
 
-/** A web page an answer can cite as `[number]`. */
+/** A web page, or a page of the learner's document, an answer can cite as `[number]`. */
 export interface Source {
   number: number;
+  /** A web address, or a documents page of the app (`/documents/...`). */
   url: string;
   title: string;
+  type?: "web" | "document";
+  /** Of a document: where the passage is. */
+  page?: number;
+  page_end?: number;
+  slide?: number;
+  slide_end?: number;
 }
 
 /** One step of a turn, numbered by `seq` within it. */
