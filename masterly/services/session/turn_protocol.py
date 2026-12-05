@@ -18,6 +18,9 @@ PROTOCOL_VERSION: Literal["1.0"] = "1.0"
 MAX_MESSAGE_CHARS = 100_000
 MAX_REPLY_CHARS = 4000
 MAX_ATTACHMENTS = 10
+# Knowledge bases one conversation searches at once.
+MAX_KNOWLEDGE_BASES = 5
+_UUID = "^[0-9a-fA-F-]{32,36}$"
 
 
 class _Command(BaseModel):
@@ -39,10 +42,19 @@ class _Asks(_Command):
     # The model to answer with, from now on: null is the group's default, and
     # left out is whatever the conversation already uses.
     model: ModelChoice | None = None
+    # The knowledge bases to search, from now on: left out is what the
+    # conversation already searches; empty is none.
+    knowledge_bases: list[Annotated[str, Field(pattern=_UUID)]] = Field(
+        default_factory=list, max_length=MAX_KNOWLEDGE_BASES
+    )
 
     @property
     def chooses_model(self) -> bool:
         return "model" in self.model_fields_set
+
+    @property
+    def chooses_knowledge(self) -> bool:
+        return "knowledge_bases" in self.model_fields_set
 
 
 class CardAnswer(BaseModel):

@@ -1,0 +1,184 @@
+"""The knowledge bases a conversation searches.
+
+A conversation keeps the bases the learner chose (``sessions.preferences``);
+a new one starts with the workspace's default base. For a turn they become a
+``ChatKnowledge``: the bases the tools may search, and an inventory of their
+documents for the system prompt, since a search can say what the documents
+say but not how many there are or whether one is there.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import fnmatch
+from typing import Any
+
+from .store import BaseRecord, DocumentRecord, KnowledgeStore
+
+# Documents the system prompt names per base; the tool lists the rest.
+INVENTORY_LIMIT = 20
+LIST_LIMIT = 200
+MAX_LIST_LIMIT = 1000
+# Bases one conversation can search at once.
+MAX_BASES = 5
+PREFERENCE = "knowledge_bases"
+
+
+@dataclass
+class ChatKnowledge:
+    """What one turn may search: the store, the chosen bases and their documents."""
+
+    store: KnowledgeStore
+    bases: list[BaseRecord]
+    documents: dict[str, list[DocumentRecord]] = field(default_factory=dict)
+    # The answering model reads images, and takes them Anthropic's way.
+    vision: bool = False
+    anthropic: bool = False
+
+    def find(self, name: str) -> BaseRecord | None:
+        """A chosen base by the name the model uses (case and spacing ignored)."""
+        wanted = " ".join(str(name or "").split()).casefold()
+        for base in self.bases:
+            if base.name.casefold() == wanted or base.id == str(name or "").strip():
+                return base
+        return None
+
+    def names(self) -> str:
+        return ", ".join(f'"{base.name}"' for base in self.bases)
+
+    def inventory(self) -> str:
+        """The system prompt's account of the chosen bases."""
+        lines = [
+            "[Knowledge bases]",
+            "The learner chose these knowledge bases for this conversation. Search them with "
+            "knowledge_search; its knowledge_base argument is one of these names.",
+        ]
+        for base in self.bases:
+            documents = self.documents.get(base.id, [])
+            lines.append(f'- "{base.name}": {_counts(documents)}')
+            shown = documents[:INVENTORY_LIMIT]
+            if shown:
+                names = "; ".join(_path(document) for document in shown)
+                more = len(documents) - len(shown)
+                tail = f" (and {more} more: knowledge_files lists them all)" if more else ""
+                lines.append(f"  {names}{tail}")
+        lines.append(
+            "Answer how many documents a base holds, what they are called and whether one "
+            "is there from this list or knowledge_files, never from search results: a search "
+            "shows only the passages it matched."
+        )
+        return "\n".join(lines)
+
+
+def _path(document: DocumentRecord) -> str:
+    return f"{document.folder}/{document.file_name}" if document.folder else document.file_name
+
+
+def _counts(documents: list[DocumentRecord]) -> str:
+    if not documents:
+        return "no documents yet"
+    ready = sum(document.status == "ready" for document in documents)
+    parts = [f"{len(documents)} document{'s' if len(documents) != 1 else ''}"]
+    if ready != len(documents):
+        processing = sum(document.status == "processing" for document in documents)
+        failed = sum(document.status == "failed" for document in documents)
+        detail = [f"{ready} searchable"]
+        if processing:
+            detail.append(f"{processing} still being processed")
+        if failed:
+            detail.append(f"{failed} failed to process")
+        parts.append(f"({', '.join(detail)})")
+    return " ".join(parts)
+
+
+def list_files(
+    documents: list[DocumentRecord], *, pattern: str = "", limit: Any = None
+) -> tuple[list[DocumentRecord], int]:
+    """The documents whose name matches *pattern* (a glob or a part of the name), and how many."""
+    try:
+        wanted = int(limit)
+    except (TypeError, ValueError):
+        wanted = LIST_LIMIT
+    wanted = LIST_LIMIT if wanted <= 0 else min(wanted, MAX_LIST_LIMIT)
+    pattern = pattern.strip().casefold()
+    if pattern:
+        glob = any(mark in pattern for mark in "*?[")
+        documents = [
+            document
+            for document in documents
+            if (
+                fnmatch.fnmatchcase(_path(document).casefold(), pattern)
+                or fnmatch.fnmatchcase(document.file_name.casefold(), pattern)
+                if glob
+                else pattern in _path(document).casefold()
+            )
+        ]
+    return documents[:wanted], len(documents)
+
+
+def report(base: BaseRecord, documents: list[DocumentRecord], *, pattern: str, limit: Any) -> str:
+    """The knowledge_files tool's answer for one base."""
+    if not documents:
+        return f'Knowledge base "{base.name}" holds no documents.'
+    shown, matched = list_files(documents, pattern=pattern, limit=limit)
+    lines = [f'Knowledge base "{base.name}": {_counts(documents)}.']
+    if pattern:
+        if not matched:
+            lines.append(f'No document name matches "{pattern}".')
+            return "\n".join(lines)
+        lines.append(f'Matching "{pattern}": {matched}.')
+    if matched > len(shown):
+        lines.append(
+            f"Showing the first {len(shown)}; {matched - len(shown)} more not listed "
+            "(narrow with pattern, or raise limit)."
+        )
+    for index, document in enumerate(shown, 1):
+        status = "" if document.status == "ready" else f" [{document.status}]"
+        lines.append(f"{index}. {_path(document)}{status}")
+    return "\n".join(lines)
+
+
+def chosen_ids(preferences: dict[str, Any] | None) -> list[str] | None:
+    """The bases a conversation keeps, or None when it never chose."""
+    value = (preferences or {}).get(PREFERENCE)
+    if not isinstance(value, list):
+        return None
+    return [str(item) for item in value if isinstance(item, str)][:MAX_BASES]
+
+
+async def resolve_bases(
+    store: KnowledgeStore, workspace_id: str | None, wanted: list[str] | None
+) -> list[BaseRecord]:
+    """The workspace's bases among *wanted*, in its order; its default base when *wanted* is None."""
+    try:
+        bases = await store.list_bases(workspace_id)
+    except LookupError:
+        return []
+    if wanted is None:
+        return [base for base in bases if base.is_default][:1]
+    keep = set(wanted)
+    return [base for base in bases if base.id in keep][:MAX_BASES]
+
+
+async def load_knowledge(
+    store: KnowledgeStore, bases: list[BaseRecord], *, vision: bool, anthropic: bool
+) -> ChatKnowledge | None:
+    """The turn's ``ChatKnowledge``; None when no base is chosen."""
+    if not bases:
+        return None
+    documents = {}
+    for base in bases:
+        documents[base.id] = await store.list_documents(base.id) or []
+    return ChatKnowledge(store, bases, documents, vision=vision, anthropic=anthropic)
+
+
+__all__ = [
+    "ChatKnowledge",
+    "MAX_BASES",
+    "PREFERENCE",
+    "chosen_ids",
+    "list_files",
+    "load_knowledge",
+    "report",
+    "resolve_bases",
+]
