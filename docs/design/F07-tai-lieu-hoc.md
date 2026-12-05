@@ -129,7 +129,47 @@ thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
 - Cách xử lý tự viết trên PostgreSQL, không dùng thư viện xử lý tài liệu riêng: dữ liệu nằm theo
   tài khoản cùng các bảng khác, xóa tài liệu là xóa luôn đoạn, và không thêm phụ thuộc nặng.
 
-## 8. Đã kiểm
+## 8. Trang Tài liệu
+
+Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, kho mặc định có dấu sao,
+số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
+kho. Tạo kho chỉ cần tên, tạo xong mở ngay kho đó để thêm tài liệu. Nhóm chưa có mô hình
+embedding thì trang báo trước, để người học biết vì sao tài liệu chưa dùng được.
+
+Một kho có ba thẻ:
+
+| Thẻ | Gồm |
+|---|---|
+| Tệp | Cây thư mục và tài liệu bên trái, bản xem trước bên phải |
+| Thêm tài liệu | Chọn hoặc kéo thả tệp, hoặc chọn cả thư mục; chọn thư mục đích; tải lên |
+| Cài đặt | Tổng quan (số tài liệu, mô hình embedding, số thư mục, ngày tạo); đặt làm mặc định; xử lý lại; xóa kho |
+
+- Mỗi tài liệu hiện trạng thái của riêng nó: đang chờ, đang đọc, đang chia đoạn, đang lập chỉ
+  mục kèm phần trăm, hoặc lỗi kèm lý do bằng lời và nút thử lại. Tài liệu sẵn sàng thì không
+  gắn nhãn, cho danh sách gọn.
+- Trong lúc còn tài liệu đang xử lý, trang hỏi lại kho mỗi hai giây; xử lý xong thì thôi hỏi.
+  Tiến độ chỉ đổi theo vài bước và mỗi nhóm đoạn embedding, nên hỏi lại là đủ, không cần giữ
+  một kết nối mở, và chạy được qua mọi lớp proxy.
+- Tệp được kiểm loại và dung lượng ngay khi chọn: tệp sẽ bị bỏ qua hiện lý do và không gửi đi.
+  Tải nhiều hơn 20 tệp thì trang chia thành nhiều lần gửi. Tệp máy chủ từ chối được liệt kê kèm
+  lý do; không tệp nào bị từ chối thì trang chuyển sang thẻ Tệp để người học theo dõi tiến độ.
+- Chọn cả thư mục thì đường dẫn của từng tệp trong thư mục được gửi kèm, nên cấu trúc thư mục
+  con giữ nguyên dưới thư mục đích.
+- Chuyển tài liệu hay thư mục bằng kéo thả vào thư mục (hoặc ra ngoài cùng), hoặc bằng menu
+  "Chuyển đến". Menu chỉ liệt kê những nơi chuyển được, không có chính thư mục đó và thư mục con
+  của nó. Xóa tài liệu cần xác nhận ngay trên dòng.
+- Xem trước PDF bằng trình xem PDF của trình duyệt; văn bản hiện nguyên dạng; Markdown hiện như
+  tin nhắn của gia sư (có công thức). Văn bản dài chỉ hiện phần đầu. Word, PowerPoint không có
+  bản xem trước, chỉ có nút tải về: dựng lại đúng bố cục của chúng cần thêm một bộ chuyển đổi
+  lớn, trong khi người học chỉ cần mở tệp trên máy. Mọi tài liệu đều tải về được.
+- Đổi mô hình embedding: đầu trang kho báo gia sư chưa tìm được trong kho cho đến khi xử lý lại,
+  kèm nút xử lý lại ngay đó.
+- Nút xóa của kho mặc định bị khóa; trang nói phải đặt kho khác làm mặc định trước. Xóa
+  kho cần xác nhận, nói rõ số tài liệu sẽ mất.
+- Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
+  xóa trên mỗi dòng luôn hiện vì không có di chuột.
+
+## 9. Đã kiểm
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
@@ -141,3 +181,8 @@ thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
   tải cả thư mục, đổi mô hình embedding, tài khoản khác.
 - Đọc và cắt đoạn ba PDF thật (40–61 trang, có một tài liệu tiếng Việt): mỗi tệp đọc dưới một
   giây, 46–110 đoạn, mỗi đoạn có trang.
+- Thử trên trình duyệt với mô hình embedding giả: tạo kho, tải lên ba tệp kèm hai tệp bị bỏ qua,
+  tiến độ rồi sẵn sàng; xem trước PDF, văn bản, Markdown; tạo thư mục lồng nhau, chuyển tài liệu
+  và thư mục qua menu; tệp hỏng báo lỗi, thử lại, xóa; đổi mô hình embedding rồi xử lý lại; đặt
+  mặc định, xóa kho; nền sáng, nền tối, tiếng Anh, màn hình điện thoại. Kéo thả chưa thử được tự
+  động.

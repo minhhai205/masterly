@@ -21,6 +21,16 @@ def app():
     return fastapi_app
 
 
+@pytest.fixture(autouse=True)
+def no_resume(monkeypatch):
+    """Documents other tests left processing are not taken up when the app starts here."""
+
+    async def none() -> int:
+        return 0
+
+    monkeypatch.setattr(processing, "resume_processing", none)
+
+
 @pytest.fixture
 def embedding(monkeypatch):
     state = {"key": "fake:model:3"}
@@ -87,6 +97,7 @@ def test_upload_process_preview_and_delete(app, needs_db, embedding):
         assert by_name["dao-ham.md"]["status"] == "ready" and by_name["dao-ham.md"]["folder"] == "Chương 1"
         assert by_name["hong.pdf"]["status"] == "failed" and by_name["hong.pdf"]["error"] == "unreadable"
         assert settled["base"]["folders"] == ["Chương 1"] and settled["base"]["ready"] == 1
+        assert settled["base"]["embedding_model"] == "fake:model:3"
 
         doc = by_name["dao-ham.md"]
         preview = client.get(f"{URL}/{base_id}/documents/{doc['id']}/file?preview=true")
