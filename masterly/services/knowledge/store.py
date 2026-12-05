@@ -1,0 +1,667 @@
+"""Knowledge bases on PostgreSQL, their originals in the file store.
+
+Every read and write is limited to the account's own workspaces. Each workspace
+has one default knowledge base, made the first time its knowledge bases are
+listed; it cannot be deleted, only replaced as the default. A document is one
+row of ``documents`` and, once processed, rows of ``chunks``; its original sits
+in the file store under the account's prefix.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+import re
+from typing import Any
+import unicodedata
+import uuid
+
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from masterly.db import get_session_factory
+from masterly.db.models import Chunk, Document, KnowledgeBase, Workspace
+from masterly.services.attachments.store import clean_name, max_upload_bytes
+from masterly.storage import FileStorage, get_storage
+
+# What a knowledge base takes, by extension.
+DOCUMENT_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "markdown": "text/markdown; charset=utf-8",
+}
+DEFAULT_NAMES = {"vi": "Tài liệu của tôi", "en": "My documents"}
+MAX_NAME = 100
+MAX_FOLDER_DEPTH = 5
+MAX_FOLDERS = 500
+
+
+class KnowledgeError(ValueError):
+    """A refused change; ``code`` is what the page translates."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class BaseRecord:
+    id: str
+    workspace_id: str
+    name: str
+    is_default: bool
+    embedding_model: str
+    folders: list[str]
+    created_at: float
+    documents: int = 0
+    ready: int = 0
+    processing: int = 0
+    failed: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "workspace_id": self.workspace_id,
+            "name": self.name,
+            "is_default": self.is_default,
+            "folders": self.folders,
+            "created_at": self.created_at,
+            "documents": self.documents,
+            "ready": self.ready,
+            "processing": self.processing,
+            "failed": self.failed,
+        }
+
+
+@dataclass(frozen=True)
+class DocumentRecord:
+    id: str
+    knowledge_base_id: str
+    folder: str
+    file_name: str
+    storage_key: str
+    size: int
+    status: str
+    stage: str
+    progress: int
+    pages: int
+    error: str
+    created_at: float
+    updated_at: float
+
+    @property
+    def ext(self) -> str:
+        return extension(self.file_name)
+
+    @property
+    def mime(self) -> str:
+        return DOCUMENT_TYPES.get(self.ext, "application/octet-stream")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "knowledge_base_id": self.knowledge_base_id,
+            "folder": self.folder,
+            "name": self.file_name,
+            "size": self.size,
+            "status": self.status,
+            "stage": self.stage,
+            "progress": self.progress,
+            "pages": self.pages,
+            "error": self.error,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+def _uuid(value: Any) -> uuid.UUID | None:
+    try:
+        return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _epoch(value: datetime | None) -> float:
+    return value.timestamp() if value is not None else 0.0
+
+
+def extension(name: str) -> str:
+    return name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
+
+def clean_folder(path: str) -> str:
+    """A folder path of plain names joined by "/"; "" is the top of the base."""
+    parts = []
+    for part in unicodedata.normalize("NFC", str(path or "")).replace("\\", "/").split("/"):
+        part = re.sub(r"[\x00-\x1f\x7f]", "", part).strip()
+        if not part:
+            continue
+        if part in (".", "..") or len(part) > MAX_NAME:
+            raise KnowledgeError("bad_folder")
+        parts.append(part)
+    if len(parts) > MAX_FOLDER_DEPTH:
+        raise KnowledgeError("bad_folder")
+    return "/".join(parts)
+
+
+def _ancestors(path: str) -> list[str]:
+    parts = path.split("/")
+    return ["/".join(parts[: i + 1]) for i in range(len(parts))] if path else []
+
+
+def _base(row: KnowledgeBase, counts: tuple[int, int, int, int] = (0, 0, 0, 0)) -> BaseRecord:
+    return BaseRecord(
+        id=str(row.id),
+        workspace_id=str(row.workspace_id),
+        name=row.name,
+        is_default=row.is_default,
+        embedding_model=row.embedding_model,
+        folders=sorted(row.folders or []),
+        created_at=_epoch(row.created_at),
+        documents=counts[0] or 0,
+        ready=counts[1] or 0,
+        processing=counts[2] or 0,
+        failed=counts[3] or 0,
+    )
+
+
+def _document(row: Document) -> DocumentRecord:
+    return DocumentRecord(
+        id=str(row.id),
+        knowledge_base_id=str(row.knowledge_base_id),
+        folder=row.folder,
+        file_name=row.file_name,
+        storage_key=row.storage_key,
+        size=row.size_bytes,
+        status=row.status,
+        stage=row.stage,
+        progress=row.progress,
+        pages=row.pages,
+        error=row.error,
+        created_at=_epoch(row.created_at),
+        updated_at=_epoch(row.updated_at),
+    )
+
+
+class KnowledgeStore:
+    """The knowledge bases of one account."""
+
+    def __init__(
+        self,
+        group_id: str,
+        account_id: str | uuid.UUID,
+        *,
+        language: str = "vi",
+        storage: FileStorage | None = None,
+    ) -> None:
+        resolved = _uuid(account_id)
+        if resolved is None:
+            raise ValueError(f"Not an account id: {account_id!r}")
+        self.account_id = resolved
+        self.language = language
+        self._prefix = f"{group_id}/{resolved}/documents"
+        self._storage = storage or get_storage()
+
+    @asynccontextmanager
+    async def _db(self) -> AsyncIterator[AsyncSession]:
+        async with get_session_factory()() as db, db.begin():
+            yield db
+
+    def _my_workspaces(self):
+        return select(Workspace.id).where(Workspace.account_id == self.account_id)
+
+    def _mine(self):
+        return KnowledgeBase.workspace_id.in_(self._my_workspaces())
+
+    async def _workspace(self, db: AsyncSession, workspace_id: str | None) -> uuid.UUID:
+        query = self._my_workspaces()
+        wanted = _uuid(workspace_id) if workspace_id else None
+        query = query.where(Workspace.id == wanted) if wanted else query.where(Workspace.is_default)
+        found = await db.scalar(query)
+        if found is None:
+            raise LookupError("No such workspace")
+        return found
+
+    async def _base_row(
+        self, db: AsyncSession, base_id: Any, *, lock: bool = False
+    ) -> KnowledgeBase | None:
+        bid = _uuid(base_id)
+        if bid is None:
+            return None
+        query = select(KnowledgeBase).where(KnowledgeBase.id == bid, self._mine())
+        if lock:
+            query = query.with_for_update()
+        return await db.scalar(query)
+
+    async def _document_row(
+        self, db: AsyncSession, document_id: Any, *, lock: bool = False
+    ) -> Document | None:
+        did = _uuid(document_id)
+        if did is None:
+            return None
+        query = select(Document).where(
+            Document.id == did,
+            Document.knowledge_base_id.in_(select(KnowledgeBase.id).where(self._mine())),
+        )
+        if lock:
+            query = query.with_for_update()
+        return await db.scalar(query)
+
+    # --- knowledge bases ----------------------------------------------------
+
+    @staticmethod
+    def _with_counts():
+        counts = (
+            select(
+                Document.knowledge_base_id,
+                func.count().label("total"),
+                func.count().filter(Document.status == "ready").label("ready"),
+                func.count().filter(Document.status == "processing").label("processing"),
+                func.count().filter(Document.status == "failed").label("failed"),
+            )
+            .group_by(Document.knowledge_base_id)
+            .subquery()
+        )
+        return select(
+            KnowledgeBase, counts.c.total, counts.c.ready, counts.c.processing, counts.c.failed
+        ).outerjoin(counts, counts.c.knowledge_base_id == KnowledgeBase.id)
+
+    async def list_bases(self, workspace_id: str | None = None) -> list[BaseRecord]:
+        """The workspace's knowledge bases, the default first, then by name."""
+        async with self._db() as db:
+            workspace = await self._workspace(db, workspace_id)
+            await self._ensure_default(db, workspace)
+            rows = await db.execute(
+                self._with_counts()
+                .where(KnowledgeBase.workspace_id == workspace)
+                .order_by(KnowledgeBase.is_default.desc(), func.lower(KnowledgeBase.name))
+            )
+            return [_base(row, tuple(rest)) for row, *rest in rows.all()]
+
+    async def _ensure_default(self, db: AsyncSession, workspace: uuid.UUID) -> None:
+        exists = await db.scalar(
+            select(KnowledgeBase.id).where(
+                KnowledgeBase.workspace_id == workspace, KnowledgeBase.is_default
+            )
+        )
+        if exists is None:
+            # Two first listings at once: the unique index keeps one.
+            await db.execute(
+                text(
+                    "INSERT INTO knowledge_bases (id, workspace_id, name, is_default) "
+                    "VALUES (:id, :workspace, :name, true) ON CONFLICT DO NOTHING"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "workspace": workspace,
+                    "name": DEFAULT_NAMES.get(self.language, DEFAULT_NAMES["en"]),
+                },
+            )
+
+    async def get_base(self, base_id: str) -> BaseRecord | None:
+        bid = _uuid(base_id)
+        if bid is None:
+            return None
+        async with self._db() as db:
+            found = (
+                await db.execute(self._with_counts().where(KnowledgeBase.id == bid, self._mine()))
+            ).first()
+            return _base(found[0], tuple(found[1:])) if found else None
+
+    async def create_base(self, name: str, workspace_id: str | None = None) -> BaseRecord:
+        name = re.sub(r"\s+", " ", unicodedata.normalize("NFC", name or "")).strip()
+        if not name or len(name) > MAX_NAME:
+            raise KnowledgeError("bad_name")
+        async with self._db() as db:
+            workspace = await self._workspace(db, workspace_id)
+            await self._ensure_default(db, workspace)
+            taken = await db.scalar(
+                select(KnowledgeBase.id).where(
+                    KnowledgeBase.workspace_id == workspace,
+                    func.lower(KnowledgeBase.name) == name.lower(),
+                )
+            )
+            if taken is not None:
+                raise KnowledgeError("name_taken")
+            row = KnowledgeBase(workspace_id=workspace, name=name)
+            db.add(row)
+            await db.flush()
+            await db.refresh(row)
+            return _base(row)
+
+    async def set_default(self, base_id: str) -> BaseRecord | None:
+        async with self._db() as db:
+            row = await self._base_row(db, base_id, lock=True)
+            if row is None:
+                return None
+            if not row.is_default:
+                await db.execute(
+                    update(KnowledgeBase)
+                    .where(KnowledgeBase.workspace_id == row.workspace_id, KnowledgeBase.is_default)
+                    .values(is_default=False)
+                )
+                await db.flush()
+                row.is_default = True
+            return _base(row)
+
+    async def delete_base(self, base_id: str) -> list[DocumentRecord] | None:
+        """Delete a base that is not the default; the documents it had, or None if none such."""
+        async with self._db() as db:
+            row = await self._base_row(db, base_id, lock=True)
+            if row is None:
+                return None
+            if row.is_default:
+                raise KnowledgeError("default_base")
+            documents = (
+                await db.scalars(select(Document).where(Document.knowledge_base_id == row.id))
+            ).all()
+            gone = [_document(document) for document in documents]
+            await db.delete(row)
+        await self._remove_files(gone)
+        return gone
+
+    async def set_embedding_model(self, base_id: str, model: str) -> None:
+        """Start the base over on *model*: its chunks are dropped and every document redone."""
+        async with self._db() as db:
+            row = await self._base_row(db, base_id, lock=True)
+            if row is None:
+                return
+            ids = select(Document.id).where(Document.knowledge_base_id == row.id)
+            await db.execute(delete(Chunk).where(Chunk.document_id.in_(ids)))
+            await db.execute(
+                update(Document)
+                .where(Document.knowledge_base_id == row.id)
+                .values(status="processing", stage="", progress=0, error="")
+            )
+            row.embedding_model = model
+
+    # --- folders ------------------------------------------------------------
+
+    async def add_folder(self, base_id: str, path: str) -> BaseRecord | None:
+        path = clean_folder(path)
+        if not path:
+            raise KnowledgeError("bad_folder")
+        async with self._db() as db:
+            row = await self._base_row(db, base_id, lock=True)
+            if row is None:
+                return None
+            folders = set(row.folders or [])
+            folders.update(_ancestors(path))
+            if len(folders) > MAX_FOLDERS:
+                raise KnowledgeError("too_many_folders")
+            row.folders = sorted(folders)
+            return _base(row)
+
+    async def move_folder(self, base_id: str, path: str, into: str) -> BaseRecord | None:
+        """Put folder *path*, with all it holds, inside folder *into* ("" = the top)."""
+        path, into = clean_folder(path), clean_folder(into)
+        if not path:
+            raise KnowledgeError("bad_folder")
+        if into == path or into.startswith(path + "/"):
+            raise KnowledgeError("into_itself")
+        async with self._db() as db:
+            row = await self._base_row(db, base_id, lock=True)
+            if row is None:
+                return None
+            folders = set(row.folders or [])
+            if path not in folders:
+                raise KnowledgeError("no_folder")
+            name = path.rsplit("/", 1)[-1]
+            target = f"{into}/{name}" if into else name
+            if target == path:
+                return _base(row)
+            if target in folders or len(target.split("/")) > MAX_FOLDER_DEPTH:
+                raise KnowledgeError("folder_taken")
+
+            def moved(folder: str) -> str:
+                if folder == path or folder.startswith(path + "/"):
+                    return target + folder[len(path) :]
+                return folder
+
+            if any(len(moved(f).split("/")) > MAX_FOLDER_DEPTH for f in folders):
+                raise KnowledgeError("bad_folder")
+            row.folders = sorted({moved(f) for f in folders} | set(_ancestors(into)))
+            await db.execute(
+                update(Document)
+                .where(
+                    Document.knowledge_base_id == row.id,
+                    (Document.folder == path) | Document.folder.startswith(path + "/"),
+                )
+                .values(folder=func.concat(target, func.substr(Document.folder, len(path) + 1)))
+            )
+            return _base(row)
+
+    # --- documents ----------------------------------------------------------
+
+    async def list_documents(self, base_id: str) -> list[DocumentRecord] | None:
+        async with self._db() as db:
+            row = await self._base_row(db, base_id)
+            if row is None:
+                return None
+            documents = await db.scalars(
+                select(Document)
+                .where(Document.knowledge_base_id == row.id)
+                .order_by(Document.folder, func.lower(Document.file_name))
+            )
+            return [_document(document) for document in documents]
+
+    async def get_document(self, document_id: str) -> DocumentRecord | None:
+        async with self._db() as db:
+            row = await self._document_row(db, document_id)
+            return _document(row) if row else None
+
+    async def add_document(
+        self, base_id: str, name: str, data: bytes, folder: str = ""
+    ) -> tuple[DocumentRecord, DocumentRecord | None] | None:
+        """Keep a file in *folder*; it waits to be processed.
+
+        A document of the same name in that folder is replaced: the one it
+        replaces comes back second, its file already removed.
+        """
+        if not data:
+            raise KnowledgeError("empty")
+        if len(data) > max_upload_bytes():
+            raise KnowledgeError("too_large")
+        name = clean_name(unicodedata.normalize("NFC", name or ""))
+        ext = extension(name)
+        if ext not in DOCUMENT_TYPES:
+            raise KnowledgeError("unsupported")
+        folder = clean_folder(folder)
+        document_id = uuid.uuid4()
+        key = f"{self._prefix}/{document_id.hex}.{ext}"
+        if await self.get_base(base_id) is None:
+            return None
+        await self._storage.put(key, data, DOCUMENT_TYPES[ext])
+        try:
+            async with self._db() as db:
+                row = await self._base_row(db, base_id, lock=True)
+                if row is None:
+                    raise LookupError(base_id)
+                old = await db.scalar(
+                    select(Document).where(
+                        Document.knowledge_base_id == row.id,
+                        Document.folder == folder,
+                        Document.file_name == name,
+                    )
+                )
+                replaced = _document(old) if old is not None else None
+                if old is not None:
+                    await db.delete(old)
+                    await db.flush()
+                if folder:
+                    row.folders = sorted(set(row.folders or []) | set(_ancestors(folder)))
+                document = Document(
+                    id=document_id,
+                    knowledge_base_id=row.id,
+                    folder=folder,
+                    file_name=name,
+                    storage_key=key,
+                    size_bytes=len(data),
+                )
+                db.add(document)
+                await db.flush()
+                await db.refresh(document)
+                created = _document(document)
+        except BaseException:
+            await self._storage.delete(key)
+            raise
+        if replaced is not None:
+            await self._remove_files([replaced])
+        return created, replaced
+
+    async def move_document(self, document_id: str, folder: str) -> DocumentRecord | None:
+        folder = clean_folder(folder)
+        async with self._db() as db:
+            row = await self._document_row(db, document_id, lock=True)
+            if row is None:
+                return None
+            if row.folder == folder:
+                return _document(row)
+            taken = await db.scalar(
+                select(Document.id).where(
+                    Document.knowledge_base_id == row.knowledge_base_id,
+                    Document.folder == folder,
+                    Document.file_name == row.file_name,
+                )
+            )
+            if taken is not None:
+                raise KnowledgeError("name_taken")
+            base = await self._base_row(db, row.knowledge_base_id, lock=True)
+            assert base is not None
+            if folder:
+                base.folders = sorted(set(base.folders or []) | set(_ancestors(folder)))
+            row.folder = folder
+            await db.flush()
+            await db.refresh(row)
+            return _document(row)
+
+    async def delete_document(self, document_id: str) -> DocumentRecord | None:
+        """Delete a document with its chunks: nothing searches it any more."""
+        async with self._db() as db:
+            row = await self._document_row(db, document_id, lock=True)
+            if row is None:
+                return None
+            gone = _document(row)
+            await db.delete(row)
+        await self._remove_files([gone])
+        return gone
+
+    async def retry(self, document_id: str) -> DocumentRecord | None:
+        """Set a failed document to be processed again."""
+        async with self._db() as db:
+            row = await self._document_row(db, document_id, lock=True)
+            if row is None:
+                return None
+            if row.status != "failed":
+                raise KnowledgeError("not_failed")
+            row.status, row.stage, row.progress, row.error = "processing", "", 0, ""
+            await db.flush()
+            await db.refresh(row)
+            return _document(row)
+
+    async def read_original(self, document: DocumentRecord) -> bytes | None:
+        return await self._storage.get(document.storage_key)
+
+    async def _remove_files(self, documents: list[DocumentRecord]) -> None:
+        for document in documents:
+            await self._storage.delete(document.storage_key)
+
+    # --- processing ---------------------------------------------------------
+
+    async def report(self, document_id: str, stage: str, progress: int, **fields: Any) -> bool:
+        """Note how far processing is; False when the document is gone or no longer processing."""
+        did = _uuid(document_id)
+        async with self._db() as db:
+            result = await db.execute(
+                update(Document)
+                .where(Document.id == did, Document.status == "processing")
+                .values(stage=stage, progress=max(0, min(100, progress)), **fields)
+            )
+            return bool(result.rowcount)
+
+    async def fail(self, document_id: str, code: str) -> None:
+        did = _uuid(document_id)
+        async with self._db() as db:
+            await db.execute(
+                update(Document)
+                .where(Document.id == did, Document.status == "processing")
+                .values(status="failed", stage="", progress=0, error=code)
+            )
+
+    async def save_chunks(
+        self,
+        document_id: str,
+        chunks: list[tuple[str, dict]],
+        vectors: list[list[float]],
+        model: str,
+    ) -> bool:
+        """Store a processed document's chunks and make it ready.
+
+        Refused (``embedding_changed``) when the base already holds chunks of
+        another embedding model; False when the document is gone meanwhile.
+        """
+        did = _uuid(document_id)
+        async with self._db() as db:
+            row = await db.scalar(select(Document).where(Document.id == did).with_for_update())
+            if row is None or row.status != "processing":
+                return False
+            base = await db.scalar(
+                select(KnowledgeBase).where(KnowledgeBase.id == row.knowledge_base_id).with_for_update()
+            )
+            assert base is not None
+            if base.embedding_model and base.embedding_model != model:
+                raise KnowledgeError("embedding_changed")
+            base.embedding_model = model
+            await db.execute(delete(Chunk).where(Chunk.document_id == did))
+            db.add_all(
+                Chunk(document_id=did, ordinal=index, content=content, locator=locator, embedding=vector)
+                for index, ((content, locator), vector) in enumerate(zip(chunks, vectors, strict=True))
+            )
+            await db.flush()
+            await db.execute(
+                text(
+                    "UPDATE chunks SET term_count = (SELECT coalesce(sum(array_length(positions, 1)), 0) "
+                    "FROM unnest(search_text)) WHERE document_id = :id"
+                ),
+                {"id": did},
+            )
+            row.status, row.stage, row.progress, row.error = "ready", "", 100, ""
+            return True
+
+    async def chunk_count(self, document_id: str) -> int:
+        async with self._db() as db:
+            return int(
+                await db.scalar(
+                    select(func.count(Chunk.id)).where(Chunk.document_id == _uuid(document_id))
+                )
+                or 0
+            )
+
+
+def processing_documents_query():
+    """Every document waiting to be processed, with the account it belongs to."""
+    return (
+        select(Document.id, Workspace.account_id)
+        .join(KnowledgeBase, KnowledgeBase.id == Document.knowledge_base_id)
+        .join(Workspace, Workspace.id == KnowledgeBase.workspace_id)
+        .where(Document.status == "processing")
+        .order_by(Document.created_at)
+    )
+
+
+__all__ = [
+    "BaseRecord",
+    "DEFAULT_NAMES",
+    "DOCUMENT_TYPES",
+    "DocumentRecord",
+    "KnowledgeError",
+    "KnowledgeStore",
+    "clean_folder",
+    "extension",
+    "processing_documents_query",
+]
