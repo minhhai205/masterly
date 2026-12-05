@@ -21,7 +21,8 @@ export interface PendingAttachment {
   attachment?: Attachment;
 }
 
-export function useAttachments() {
+/** What is being attached, at most *limit* of them. */
+export function useAttachments(limit = MAX_ATTACHMENTS) {
   const [items, setItems] = useState<PendingAttachment[]>([]);
   const [full, setFull] = useState(false);
   const aborts = useRef(new Map<string, AbortController>());
@@ -68,7 +69,7 @@ export function useAttachments() {
   const addFiles = useCallback(
     (files: Iterable<File>) => {
       const list = [...files];
-      const room = Math.max(0, MAX_ATTACHMENTS - current.current.length);
+      const room = Math.max(0, limit - current.current.length);
       setFull(list.length > room);
       for (const file of list.slice(0, room)) {
         add(file.name, file.type.startsWith("image/") ? "image" : "document", (signal) =>
@@ -76,16 +77,16 @@ export function useAttachments() {
         );
       }
     },
-    [add],
+    [add, limit],
   );
 
   const addConversation = useCallback(
     (id: string, title: string) => {
-      setFull(current.current.length >= MAX_ATTACHMENTS);
-      if (current.current.length >= MAX_ATTACHMENTS) return;
+      setFull(current.current.length >= limit);
+      if (current.current.length >= limit) return;
       add(title, "conversation", (signal) => attachConversation(id, signal));
     },
-    [add],
+    [add, limit],
   );
 
   const remove = useCallback((key: string) => {
@@ -93,6 +94,16 @@ export function useAttachments() {
     const item = current.current.find((candidate) => candidate.key === key);
     if (item?.attachment) discardAttachment(item.attachment.id);
     setItems((list) => list.filter((candidate) => candidate.key !== key));
+    setFull(false);
+  }, []);
+
+  /** Given up on: nothing will use them. */
+  const discardAll = useCallback(() => {
+    for (const item of current.current) {
+      aborts.current.get(item.key)?.abort();
+      if (item.attachment) discardAttachment(item.attachment.id);
+    }
+    setItems([]);
     setFull(false);
   }, []);
 
@@ -115,5 +126,5 @@ export function useAttachments() {
     );
   }, []);
 
-  return { items, full, addFiles, addConversation, remove, clear, restore };
+  return { items, full, addFiles, addConversation, remove, discardAll, clear, restore };
 }

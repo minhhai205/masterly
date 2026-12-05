@@ -18,6 +18,9 @@ PROTOCOL_VERSION: Literal["1.0"] = "1.0"
 MAX_MESSAGE_CHARS = 100_000
 MAX_REPLY_CHARS = 4000
 MAX_ATTACHMENTS = 10
+# Knowledge bases one conversation searches at once.
+MAX_KNOWLEDGE_BASES = 5
+_UUID = "^[0-9a-fA-F-]{32,36}$"
 
 
 class _Command(BaseModel):
@@ -39,10 +42,36 @@ class _Asks(_Command):
     # The model to answer with, from now on: null is the group's default, and
     # left out is whatever the conversation already uses.
     model: ModelChoice | None = None
+    # The knowledge bases to search, from now on: left out is what the
+    # conversation already searches; empty is none.
+    knowledge_bases: list[Annotated[str, Field(pattern=_UUID)]] = Field(
+        default_factory=list, max_length=MAX_KNOWLEDGE_BASES
+    )
 
     @property
     def chooses_model(self) -> bool:
         return "model" in self.model_fields_set
+
+    @property
+    def chooses_knowledge(self) -> bool:
+        return "knowledge_bases" in self.model_fields_set
+
+
+class CardAnswer(BaseModel):
+    """An answer sent from a question card; it is graded before the tutor starts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=MAX_REPLY_CHARS)
+
+
+class CardSkip(BaseModel):
+    """A question the learner declined on its card."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=64)
 
 
 class StartTurn(_Asks):
@@ -57,15 +86,28 @@ class StartTurn(_Asks):
     content: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     session_id: str | None = None
     workspace_id: str | None = None
+    # A new conversation on this learning path (only without ``session_id``).
+    path_id: str | None = Field(default=None, min_length=1, max_length=64)
     parent_message_id: int | None = None
     # What the question comes with: ids given out by ``/api/v1/attachments``.
     attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
         default_factory=list, max_length=MAX_ATTACHMENTS
     )
+    # What a new conversation on a path opens to do (only with ``path_id``).
+    learning_mode: Literal["outline", "study", "review"] | None = None
+    # The question card this message answers or declines.
+    mastery_answer: CardAnswer | None = None
+    mastery_skip: CardSkip | None = None
 
     @property
     def branches(self) -> bool:
         return "parent_message_id" in self.model_fields_set
+
+    @model_validator(mode="after")
+    def _path_opens_a_conversation(self) -> StartTurn:
+        if self.path_id is not None and self.session_id is not None:
+            raise ValueError("path_id opens a new conversation; it cannot go with session_id")
+        return self
 
 
 class Regenerate(_Asks):
@@ -154,6 +196,8 @@ __all__ = [
     "PROTOCOL_VERSION",
     "Ping",
     "Regenerate",
+    "CardAnswer",
+    "CardSkip",
     "StartTurn",
     "SubmitReply",
     "SubscribeTurn",

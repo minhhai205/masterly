@@ -15,9 +15,10 @@ export const MAX_ATTACHMENTS = 10;
 /** Must match the server: it says so when a file is larger anyway. */
 export const MAX_FILE_MB = 20;
 
-const DOCUMENTS =
+/** Files with text to read: what a learning path can be built from. */
+export const DOCUMENT_FILES =
   ".pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.tex,.py,.ipynb,.js,.ts,.tsx,.jsx,.java,.kt,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.swift,.r,.sql,.sh,.css,.log";
-export const ACCEPTED_FILES = `image/png,image/jpeg,image/webp,image/gif,${DOCUMENTS}`;
+export const ACCEPTED_FILES = `image/png,image/jpeg,image/webp,image/gif,${DOCUMENT_FILES}`;
 
 const BASE = "/api/v1/attachments";
 const MAX_SIDE = 2048;

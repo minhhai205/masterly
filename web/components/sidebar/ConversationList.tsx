@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useChat } from "@/features/chat/ChatProvider";
 import { useHistory } from "@/features/chat/HistoryProvider";
 import { ConversationBusy, type ConversationSummary } from "@/features/chat/history-api";
+import { PathGroups } from "./PathGroups";
 
 function Row({
   item,
@@ -78,7 +79,10 @@ function Row({
   );
 }
 
-/** Conversations of the open learning space, under the sidebar's main entries. */
+/**
+ * Conversations of the open learning space, under the sidebar's main entries:
+ * those of each learning path grouped under its name, then the others.
+ */
 export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const pathname = usePathname();
@@ -116,6 +120,7 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
           {t("Could not load conversations. Try again")}
         </button>
       )}
+      <PathGroups onNavigate={onNavigate} />
       {state === "ready" && items.length === 0 && (
         <p className="px-2.5 py-1 text-xs text-[var(--muted-foreground)]">
           {t("No conversations yet.")}

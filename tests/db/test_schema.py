@@ -29,6 +29,7 @@ TABLES = {
     "assessments",
     "knowledge_bases",
     "documents",
+    "document_images",
     "chunks",
     "notes",
 }

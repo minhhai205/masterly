@@ -35,6 +35,7 @@ erDiagram
     workspaces ||--o{ knowledge_bases : "chứa"
     knowledge_bases ||--o{ documents : "gồm"
     documents ||--o{ chunks : "cắt thành"
+    documents ||--o{ document_images : "có ảnh"
     workspaces ||--o{ learning_paths : "chứa"
     learning_paths ||--o{ assessments : "có"
     learning_paths |o--o{ sessions : "học qua"
@@ -49,13 +50,13 @@ erDiagram
     workspaces ||--o{ notes : "chứa"
 ```
 
-14 bảng, chia ba vùng:
+15 bảng, chia ba vùng:
 
 - Nhóm và tài khoản: `groups`, `accounts`.
 - Theo tài khoản: `workspaces`, `memories`.
 - Theo không gian học: trò chuyện (`sessions`, `messages`, `turns`, `turn_events`),
   lộ trình (`learning_paths`, `assessments`), tài liệu (`knowledge_bases`,
-  `documents`, `chunks`), ghi chép (`notes`).
+  `documents`, `document_images`, `chunks`), ghi chép (`notes`).
 
 ## 3. Các bảng
 
@@ -206,12 +207,13 @@ nối.
 | workspace_id | uuid, FK `workspaces` | |
 | goal | text | Mục tiêu học |
 | status | text | `active` hoặc `archived` |
-| state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
-| revision | int | Tăng mỗi lần ghi; chỉ ghi khi revision khớp, tránh hai lượt ghi đè nhau |
+| state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn và hàng đợi ôn, điểm hoãn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
+| revision | int | Tăng mỗi lần ghi; thay đổi gửi kèm revision lúc đọc thì bị từ chối khi không còn khớp, tránh ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
 
 `assessments`: mỗi câu trả lời đã chấm là một dòng; là căn cứ để xét nắm vững và
-xếp lịch ôn.
+xếp lịch ôn. Câu sai chưa làm đúng lại là lỗi đang mở; không có bảng lỗi riêng. Điểm bị
+bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -221,8 +223,8 @@ xếp lịch ôn.
 | session_id | uuid, FK `sessions`, có thể trống | |
 | kind | text | `quiz`, `qualitative`, `review` |
 | result | text | `correct`, `incorrect`, `partial` |
-| question | jsonb | Câu hỏi, đáp án, câu trả lời của người học, nhận xét của AI |
-| detail | jsonb | Số lần thử, số gợi ý, độ tự tin, thời gian trả lời |
+| question | jsonb | Mã câu, đề, loại, các lựa chọn, đáp án, giải thích, độ khó, câu trả lời được chấm; với phần tự giải thích là nhận xét của AI |
+| detail | jsonb | Lượt, chất lượng câu trả lời (dùng cho lịch ôn), số câu đã làm ở điểm đó, loại lỗi, đã hủy và lý do, đã sửa đáp án |
 | created_at | timestamptz | |
 
 ### 3.5. Tài liệu
@@ -234,7 +236,9 @@ xếp lịch ôn.
 | id | uuid, PK | |
 | workspace_id | uuid, FK `workspaces` | |
 | name | text | |
-| embedding_model | text | Mô hình và số chiều đã dùng; đổi mô hình thì biết phải xử lý lại |
+| is_default | bool | Kho mặc định của không gian học; mỗi không gian đúng một kho, không xóa được |
+| embedding_model | text | Mô hình embedding đã dùng cho các đoạn của kho; khác mô hình của nhóm thì phải xử lý lại |
+| folders | jsonb | Danh sách đường dẫn thư mục, để thư mục trống vẫn hiện |
 | created_at | timestamptz | |
 
 `documents`
@@ -248,7 +252,28 @@ xếp lịch ôn.
 | storage_key | text | Khóa tệp gốc trên S3 (hoặc thư mục) |
 | size_bytes | bigint | |
 | status | text | `processing`, `ready`, `failed` |
-| error | text | Lỗi xử lý, để thử lại |
+| stage, progress | text, int | Bước đang xử lý và tiến độ 0–100 |
+| pages | int | Số trang hoặc số slide đã đọc |
+| error | text | Mã lỗi xử lý, để báo và thử lại |
+| notes | jsonb | Phần ảnh bị thiếu khi xử lý (số ảnh bỏ qua, ảnh lỗi, hình và trang scan vượt giới hạn), để báo dưới tên tài liệu |
+| created_at, updated_at | timestamptz | |
+
+Mỗi tên tệp chỉ có một lần trong một thư mục của kho; tải lên tệp trùng tên thì thay tệp cũ.
+
+`document_images`: ảnh của một tài liệu và chữ mô hình chat đọc được từ ảnh. Giữ lời đọc
+theo mã băm để xử lý lại không gửi lại ảnh đã đọc.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| id | uuid, PK | |
+| document_id | uuid, FK `documents` | |
+| kind | text | `figure` (hình trong tài liệu), `scan` (trang PDF scan), `file` (tài liệu là một ảnh) |
+| page | int, có thể trống | Trang hoặc slide của ảnh |
+| ordinal | int | Thứ tự trong tài liệu |
+| sha256 | text | Mã băm của ảnh đã thu nhỏ |
+| storage_key | text | Khóa tệp ảnh; trống với trang scan (vẽ lại được từ tệp gốc) |
+| mime, size_bytes | text, int | |
+| text | text | Mô tả hình hoặc chữ chép từ ảnh; trống khi chưa đọc được |
 | created_at | timestamptz | |
 
 `chunks`: đoạn văn cắt từ tài liệu.
@@ -259,9 +284,10 @@ xếp lịch ôn.
 | document_id | uuid, FK `documents` | |
 | ordinal | int | Thứ tự trong tài liệu, để ghép lại toàn văn |
 | content | text | |
-| locator | jsonb | Trang, chương, mục |
-| embedding | vector | Tìm theo nghĩa (chỉ mục HNSW) |
+| locator | jsonb | Trang hoặc slide đầu và cuối của đoạn; đoạn lấy từ ảnh ghi thêm mã băm của ảnh |
+| embedding | vector | Tìm theo nghĩa; số chiều theo mô hình nên không đặt chỉ mục, tìm chính xác trong kho |
 | search_text | tsvector | Tìm theo từ khóa (chỉ mục GIN), sinh từ `content` |
+| term_count | int | Số từ trong `search_text`, để xếp hạng theo từ khóa |
 
 ### 3.6. Ghi chép
 
@@ -287,6 +313,7 @@ xếp lịch ôn.
 ```text
 <group_id>/<account_id>/avatar
 <group_id>/<account_id>/documents/<document_id>.<ext>
+<group_id>/<account_id>/documents/<document_id>-<băm ảnh>.jpg   ảnh của tài liệu
 <group_id>/<account_id>/attachments/<file_id>.<ext>      tệp gốc
 <group_id>/<account_id>/attachments/<file_id>.text       phần chữ đã rút
 <group_id>/<account_id>/attachments/<file_id>.record     bản ghi
@@ -347,6 +374,8 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 |---|---|---|
 | 0001 | F01 | Tạo 14 bảng |
 | 0002 | F04 | `turns`: thêm trạng thái `queued`, `waiting_input`; thêm `capability`, `failure_code`, `retryable`; mỗi cuộc trò chuyện một lượt chưa xong |
+| 0003 | F07 | `knowledge_bases`: thêm `is_default` (mỗi không gian một kho mặc định), `folders`; `documents`: thêm `stage`, `progress`, `pages`, `updated_at`, tên tệp không trùng trong một thư mục; `chunks`: thêm `term_count` |
+| 0004 | F07 | Thêm `document_images`; `documents`: thêm `notes` |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|
@@ -356,11 +385,11 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F04 Trò chuyện với AI | `sessions`, `messages`, `turns`, `turn_events` | `groups`, `memories`, `chunks` |
 | F05 Tổ chức không gian học | `workspaces`, `sessions` | |
 | F06 Điều chỉnh bộ nhớ người học | `memories` | `messages` |
-| F07 Tải lên và sắp xếp tài liệu học | `knowledge_bases`, `documents`, `chunks` | `groups` |
+| F07 Tải lên và sắp xếp tài liệu học | `knowledge_bases`, `documents`, `document_images`, `chunks` | `groups` |
 | F08 Lập lộ trình | `learning_paths`, `sessions` | `messages`, `documents`, `notes` |
 | F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
 | F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |
-| F11 Theo dõi tiến độ lộ trình | `learning_paths` | `assessments` |
+| F11 Theo dõi tiến độ lộ trình | `learning_paths`, `assessments` (học lại từ đầu) | |
 | F14 Ghi chép trong lúc học | `notes` | |
 
 ## 7. Chạy cơ sở dữ liệu khi phát triển

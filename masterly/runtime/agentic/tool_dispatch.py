@@ -884,7 +884,7 @@ async def _collect_outcome(
                 image_count = sum(
                     1
                     for part in content
-                    if isinstance(part, dict) and part.get("type") == "image_url"
+                    if isinstance(part, dict) and part.get("type") in ("image_url", "image")
                 )
                 if image_count and model_image_count + image_count <= 2:
                     model_messages.append({**private_message, "_after_tool_call_id": tool_call_id})
