@@ -180,3 +180,36 @@ Kiểm thử:
 7. Mở một thẻ, bấm "Học điểm này" → cuộc mới ở chế độ Học, tự gửi "Hãy dạy tôi …".
 8. Đang xem Bảng, bấm tên điểm trong kế hoạch ôn → chuyển về Dàn ý, mở điểm đó.
 9. Bấm "Học lại từ đầu" → hộp hỏi lại; xác nhận → tiến độ về 0, mọi điểm chưa học, kế hoạch ôn trống, dàn ý và cuộc trò chuyện còn nguyên.
+
+## F07 – Tải lên và sắp xếp tài liệu học
+
+Nhánh `feat/F07-documents` (vào `dev` qua #150):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--library` (#144) | Kho, kho mặc định, thư mục, tải lên, đọc chữ, cắt đoạn, embedding, thử lại, xóa, xử lý lại khi đổi mô hình embedding |
+| `--library-ui` (#145) | Trang Tài liệu: danh sách kho, chi tiết kho, cây thư mục, xem trước, tải về, cài đặt kho |
+| `--images` (#146) | Mô tả hình trong tài liệu, chép chữ trang PDF scan và tệp ảnh bằng mô hình chat của nhóm |
+| `--chat-search` (#147) | Chọn kho ở chat, gia sư tìm trong kho, nguồn có trang, hình kèm khi tìm trúng |
+| `--path-source` (#148) | Kho hoặc tài liệu trong kho làm nguồn lộ trình, gia sư lộ trình tìm trong kho |
+| `--design-note` (#149) | Rà ghi chú thiết kế |
+
+Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
+
+1. Mở "Tài liệu" ở thanh bên → có sẵn kho "Tài liệu của tôi" đánh dấu mặc định.
+2. Tạo kho mới bằng một tên → mở ngay kho đó; tạo kho trùng tên → báo tên đã có.
+3. Thẻ "Thêm tài liệu", chọn PDF, Word, Markdown và một tệp sai loại → tệp sai loại hiện lý do, không gửi; các tệp còn lại hiện tiến độ rồi sẵn sàng.
+4. Chọn cả một thư mục có thư mục con → cấu trúc thư mục giữ nguyên trong kho.
+5. Tạo thư mục, chuyển tài liệu và thư mục bằng kéo thả hoặc menu "Chuyển đến" → cây cập nhật đúng.
+6. Bấm một tài liệu → PDF, văn bản, Markdown, ảnh có bản xem trước; Word, PowerPoint chỉ có nút tải về.
+7. Tải lên một tệp hỏng → báo lỗi kèm lý do và nút thử lại; xóa tài liệu → hỏi lại rồi mất khỏi danh sách.
+8. Tải lên PDF scan, tệp Word có hình, ảnh PNG → cả ba sẵn sàng; hỏi gia sư về chữ trong ảnh thì tìm ra.
+9. Mô hình chat của nhóm không đọc được ảnh → tài liệu có chữ vẫn sẵn sàng, dưới tên có dòng nhắc ảnh bị bỏ qua.
+10. Đổi mô hình embedding ở trang Mô hình → kho báo cần xử lý lại; bấm xử lý lại → tài liệu xử lý lại rồi sẵn sàng.
+11. Kho mặc định: nút xóa bị khóa; đặt kho khác làm mặc định → kho cũ xóa được, xóa hỏi lại kèm số tài liệu.
+12. Cuộc trò chuyện mới → ô chọn kho cạnh nút đính kèm có sẵn kho mặc định; hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
+13. Bấm một nguồn tài liệu → mở trang Tài liệu đúng tài liệu, PDF ở đúng trang.
+14. Bỏ chọn kho, tải lại trang → lựa chọn được giữ; không chọn kho nào thì gia sư không tìm trong tài liệu.
+15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.
+16. Trong cuộc trò chuyện của lộ trình, gia sư tìm trong kho đã chọn và dẫn nguồn; trang lộ trình hiện nguồn là kho, bấm mở đúng kho hoặc tài liệu.
+17. Xóa lộ trình → kho và tài liệu vẫn còn ở trang Tài liệu.
