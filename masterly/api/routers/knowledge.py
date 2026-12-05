@@ -37,7 +37,15 @@ _STATUS = {
     "not_failed": 409,
 }
 # Opened in the page rather than downloaded; served so that nothing in them runs.
-_PREVIEW = {"pdf": "application/pdf", "txt": "text/plain", "md": "text/plain", "markdown": "text/plain"}
+_PREVIEW = {
+    "pdf": "application/pdf",
+    "txt": "text/plain",
+    "md": "text/plain",
+    "markdown": "text/plain",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+}
 
 
 class CreateBase(BaseModel):

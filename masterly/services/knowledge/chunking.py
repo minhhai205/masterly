@@ -73,6 +73,26 @@ def _sections(text: str) -> tuple[str, list[tuple[int, str]]]:
     return kind, sections
 
 
+def with_pages(text: str, pages: dict[int, str]) -> str:
+    """*text* with the text of the given pages put in place of what they had."""
+    kind, sections = _sections(text)
+    if not kind:
+        return text
+    label = kind.capitalize()
+    return "\n\n".join(
+        f"--- {label} {page} ---\n{pages[page] if page in pages else body.strip()}"
+        for page, body in sections
+    )
+
+
+def page_lengths(text: str) -> dict[int, int]:
+    """How many letters and digits each page of *text* has."""
+    kind, sections = _sections(text)
+    if not kind:
+        return {}
+    return {page: len(re.findall(r"\w", body)) for page, body in sections}
+
+
 def _units(page: int, text: str) -> list[_Unit]:
     units = []
     for paragraph in _PARAGRAPHS.split(text):

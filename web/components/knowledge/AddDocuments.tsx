@@ -159,7 +159,7 @@ export function AddDocuments({ base, onUploaded }: AddDocumentsProps) {
           {dragging ? t("Drop files to add them") : t("Choose files or drop them here")}
         </span>
         <span className="text-[11.5px] text-[var(--muted-foreground)]">
-          {t("PDF, Word, PowerPoint, text or Markdown, up to {{mb}} MB each", { mb: MAX_DOCUMENT_MB })}
+          {t("PDF, Word, PowerPoint, text, Markdown or images, up to {{mb}} MB each", { mb: MAX_DOCUMENT_MB })}
         </span>
       </button>
       <input

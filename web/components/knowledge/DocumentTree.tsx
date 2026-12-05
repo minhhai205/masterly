@@ -7,6 +7,7 @@ import {
   ChevronRight,
   FileText,
   Folder,
+  Image as ImageIcon,
   FolderPlus,
   Loader2,
   MoveRight,
@@ -21,6 +22,7 @@ import {
   deleteDocument,
   extensionOf,
   formatBytes,
+  IMAGE_EXTENSIONS,
   KnowledgeRefused,
   moveDocument,
   moveFolder,
@@ -40,6 +42,9 @@ const TINTS: Record<string, string> = {
 };
 
 export function DocumentIcon({ name, size = 14 }: { name: string; size?: number }) {
+  if (IMAGE_EXTENSIONS.has(extensionOf(name))) {
+    return <ImageIcon size={size} strokeWidth={1.7} className="shrink-0 text-emerald-500" />;
+  }
   const tint = TINTS[extensionOf(name)] ?? "text-[var(--muted-foreground)]";
   return <FileText size={size} strokeWidth={1.7} className={`shrink-0 ${tint}`} />;
 }
@@ -268,6 +273,15 @@ export function DocumentTree({ base, documents, selectedId, onSelect, onChanged,
                   {text.failure(document.error)}
                 </span>
               )}
+              {document.status === "ready" &&
+                text.notes(document).map((note) => (
+                  <span
+                    key={note}
+                    className="mt-1 block text-[11px] leading-snug text-amber-700 dark:text-amber-300"
+                  >
+                    {note}
+                  </span>
+                ))}
             </span>
           </button>
           {confirmFor === key ? (

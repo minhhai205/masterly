@@ -22,10 +22,11 @@ Backend (FastAPI)
    ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
    └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
          ├─ Đọc chữ (tiến trình riêng, dùng chung với tệp đính kèm)
+         ├─ Lấy ảnh (tiến trình riêng) và đọc ảnh (mô hình chat của nhóm)
          ├─ Cắt đoạn
          └─ Embedding (mô hình của nhóm)
    ▼
-PostgreSQL: knowledge_bases, documents, chunks (pgvector, tsvector)
+PostgreSQL: knowledge_bases, documents, document_images, chunks (pgvector, tsvector)
 Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 ```
 
@@ -36,6 +37,8 @@ Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 | Kho lưu tài liệu | Kho, thư mục, tài liệu và đoạn của một tài khoản; mọi đọc ghi giới hạn trong các không gian học của tài khoản đó |
 | Hàng xử lý | Nhận tài liệu vừa tải lên hoặc cần thử lại, xử lý nền, ghi tiến độ; tài liệu bị xóa giữa chừng thì dừng |
 | Đọc chữ | Lấy chữ và số trang từ PDF, Word, PowerPoint, văn bản, Markdown trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
+| Lấy ảnh | Lấy hình trong PDF, Word, PowerPoint, vẽ trang scan thành ảnh, thu nhỏ ảnh tải lên, trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
+| Đọc ảnh | Gửi từng ảnh cho mô hình chat của nhóm để mô tả hình hoặc chép chữ |
 | Cắt đoạn | Chia chữ thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
 | Router kho tài liệu | Các thao tác của người học; mỗi từ chối có mã lỗi để trang dịch |
 
@@ -71,8 +74,9 @@ Các bước xử lý, mỗi bước ghi tiến độ để trang hiện:
 | Bước | Tiến độ | Việc |
 |---|---|---|
 | Đọc | 2% | Đọc chữ và số trang. PDF đọc tới khoảng ba triệu ký tự (cỡ một nghìn trang) |
-| Cắt đoạn | 8% | Chia thành các đoạn |
-| Embedding | 10–99% | Gửi từng nhóm 64 đoạn cho mô hình embedding của nhóm |
+| Đọc ảnh | 5–50% | Lấy ảnh và cho mô hình chat đọc (mục 6) |
+| Cắt đoạn | 8% hoặc 52% | Chia thành các đoạn |
+| Embedding | 10–99% hoặc 54–99% | Gửi từng nhóm 64 đoạn cho mô hình embedding của nhóm |
 | Lưu | 100% | Thay các đoạn cũ của tài liệu bằng đoạn mới trong một giao dịch; tài liệu sẵn sàng |
 
 Cắt đoạn:
@@ -92,7 +96,9 @@ Lỗi, mỗi lỗi một mã để trang báo và cho thử lại:
 |---|---|
 | `unreadable` | Tệp hỏng, sai định dạng, đọc quá lâu |
 | `protected` | PDF có mật khẩu |
-| `no_text` | Không có chữ (ví dụ bản scan) |
+| `no_text` | Không có chữ và không có ảnh đọc được |
+| `needs_vision` | Chữ chỉ nằm trong ảnh mà mô hình chat của nhóm không đọc ảnh được |
+| `images_failed` | Chữ chỉ nằm trong ảnh và mô hình chat đọc ảnh lỗi |
 | `missing` | Mất tệp gốc |
 | `embedding_not_set` | Nhóm chưa cấu hình mô hình embedding |
 | `embedding_failed` | Dịch vụ embedding lỗi |
@@ -108,7 +114,40 @@ Lỗi, mỗi lỗi một mã để trang báo và cho thử lại:
 Trạng thái, lỗi và thử lại tính theo từng tài liệu chứ không theo cả kho: một tệp hỏng chỉ cần
 thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
 
-## 6. Mô hình embedding của kho
+## 6. Ảnh trong tài liệu
+
+Nhiều tài liệu học giữ nội dung trong ảnh: sơ đồ, bảng chụp, công thức, cả cuốn giáo trình
+scan. Gia sư chỉ đọc chữ, nên ảnh được đổi thành chữ lúc xử lý, rồi cắt đoạn và tìm như phần
+chữ còn lại.
+
+| Loại | Lấy từ đâu | Mô hình chat viết gì | Thành |
+|---|---|---|---|
+| Hình | Ảnh trong PDF, Word, PowerPoint | Mô tả ngắn: hình gì, chữ, nhãn, số, công thức trong hình, ý nghĩa với môn học | Một đoạn riêng, ghi trang hoặc slide và ảnh nguồn |
+| Trang scan | Trang PDF có ảnh mà gần như không có chữ, vẽ cả trang thành ảnh | Chép nguyên chữ theo thứ tự đọc, bảng thành bảng, công thức thành LaTeX | Chữ của đúng trang đó, cắt đoạn cùng các trang khác |
+| Tệp ảnh | Ảnh PNG, JPG tải lên | Chép chữ nếu ảnh chủ yếu là chữ, không thì mô tả | Chữ của tài liệu |
+
+- Dùng mô hình chat của nhóm, không thêm dịch vụ nhận dạng chữ riêng: một mô hình vừa chép được
+  chữ in, chữ viết tay, công thức, vừa mô tả được hình. Lời dặn yêu cầu không bịa, chỗ không đọc
+  được thì ghi là không đọc được.
+- Bỏ ảnh quá nhỏ hay quá dẹt (biểu tượng, gạch trang trí) và ảnh lặp lại (logo trên mỗi trang).
+  Mỗi tài liệu đọc tối đa 64 hình và 100 trang scan; phần dư được ghi lại và hiện dưới tên tài
+  liệu.
+- Ảnh được thu nhỏ về cỡ mô hình đọc tốt (cạnh dài khoảng 1.600 điểm ảnh, trang scan lớn hơn một
+  chút cho chữ nhỏ), để không gửi thừa dung lượng.
+- Lời mô tả được giữ theo mã băm của ảnh. Thử lại hay xử lý lại (kể cả khi đổi mô hình
+  embedding) chỉ gửi những ảnh chưa đọc, nên không tốn thêm lượt gọi mô hình cho ảnh đã đọc.
+- Mỗi tài liệu gửi tối đa bốn ảnh cùng lúc; một ảnh lỗi chỉ làm thiếu ảnh đó, phần còn lại vẫn
+  dùng được và tài liệu ghi số ảnh chưa đọc được.
+- Mô hình chat không được biết là đọc ảnh được thì gửi thử một ảnh trước; không được thì không gửi
+  tiếp, tài liệu vẫn sẵn sàng với phần chữ và ghi số ảnh bị bỏ qua. Chỉ khi tài liệu không có chữ
+  nào ngoài ảnh mới báo lỗi (`needs_vision`, `images_failed`); đổi sang mô hình đọc được ảnh rồi
+  thử lại.
+- Đọc ảnh tốn lượt gọi mô hình chat của nhóm, cỡ một lượt mỗi hình hay mỗi trang scan; giáo trình
+  scan trăm trang là trăm lượt, chậm hơn hẳn tài liệu có chữ.
+- Mô tả hình đứng thành đoạn riêng chứ không chèn vào giữa chữ của trang, vì vị trí của hình trong
+  dòng chữ không lấy được chắc chắn; đoạn vẫn ghi trang để dẫn nguồn.
+
+## 7. Mô hình embedding của kho
 
 - Vector của hai mô hình embedding khác nhau không so được với nhau. Kho ghi mô hình đã dùng cho
   các đoạn của nó (tên dịch vụ, mô hình, số chiều).
@@ -118,9 +157,12 @@ thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
 - Nhóm chưa có mô hình embedding: danh sách kho báo chưa sẵn sàng; tài liệu tải lên được giữ
   lại nhưng báo lỗi `embedding_not_set`, cấu hình xong thì thử lại.
 
-## 7. Lưu trữ
+## 8. Lưu trữ
 
 - Tệp gốc nằm ở lớp lưu tệp, dưới khóa riêng của tài khoản; bảng chỉ giữ khóa tệp.
+- Hình và tệp ảnh đã thu nhỏ được lưu ở lớp lưu tệp cạnh tệp gốc, để sau này mở lại đúng ảnh
+  từ nguồn dẫn; trang scan không lưu ảnh vì vẽ lại được từ tệp gốc. Mỗi ảnh một dòng ghi loại,
+  trang, mã băm, khóa tệp và lời mô tả. Xóa tài liệu, xóa kho thì xóa luôn ảnh.
 - Mỗi đoạn có cột vector cho tìm theo nghĩa và cột tìm theo từ khóa sinh tự động từ chữ của
   đoạn, kèm số từ của đoạn để xếp hạng theo từ khóa.
 - Cột vector không cố định số chiều vì mỗi nhóm có thể dùng mô hình khác nhau, nên không đặt chỉ
@@ -129,7 +171,7 @@ thử lại hoặc xóa tệp đó, các tệp khác vẫn dùng được.
 - Cách xử lý tự viết trên PostgreSQL, không dùng thư viện xử lý tài liệu riêng: dữ liệu nằm theo
   tài khoản cùng các bảng khác, xóa tài liệu là xóa luôn đoạn, và không thêm phụ thuộc nặng.
 
-## 8. Trang Tài liệu
+## 9. Trang Tài liệu
 
 Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, kho mặc định có dấu sao,
 số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
@@ -144,9 +186,11 @@ Một kho có ba thẻ:
 | Thêm tài liệu | Chọn hoặc kéo thả tệp, hoặc chọn cả thư mục; chọn thư mục đích; tải lên |
 | Cài đặt | Tổng quan (số tài liệu, mô hình embedding, số thư mục, ngày tạo); đặt làm mặc định; xử lý lại; xóa kho |
 
-- Mỗi tài liệu hiện trạng thái của riêng nó: đang chờ, đang đọc, đang chia đoạn, đang lập chỉ
-  mục kèm phần trăm, hoặc lỗi kèm lý do bằng lời và nút thử lại. Tài liệu sẵn sàng thì không
-  gắn nhãn, cho danh sách gọn.
+- Mỗi tài liệu hiện trạng thái của riêng nó: đang chờ, đang đọc, đang đọc ảnh, đang chia đoạn,
+  đang lập chỉ mục kèm phần trăm, hoặc lỗi kèm lý do bằng lời và nút thử lại. Tài liệu sẵn sàng
+  thì không gắn nhãn, cho danh sách gọn; tài liệu sẵn sàng nhưng thiếu phần ảnh (ảnh bỏ qua, ảnh
+  lỗi, hình hay trang scan vượt giới hạn) hiện một dòng nhắc màu vàng dưới tên. Tệp ảnh có biểu
+  tượng riêng.
 - Trong lúc còn tài liệu đang xử lý, trang hỏi lại kho mỗi hai giây; xử lý xong thì thôi hỏi.
   Tiến độ chỉ đổi theo vài bước và mỗi nhóm đoạn embedding, nên hỏi lại là đủ, không cần giữ
   một kết nối mở, và chạy được qua mọi lớp proxy.
@@ -159,7 +203,7 @@ Một kho có ba thẻ:
   "Chuyển đến". Menu chỉ liệt kê những nơi chuyển được, không có chính thư mục đó và thư mục con
   của nó. Xóa tài liệu cần xác nhận ngay trên dòng.
 - Xem trước PDF bằng trình xem PDF của trình duyệt; văn bản hiện nguyên dạng; Markdown hiện như
-  tin nhắn của gia sư (có công thức). Văn bản dài chỉ hiện phần đầu. Word, PowerPoint không có
+  tin nhắn của gia sư (có công thức); ảnh hiện nguyên ảnh. Văn bản dài chỉ hiện phần đầu. Word, PowerPoint không có
   bản xem trước, chỉ có nút tải về: dựng lại đúng bố cục của chúng cần thêm một bộ chuyển đổi
   lớn, trong khi người học chỉ cần mở tệp trên máy. Mọi tài liệu đều tải về được.
 - Đổi mô hình embedding: đầu trang kho báo gia sư chưa tìm được trong kho cho đến khi xử lý lại,
@@ -169,7 +213,7 @@ Một kho có ba thẻ:
 - Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
   xóa trên mỗi dòng luôn hiện vì không có di chuột.
 
-## 9. Đã kiểm
+## 10. Đã kiểm
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
@@ -186,3 +230,13 @@ Một kho có ba thẻ:
   và thư mục qua menu; tệp hỏng báo lỗi, thử lại, xóa; đổi mô hình embedding rồi xử lý lại; đặt
   mặc định, xóa kho; nền sáng, nền tối, tiếng Anh, màn hình điện thoại. Kéo thả chưa thử được tự
   động.
+- Kiểm thử lấy ảnh: hình PDF lấy một lần, bỏ biểu tượng nhỏ và ảnh lặp; trang có ảnh không chữ vẽ
+  thành trang scan, trang trắng thì không; giới hạn trang scan được đếm; hình Word theo thứ tự
+  xuất hiện, hình PowerPoint giữ số slide; tệp ảnh lớn được thu nhỏ; tệp hỏng không có ảnh; chạy
+  trong tiến trình riêng.
+- Kiểm thử đọc ảnh và xử lý (mô hình chat giả): ảnh đã đọc không gửi lại khi xử lý lại; một ảnh lỗi
+  không chặn các ảnh khác; mô hình không đọc ảnh được chỉ bị gửi một ảnh; PDF scan thành chữ có
+  trang; hình thành đoạn riêng; tệp ảnh sẵn sàng và xem trước được; các mã lỗi mới.
+- Thử trên trình duyệt với mô hình chat giả: tải lên cùng lúc PDF scan hai trang, tệp Word có hình
+  và một ảnh PNG; cả ba sẵn sàng, đoạn lưu đúng trang và ảnh nguồn; xem trước ảnh. Chưa đo thời
+  gian và chi phí với mô hình thật.

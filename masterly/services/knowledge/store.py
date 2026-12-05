@@ -3,15 +3,16 @@
 Every read and write is limited to the account's own workspaces. Each workspace
 has one default knowledge base, made the first time its knowledge bases are
 listed; it cannot be deleted, only replaced as the default. A document is one
-row of ``documents`` and, once processed, rows of ``chunks``; its original sits
-in the file store under the account's prefix.
+row of ``documents`` and, once processed, rows of ``chunks`` and of
+``document_images`` (the images the chat model read); its original and those
+images sit in the file store under the account's prefix.
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 import re
 from typing import Any
@@ -22,7 +23,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
-from masterly.db.models import Chunk, Document, KnowledgeBase, Workspace
+from masterly.db.models import Chunk, Document, DocumentImage, KnowledgeBase, Workspace
 from masterly.services.attachments.store import clean_name, max_upload_bytes
 from masterly.storage import FileStorage, get_storage
 
@@ -34,6 +35,9 @@ DOCUMENT_TYPES = {
     "txt": "text/plain; charset=utf-8",
     "md": "text/markdown; charset=utf-8",
     "markdown": "text/markdown; charset=utf-8",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
 }
 DEFAULT_NAMES = {"vi": "Tài liệu của tôi", "en": "My documents"}
 MAX_NAME = 100
@@ -80,6 +84,19 @@ class BaseRecord:
 
 
 @dataclass(frozen=True)
+class StoredImage:
+    """An image of a document as kept: ``storage_key`` is "" for a scanned page."""
+
+    kind: str
+    page: int | None
+    sha256: str
+    storage_key: str
+    mime: str
+    size: int
+    text: str
+
+
+@dataclass(frozen=True)
 class DocumentRecord:
     id: str
     knowledge_base_id: str
@@ -94,6 +111,7 @@ class DocumentRecord:
     error: str
     created_at: float
     updated_at: float
+    notes: dict[str, int] = field(default_factory=dict)
 
     @property
     def ext(self) -> str:
@@ -115,6 +133,7 @@ class DocumentRecord:
             "progress": self.progress,
             "pages": self.pages,
             "error": self.error,
+            "notes": self.notes,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -186,6 +205,7 @@ def _document(row: Document) -> DocumentRecord:
         error=row.error,
         created_at=_epoch(row.created_at),
         updated_at=_epoch(row.updated_at),
+        notes=dict(row.notes or {}),
     )
 
 
@@ -362,8 +382,9 @@ class KnowledgeStore:
                 await db.scalars(select(Document).where(Document.knowledge_base_id == row.id))
             ).all()
             gone = [_document(document) for document in documents]
+            images = await _image_keys(db, [document.id for document in documents])
             await db.delete(row)
-        await self._remove_files(gone)
+        await self._remove_files(gone, images)
         return gone
 
     async def set_embedding_model(self, base_id: str, model: str) -> None:
@@ -491,6 +512,7 @@ class KnowledgeStore:
                     )
                 )
                 replaced = _document(old) if old is not None else None
+                replaced_images = await _image_keys(db, [old.id]) if old is not None else []
                 if old is not None:
                     await db.delete(old)
                     await db.flush()
@@ -512,7 +534,7 @@ class KnowledgeStore:
             await self._storage.delete(key)
             raise
         if replaced is not None:
-            await self._remove_files([replaced])
+            await self._remove_files([replaced], replaced_images)
         return created, replaced
 
     async def move_document(self, document_id: str, folder: str) -> DocumentRecord | None:
@@ -548,8 +570,9 @@ class KnowledgeStore:
             if row is None:
                 return None
             gone = _document(row)
+            images = await _image_keys(db, [row.id])
             await db.delete(row)
-        await self._remove_files([gone])
+        await self._remove_files([gone], images)
         return gone
 
     async def retry(self, document_id: str) -> DocumentRecord | None:
@@ -568,9 +591,47 @@ class KnowledgeStore:
     async def read_original(self, document: DocumentRecord) -> bytes | None:
         return await self._storage.get(document.storage_key)
 
-    async def _remove_files(self, documents: list[DocumentRecord]) -> None:
-        for document in documents:
-            await self._storage.delete(document.storage_key)
+    async def _remove_files(
+        self, documents: list[DocumentRecord], image_keys: list[str] = ()
+    ) -> None:
+        for key in [document.storage_key for document in documents] + list(image_keys):
+            await self._storage.delete(key)
+
+    # --- images -------------------------------------------------------------
+
+    async def image_texts(self, document_id: str) -> dict[str, str]:
+        """What the chat model wrote about the document's images, by image hash."""
+        async with self._db() as db:
+            row = await self._document_row(db, document_id)
+            if row is None:
+                return {}
+            images = await db.scalars(
+                select(DocumentImage).where(
+                    DocumentImage.document_id == row.id, DocumentImage.text != ""
+                )
+            )
+            return {image.sha256: image.text for image in images}
+
+    async def image_key(self, document_id: str, sha256: str) -> str | None:
+        """Where an image of the document is kept, when one is."""
+        async with self._db() as db:
+            return await db.scalar(
+                select(DocumentImage.storage_key).where(
+                    DocumentImage.document_id == _uuid(document_id),
+                    DocumentImage.sha256 == sha256,
+                    DocumentImage.storage_key != "",
+                )
+            )
+
+    async def put_image(self, document_id: str, sha256: str, data: bytes, mime: str) -> str:
+        """Keep an image of a document; its key."""
+        key = f"{self._prefix}/{_uuid(document_id).hex}-{sha256[:24]}.jpg"
+        await self._storage.put(key, data, mime)
+        return key
+
+    async def remove_image_files(self, keys: list[str]) -> None:
+        for key in keys:
+            await self._storage.delete(key)
 
     # --- processing ---------------------------------------------------------
 
@@ -600,8 +661,9 @@ class KnowledgeStore:
         chunks: list[tuple[str, dict]],
         vectors: list[list[float]],
         model: str,
+        notes: dict[str, int] | None = None,
     ) -> bool:
-        """Store a processed document's chunks and make it ready.
+        """Store a processed document's chunks and make it ready, with what it left out.
 
         Refused (``embedding_changed``) when the base already holds chunks of
         another embedding model; False when the document is gone meanwhile.
@@ -632,7 +694,37 @@ class KnowledgeStore:
                 {"id": did},
             )
             row.status, row.stage, row.progress, row.error = "ready", "", 100, ""
+            row.notes = {code: count for code, count in (notes or {}).items() if count}
             return True
+
+    async def save_images(self, document_id: str, images: list[StoredImage]) -> bool:
+        """Make *images* the document's images; files of the ones it no longer has go.
+
+        False when the document is gone or no longer processing.
+        """
+        did = _uuid(document_id)
+        async with self._db() as db:
+            row = await db.scalar(select(Document).where(Document.id == did).with_for_update())
+            if row is None or row.status != "processing":
+                return False
+            old = set(await _image_keys(db, [did]))
+            await db.execute(delete(DocumentImage).where(DocumentImage.document_id == did))
+            db.add_all(
+                DocumentImage(
+                    document_id=did,
+                    kind=image.kind,
+                    page=image.page,
+                    ordinal=index,
+                    sha256=image.sha256,
+                    storage_key=image.storage_key,
+                    mime=image.mime,
+                    size_bytes=image.size,
+                    text=image.text,
+                )
+                for index, image in enumerate(images)
+            )
+        await self.remove_image_files(sorted(old - {image.storage_key for image in images}))
+        return True
 
     async def chunk_count(self, document_id: str) -> int:
         async with self._db() as db:
@@ -642,6 +734,17 @@ class KnowledgeStore:
                 )
                 or 0
             )
+
+
+async def _image_keys(db: AsyncSession, document_ids: list[Any]) -> list[str]:
+    if not document_ids:
+        return []
+    keys = await db.scalars(
+        select(DocumentImage.storage_key).where(
+            DocumentImage.document_id.in_(document_ids), DocumentImage.storage_key != ""
+        )
+    )
+    return list(keys)
 
 
 def processing_documents_query():
@@ -662,6 +765,7 @@ __all__ = [
     "DocumentRecord",
     "KnowledgeError",
     "KnowledgeStore",
+    "StoredImage",
     "clean_folder",
     "extension",
     "processing_documents_query",
