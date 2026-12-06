@@ -101,7 +101,7 @@ trình duyệt.
 | display_name | text | |
 | avatar | text | Rỗng, `icon:<name>:<color>`, hoặc `img:<version>` khi đã tải ảnh lên (tăng mỗi lần tải để trình duyệt lấy ảnh mới) |
 | theme, language | text | Cài đặt giao diện |
-| disabled | bool | Khóa tài khoản |
+| disabled | bool | Khóa tài khoản: không đăng nhập, không gọi được gì; đặt ngay khi bắt đầu xóa người học (F02) |
 | created_at | timestamptz | Ngày tham gia |
 
 - Mỗi nhóm có đúng một `owner`: ràng buộc duy nhất trên `group_id` với điều kiện
