@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -37,12 +38,15 @@ import {
   Strikethrough,
   Table,
   Undo2,
+  WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Markdown } from "@/components/chat/Markdown";
 import { ConfirmDialog } from "@/components/learning/ConfirmDialog";
+import { listBases, type KnowledgeBase } from "@/features/knowledge/api";
+import { autoMark, editSelection, editWholeNote } from "@/features/notes/ai";
 import {
   announceNotesChanged,
   downloadMarkdown,
@@ -62,6 +66,17 @@ import {
   saveSyncScroll,
 } from "@/features/notes/editor-state";
 import Tooltip from "@/shared/ui/Tooltip";
+import { SelectionPopover, WholeNoteDialog, type EditTrace, type SelectionRequest } from "./NoteAi";
+
+/** The text selected in the editor, and the note it was selected in. */
+interface Selected {
+  start: number;
+  end: number;
+  text: string;
+  snapshot: string;
+}
+
+const POPOVER_WIDTH = 360;
 
 const AUTOSAVE_MS = 1500;
 const UNDO_GROUP_MS = 400;
@@ -129,11 +144,25 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   const [ratio, setRatio] = useState(0.5);
   const [resizing, setResizing] = useState(false);
   const [syncScroll, setSyncScroll] = useState(true);
+  const [status, setStatus] = useState("");
+  const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const [popover, setPopover] = useState<{ top: number; left: number } | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [trace, setTrace] = useState<EditTrace | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [wholeOpen, setWholeOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
+  const wholeRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   // Saving reads these: the latest typed text, what the server holds, its revision.
   const markdownRef = useRef("");
   const savedRef = useRef("");
@@ -517,6 +546,254 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
     editorYCacheRef.current = null;
   }, [ratio, editorCollapsed, previewCollapsed]);
 
+  // --- AI ---------------------------------------------------------------------
+
+  useEffect(() => {
+    let cancelled = false;
+    listBases()
+      .then((result) => {
+        if (!cancelled) setBases(result.bases);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const aiProblem = (exc: unknown): string => {
+    const code = exc instanceof NoteRefused ? exc.code : "";
+    if (code === "no_instruction") return t("Enter an instruction or choose a mode.");
+    if (code === "no_selection") return t("Select a passage first.");
+    return t("The AI could not edit the note. Try again.");
+  };
+
+  const hidePopover = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPopover(null);
+    setSelected(null);
+    setPinned(false);
+    setTrace(null);
+  }, []);
+
+  /** Where the end of the selection is on screen, measured on a copy of the textarea. */
+  const anchorOf = (textarea: HTMLTextAreaElement, index: number) => {
+    const rect = textarea.getBoundingClientRect();
+    const computed = window.getComputedStyle(textarea);
+    const mirror = document.createElement("div");
+    for (const property of [
+      "box-sizing", "width", "padding-top", "padding-right", "padding-bottom", "padding-left",
+      "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+      "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing",
+      "tab-size", "text-indent", "text-transform",
+    ]) {
+      mirror.style.setProperty(property, computed.getPropertyValue(property));
+    }
+    Object.assign(mirror.style, {
+      position: "fixed",
+      top: `${rect.top}px`,
+      left: `${rect.left}px`,
+      whiteSpace: "pre-wrap",
+      overflowWrap: "break-word",
+      visibility: "hidden",
+      pointerEvents: "none",
+    });
+    mirror.textContent = textarea.value.slice(0, index);
+    const marker = document.createElement("span");
+    marker.textContent = textarea.value.slice(index) || ".";
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const anchor = {
+      top: rect.top + marker.offsetTop - textarea.scrollTop,
+      left: rect.left + marker.offsetLeft - textarea.scrollLeft,
+    };
+    document.body.removeChild(mirror);
+    return anchor;
+  };
+
+  const updateSelection = () => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const { selectionStart: start, selectionEnd: end } = textarea;
+    const text = textarea.value.slice(start, end);
+    if (start === end || !text.trim()) {
+      if (!aiBusy) hidePopover();
+      return;
+    }
+    const same = selected && selected.start === start && selected.end === end && selected.snapshot === textarea.value;
+    if (!same) {
+      setSelected({ start, end, text, snapshot: textarea.value });
+      setPinned(false);
+      if (!aiBusy) setTrace(null);
+    }
+    if (pinned && same) return;
+    const anchor = anchorOf(textarea, end);
+    setPopover({
+      top: Math.max(anchor.top - 98, 12),
+      left: Math.min(Math.max(anchor.left - POPOVER_WIDTH / 2, 12), window.innerWidth - POPOVER_WIDTH - 12),
+    });
+  };
+
+  // A click outside the editor and the popover puts the popover away.
+  useEffect(() => {
+    if (!popover) return;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (popoverRef.current?.contains(target) || textareaRef.current?.contains(target)) return;
+      if (!aiBusy) hidePopover();
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [aiBusy, hidePopover, popover]);
+
+  const onPopoverDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("input, textarea, button, select, option, a, details")) return;
+    if (!popover) return;
+    event.preventDefault();
+    dragRef.current = { dx: event.clientX - popover.left, dy: event.clientY - popover.top };
+    setPinned(true);
+    setDragging(true);
+  };
+
+  useEffect(() => {
+    if (!dragging) return;
+    const move = (event: MouseEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      setPopover({
+        left: Math.min(Math.max(event.clientX - drag.dx, 8), window.innerWidth - POPOVER_WIDTH - 8),
+        top: Math.min(Math.max(event.clientY - drag.dy, 8), window.innerHeight - 80),
+      });
+    };
+    const end = () => {
+      dragRef.current = null;
+      setDragging(false);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", end);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", end);
+    };
+  }, [dragging]);
+
+  /** Put *replacement* where the AI read from, unless the note changed meanwhile. */
+  const applyAi = (snapshot: string, next: string, done: string): boolean => {
+    if (markdownRef.current !== snapshot) {
+      setError(t("The note changed while the AI was editing. Select the text again and retry."));
+      return false;
+    }
+    commitPendingUndo();
+    pushUndo(snapshot);
+    setContent(next);
+    setError("");
+    setStatus(done);
+    return true;
+  };
+
+  const runSelection = async (request: SelectionRequest) => {
+    if (!selected) return;
+    if (request.mode === "none" && !request.instruction) {
+      setError(t("Enter an instruction or choose a mode."));
+      return;
+    }
+    const range = selected;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setAiBusy(true);
+    setError("");
+    setStatus("");
+    setTrace({ steps: [], response: "" });
+    try {
+      const edited = await editSelection(
+        {
+          selected_text: range.text,
+          instruction: request.instruction,
+          mode: request.mode,
+          tools: request.tools,
+          knowledge_base_id: request.knowledgeBaseId,
+        },
+        (step) =>
+          setTrace((current) => {
+            const base = current ?? { steps: [], response: "" };
+            return step.type === "content"
+              ? { ...base, response: base.response + step.content }
+              : { ...base, steps: [...base.steps, step] };
+          }),
+        controller.signal,
+      );
+      const next = `${range.snapshot.slice(0, range.start)}${edited}${range.snapshot.slice(range.end)}`;
+      if (applyAi(range.snapshot, next, t("The AI edited the selection."))) {
+        setSelected({ start: range.start, end: range.start + edited.length, text: edited, snapshot: next });
+        requestAnimationFrame(() => {
+          textareaRef.current?.focus();
+          textareaRef.current?.setSelectionRange(range.start, range.start + edited.length);
+        });
+      }
+    } catch (exc) {
+      if (exc instanceof DOMException && exc.name === "AbortError") return;
+      setError(aiProblem(exc));
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setAiBusy(false);
+    }
+  };
+
+  const runWhole = async (request: {
+    action: "rewrite" | "shorten" | "expand";
+    instruction: string;
+    source: "knowledge" | "web" | null;
+    knowledgeBaseId: string | null;
+  }) => {
+    if (!request.instruction) {
+      setError(t("Enter an instruction first."));
+      return;
+    }
+    const snapshot = markdownRef.current;
+    setAiBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      const edited = await editWholeNote({
+        text: snapshot,
+        instruction: request.instruction,
+        action: request.action,
+        source: request.source,
+        knowledge_base_id: request.knowledgeBaseId,
+      });
+      if (applyAi(snapshot, edited, t("The AI edited the whole note. Undo brings back the previous text."))) {
+        setWholeOpen(false);
+      }
+    } catch (exc) {
+      setError(aiProblem(exc));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const runMark = async () => {
+    const snapshot = markdownRef.current;
+    if (!snapshot.trim()) {
+      setError(t("Write something before marking key ideas."));
+      return;
+    }
+    setMarking(true);
+    setError("");
+    setStatus("");
+    try {
+      const marked = await autoMark(snapshot);
+      if (applyAi(snapshot, marked, t("Key ideas are marked. Undo brings back the previous text."))) {
+        setWholeOpen(false);
+      }
+    } catch (exc) {
+      setError(aiProblem(exc));
+    } finally {
+      setMarking(false);
+    }
+  };
+
   // --- view -------------------------------------------------------------------
 
   if (loadError) {
@@ -604,6 +881,15 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            ref={wholeRef}
+            type="button"
+            onClick={() => setWholeOpen(true)}
+            className="mr-1 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-[0.97]"
+          >
+            <WandSparkles size={13} />
+            {t("Whole note")}
+          </button>
           <Tooltip label={t("Clear")}>
             <button
               ref={clearRef}
@@ -628,12 +914,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
           </Tooltip>
         </div>
       </header>
-
-      {error && (
-        <div role="alert" className="shrink-0 border-b border-red-200 bg-red-50 px-4 py-1.5 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-          {error}
-        </div>
-      )}
 
       <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border)] px-3 py-1">
         {TOOLBAR.map((item) => {
@@ -705,7 +985,13 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
               value={markdown}
               onChange={(event) => onType(event.target.value)}
               onKeyDown={onEditorKey}
-              onScroll={() => follow("editor")}
+              onSelect={updateSelection}
+              onMouseUp={updateSelection}
+              onKeyUp={updateSelection}
+              onScroll={() => {
+                follow("editor");
+                if (selected) updateSelection();
+              }}
               spellCheck={false}
               aria-label={t("Markdown")}
               placeholder={t("Start writing in Markdown...")}
@@ -794,6 +1080,56 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
           </div>
         )}
       </div>
+
+      {(error || status) && (
+        <div
+          role={error ? "alert" : "status"}
+          className={`flex shrink-0 items-center gap-2 border-t px-4 py-1.5 text-xs ${
+            error
+              ? "border-red-200 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400"
+              : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-400"
+          }`}
+        >
+          <span className="min-w-0 flex-1">{error || status}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setStatus("");
+            }}
+            aria-label={t("Close")}
+            className="shrink-0 opacity-70 hover:opacity-100"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {popover && selected && (
+        <SelectionPopover
+          top={popover.top}
+          left={popover.left}
+          busy={aiBusy}
+          trace={trace}
+          bases={bases}
+          popoverRef={popoverRef}
+          onSubmit={(request) => void runSelection(request)}
+          onDragStart={onPopoverDrag}
+          dragging={dragging}
+        />
+      )}
+
+      {wholeOpen && (
+        <WholeNoteDialog
+          bases={bases}
+          busy={aiBusy}
+          marking={marking}
+          returnFocusRef={wholeRef}
+          onApply={(request) => void runWhole(request)}
+          onMark={() => void runMark()}
+          onClose={() => setWholeOpen(false)}
+        />
+      )}
 
       {confirmClear && (
         <ConfirmDialog
