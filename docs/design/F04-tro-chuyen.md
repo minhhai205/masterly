@@ -138,7 +138,6 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện hay mục đín
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
 | `GET /api/v1/models` | | các mô hình của nhóm, đánh dấu mô hình mặc định; không có khóa hay địa chỉ |
 | `POST /api/v1/attachments` | tệp | bản ghi; bị từ chối thì kèm mã lý do (trống, quá lớn, loại chưa hỗ trợ, không đọc được, có mật khẩu, không có chữ) |
-| `POST /api/v1/attachments/conversation` | cuộc trò chuyện | bản ghi của bản sao |
 | `GET /api/v1/attachments/{id}` | | tệp gốc |
 | `DELETE /api/v1/attachments/{id}` | | đã bỏ; đã thuộc một câu hỏi thì 409 |
 

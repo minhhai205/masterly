@@ -82,10 +82,10 @@ từ thiết kế dữ liệu.
 | Đường | Gửi | Trả |
 |---|---|---|
 | `GET /api/v1/learning-paths` | | các lộ trình đang dùng, mới đổi trước |
-| `POST /api/v1/learning-paths` | mục tiêu (1–2.000 ký tự), biểu tượng, nguồn (tối đa 16: tệp theo mã đính kèm, kho theo mã kèm mã tài liệu nếu chỉ chọn một tài liệu, cuộc trò chuyện theo mã) | lộ trình vừa tạo, chưa có dàn ý |
+| `POST /api/v1/learning-paths` | mục tiêu (1–2.000 ký tự), biểu tượng, nguồn (tối đa 16: tệp theo mã đính kèm, kho theo mã kèm mã tài liệu nếu chỉ chọn một tài liệu) | lộ trình vừa tạo, chưa có dàn ý |
 | `GET /api/v1/learning-paths/{id}` | | một lộ trình |
 | `PATCH /api/v1/learning-paths/{id}` | tên (trống là trả về tên tự suy) | lộ trình sau khi đổi |
-| `DELETE /api/v1/learning-paths/{id}` | | `{deleted: true}`; tệp và bản sao làm nguồn bị xóa theo, trừ khi một câu hỏi cũng dùng |
+| `DELETE /api/v1/learning-paths/{id}` | | `{deleted: true}`; tệp làm nguồn (kể cả bản sao cuộc trò chuyện của lộ trình tạo từ trước) bị xóa theo, trừ khi một câu hỏi cũng dùng |
 
 Cuộc trò chuyện:
 
@@ -96,8 +96,7 @@ Cuộc trò chuyện:
 | `/ws` `start_turn` | thêm `path_id` (chỉ khi chưa có `session_id`) | lượt đầu tiên của một cuộc trò chuyện mới trên lộ trình |
 
 Tạo lộ trình bị từ chối (422, mã trong `detail`) khi một tệp không có (`attachment_not_found`),
-không phải tài liệu (`not_a_document`), hay cuộc trò chuyện không có (`conversation_not_found`);
-khi đó không bản sao nào được giữ lại.
+hay không phải tài liệu (`not_a_document`).
 
 Bắt đầu lượt bị từ chối với `path_not_found` khi lộ trình không có hoặc của tài khoản khác,
 và `path_busy` (kèm mã lượt và cuộc trò chuyện đang chạy) khi một cuộc trò chuyện khác của
