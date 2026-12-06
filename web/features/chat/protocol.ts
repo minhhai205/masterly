@@ -9,13 +9,27 @@ export type Command =
       type: "start_turn";
       content: string;
       session_id?: string;
+      /** A new conversation on this learning path; never with `session_id`. */
+      path_id?: string;
+      /** What that new conversation opens to do. */
+      learning_mode?: string;
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
       attachments?: string[];
       /** Null for the group's default. */
       model: ModelChoice | null;
+      /** The knowledge bases to search from now on; left out keeps the conversation's. */
+      knowledge_bases?: string[];
+      /** The question card this message answers, or declines. */
+      mastery_answer?: { question_id: string; text: string };
+      mastery_skip?: { question_id: string };
     }
-  | { type: "regenerate"; session_id: string; model: ModelChoice | null }
+  | {
+      type: "regenerate";
+      session_id: string;
+      model: ModelChoice | null;
+      knowledge_bases?: string[];
+    }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
   | { type: "cancel_turn"; turn_id: string; command_id: string }
   | {
@@ -45,6 +59,8 @@ export interface EventMetadata {
   model?: string;
   /** On `session`: the chosen model is gone, the default answers. */
   model_reset?: boolean;
+  /** On `session_meta`: the mode the tutor switched the conversation to. */
+  learning_mode?: string;
   /** On `tool_call` and `tool_result`. */
   tool_name?: string;
   args?: Record<string, unknown>;
@@ -52,7 +68,17 @@ export interface EventMetadata {
   /** Where in the answer, in characters, a tool call belongs. */
   assistant_content_offset?: number;
   tool_call_id?: string;
-  tool_metadata?: { sources?: Source[]; unavailable?: string; ask_user?: AskCard; attachment?: string };
+  tool_metadata?: {
+    sources?: Source[];
+    unavailable?: string;
+    ask_user?: AskCard;
+    attachment?: string;
+    /** On the knowledge tools: the base searched or listed. */
+    knowledge_base?: string;
+    mastery_question?: MasteryQuestion;
+    mastery_grade?: { result?: GradeResult };
+    mastery_skip_question?: { skipped?: boolean; question_id?: string };
+  };
   /** A card still being written, under the call it will be dispatched as. */
   ask_user_draft?: AskCard;
   draft_call_id?: string;
@@ -79,11 +105,41 @@ export interface AskQuestion {
   options: { label: string; description: string | null }[];
 }
 
-/** A web page an answer can cite as `[number]`. */
+/** A question the tutor poses on a learning path, as its card shows it. */
+export interface MasteryQuestion {
+  question_id: string;
+  prompt: string;
+  question_type: string;
+  objective: { id: string; name: string };
+  difficulty: string;
+  /** Which answer on this point the next one will be. */
+  attempt: number;
+  options: { label: string; body: string }[];
+  allow_free_text: boolean;
+}
+
+/** The verdict on an answer to a question card, with the answer key. */
+export interface GradeResult {
+  question_id: string;
+  is_correct: boolean;
+  learner_answer: string;
+  correct_label: string;
+  correct_body: string;
+  explanation: string;
+}
+
+/** A web page, or a page of the learner's document, an answer can cite as `[number]`. */
 export interface Source {
   number: number;
+  /** A web address, or a documents page of the app (`/documents/...`). */
   url: string;
   title: string;
+  type?: "web" | "document";
+  /** Of a document: where the passage is. */
+  page?: number;
+  page_end?: number;
+  slide?: number;
+  slide_end?: number;
 }
 
 /** One step of a turn, numbered by `seq` within it. */
@@ -102,6 +158,8 @@ export interface ProtocolError {
   message: string;
   session_id?: string;
   turn_id?: string;
+  /** On `path_busy`: the conversation of the path being answered. */
+  busy_session_id?: string;
 }
 
 export type ServerMessage =

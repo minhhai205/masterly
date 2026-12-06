@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FileText, ImageIcon, Loader2, MessagesSquare, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -49,10 +48,11 @@ export function SentAttachments({ attachments }: { attachments: Attachment[] }) 
               </>
             );
             const style = `${CHIP} transition-colors hover:bg-[var(--accent)]`;
+            // A copy of a conversation has no original to download.
             return item.kind === "conversation" ? (
-              <Link key={item.id} href={`/chat/${item.session_id}`} className={style}>
+              <span key={item.id} className={CHIP}>
                 {content}
-              </Link>
+              </span>
             ) : (
               <a key={item.id} href={attachmentUrl(item.id)} className={style}>
                 {content}
@@ -74,15 +74,7 @@ export function PendingAttachments({
   onRemove: (key: string) => void;
 }) {
   const { t } = useTranslation();
-  const reasons: Record<string, string> = {
-    empty: t("The file is empty."),
-    too_large: t("Larger than {{n}} MB.", { n: MAX_FILE_MB }),
-    image_too_large: t("The image is too large."),
-    unsupported: t("This kind of file is not supported."),
-    unreadable: t("The file could not be read."),
-    protected: t("The file is password-protected."),
-    no_text: t("No text found. If it is a scan, send it as images."),
-  };
+  const problem = useAttachmentProblem();
   return (
     <ul className="flex flex-wrap gap-1.5">
       {items.map((item) => {
@@ -109,7 +101,7 @@ export function PendingAttachments({
               <span className="block truncate">{item.name}</span>
               {failed && (
                 <span className="block text-xs text-[var(--destructive)]">
-                  {reasons[item.error ?? ""] ?? t("It could not be attached.")}
+                  {problem(item.error)}
                 </span>
               )}
             </span>
@@ -126,4 +118,19 @@ export function PendingAttachments({
       })}
     </ul>
   );
+}
+
+/** Why a file could not be attached, in words. */
+export function useAttachmentProblem(): (code: string | undefined) => string {
+  const { t } = useTranslation();
+  const reasons: Record<string, string> = {
+    empty: t("The file is empty."),
+    too_large: t("Larger than {{n}} MB.", { n: MAX_FILE_MB }),
+    image_too_large: t("The image is too large."),
+    unsupported: t("This kind of file is not supported."),
+    unreadable: t("The file could not be read."),
+    protected: t("The file is password-protected."),
+    no_text: t("No text found. If it is a scan, send it as images."),
+  };
+  return (code) => reasons[code ?? ""] ?? t("It could not be attached.");
 }

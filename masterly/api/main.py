@@ -42,6 +42,19 @@ def _cors_origins() -> list[str]:
     return origins
 
 
+async def _resume_documents() -> None:
+    """Process again the documents the last shutdown left half done."""
+    from masterly.services.knowledge.processing import resume_processing
+
+    try:
+        count = await resume_processing()
+    except Exception:
+        logger.warning("Could not resume document processing", exc_info=True)
+        return
+    if count:
+        logger.info("Resumed processing %d document(s)", count)
+
+
 async def _fail_interrupted_turns() -> None:
     """Close turns a previous process left unfinished, or their sessions stay busy."""
     from masterly.services.session.store import fail_interrupted_turns
@@ -60,9 +73,13 @@ async def lifespan(app: FastAPI):
     logger.info("Application startup")
     get_path_service().get_workspace_dir().mkdir(parents=True, exist_ok=True)
     await _fail_interrupted_turns()
+    await _resume_documents()
     app.state.ready = True
     yield
     app.state.ready = False
+    from masterly.services.knowledge.processing import get_document_queue
+
+    await get_document_queue().close()
     from masterly.services.session.turn_runtime import close_turn_runtime
 
     # Before the database goes away: unfinished answers still get saved.
@@ -150,6 +167,8 @@ from masterly.api.routers import (  # noqa: E402
     attachments,
     auth,
     chat_ws,
+    knowledge,
+    learning_paths,
     model_settings,
     models,
     sessions,
@@ -178,6 +197,18 @@ app.include_router(
     dependencies=_auth,
 )
 app.include_router(models.router, prefix="/api/v1/models", tags=["models"], dependencies=_auth)
+app.include_router(
+    learning_paths.router,
+    prefix="/api/v1/learning-paths",
+    tags=["learning-paths"],
+    dependencies=_auth,
+)
+app.include_router(
+    knowledge.router,
+    prefix="/api/v1/knowledge-bases",
+    tags=["knowledge-bases"],
+    dependencies=_auth,
+)
 app.include_router(chat_ws.router)
 
 

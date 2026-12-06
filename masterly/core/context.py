@@ -40,6 +40,8 @@ class TurnRuntimeContext:
     attachments: Any = None
     # Numbers the pages the turn finds; seeded with the conversation's earlier ones.
     citations: CitationLedger = field(default_factory=CitationLedger)
+    # The knowledge bases the conversation searches (``ChatKnowledge``), if any.
+    knowledge: Any = None
 
 
 @dataclass
@@ -66,6 +68,7 @@ class UnifiedContext:
         language: Language to write in when the question does not tell.
         memory_context: What is remembered about the learner.
         source_manifest: The attached sources, one line each.
+        knowledge_manifest: The chosen knowledge bases and their documents.
         runtime: Private callbacks and provider state.
         interaction: Mutable user/loop interaction state.
         metadata: Serializable extras for this turn.
@@ -80,6 +83,7 @@ class UnifiedContext:
     language: str = "en"
     memory_context: str = ""
     source_manifest: str = ""
+    knowledge_manifest: str = ""
     runtime: TurnRuntimeContext = field(default_factory=TurnRuntimeContext)
     interaction: InteractionState = field(default_factory=InteractionState)
     metadata: dict[str, Any] = field(default_factory=dict)

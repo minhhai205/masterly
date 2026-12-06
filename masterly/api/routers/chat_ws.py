@@ -17,7 +17,7 @@ from masterly.api.routers.auth import (
     ws_auth_failed,
     ws_require_auth,
 )
-from masterly.services.session.store import ActiveTurnConflict
+from masterly.services.session.store import ActiveTurnConflict, PathBusy
 from masterly.services.session.turn_protocol import (
     PROTOCOL_VERSION,
     CancelTurn,
@@ -153,6 +153,8 @@ class _Connection:
         chosen: dict[str, Any] = {}
         if command.chooses_model:
             chosen["model"] = command.model.model_dump() if command.model else None
+        if command.chooses_knowledge:
+            chosen["knowledge_bases"] = list(command.knowledge_bases)
         try:
             if isinstance(command, StartTurn):
                 turn = await self.turns.start_turn(
@@ -161,11 +163,26 @@ class _Connection:
                     workspace_id=command.workspace_id,
                     branch=command.branches,
                     parent_message_id=command.parent_message_id,
+                    path_id=command.path_id,
+                    learning_mode=command.learning_mode,
                     attachments=command.attachments,
+                    card_answer=(
+                        command.mastery_answer.model_dump() if command.mastery_answer else None
+                    ),
+                    card_skip=command.mastery_skip.model_dump() if command.mastery_skip else None,
                     **chosen,
                 )
             else:
                 turn = await self.turns.regenerate(command.session_id, **chosen)
+        except PathBusy as exc:
+            await self.refuse(
+                "path_busy",
+                "Another conversation of this learning path is still being answered.",
+                session_id=session_id,
+                turn_id=exc.turn_id,
+                busy_session_id=exc.session_id,
+            )
+            return
         except ActiveTurnConflict as exc:
             await self.refuse(
                 "turn_active",

@@ -3,21 +3,22 @@ import { apiFetch, apiUrl } from "@/lib/api";
 /** Something sent with a question, as the server keeps it. */
 export interface Attachment {
   id: string;
+  /** "conversation": a copy of a past conversation, kept from before; text only. */
   kind: "image" | "document" | "conversation";
   name: string;
   size?: number;
   pages?: number;
   truncated?: boolean;
-  session_id?: string;
 }
 
 export const MAX_ATTACHMENTS = 10;
 /** Must match the server: it says so when a file is larger anyway. */
 export const MAX_FILE_MB = 20;
 
-const DOCUMENTS =
+/** Files with text to read: what a learning path can be built from. */
+export const DOCUMENT_FILES =
   ".pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.tex,.py,.ipynb,.js,.ts,.tsx,.jsx,.java,.kt,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.swift,.r,.sql,.sh,.css,.log";
-export const ACCEPTED_FILES = `image/png,image/jpeg,image/webp,image/gif,${DOCUMENTS}`;
+export const ACCEPTED_FILES = `image/png,image/jpeg,image/webp,image/gif,${DOCUMENT_FILES}`;
 
 const BASE = "/api/v1/attachments";
 const MAX_SIDE = 2048;
@@ -75,17 +76,6 @@ export async function uploadFile(file: File, signal: AbortSignal): Promise<Attac
   const form = new FormData();
   form.append("file", await prepared(file));
   return readRecord(await apiFetch(apiUrl(BASE), { method: "POST", body: form, signal }));
-}
-
-export async function attachConversation(id: string, signal: AbortSignal): Promise<Attachment> {
-  return readRecord(
-    await apiFetch(apiUrl(`${BASE}/conversation`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: id }),
-      signal,
-    }),
-  );
 }
 
 /** Drop what was never sent; the server keeps anything a question uses. */

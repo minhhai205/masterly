@@ -507,3 +507,51 @@ def test_the_chosen_model_answers_and_is_remembered(scripted, monkeypatch):
         assert (await ask(session_id=sid, model={"profile_id": "x", "model_id": "m1"}))[2] == "M1"
 
     scripted(scenario, notes_model)
+
+
+def test_the_chosen_knowledge_bases_are_searched_and_remembered(scripted):
+    from masterly.services.knowledge.store import KnowledgeStore
+
+    owner = new_owner()
+    stranger = new_owner()
+
+    async def answer(context):
+        yield _content("ok")
+        yield _done()
+
+    async def scenario(runtime, store):
+        mine = KnowledgeStore(str(owner.group_id), owner.id)
+        other = await mine.create_base("Giải tích")
+        theirs = await KnowledgeStore(str(stranger.group_id), stranger.id).create_base("Lạ")
+
+        async def ask(**kwargs):
+            turn = await runtime.start_turn("Q", **kwargs)
+            await _collect(runtime, turn["id"])
+            return turn["session_id"], scripted.seen[-1]
+
+        # Never chosen: no base is searched.
+        sid, context = await ask()
+        assert context.runtime.knowledge is None and context.knowledge_manifest == ""
+        assert "knowledge_bases" not in (await store.get_session(sid))["preferences"]
+
+        # Chosen: kept for the next questions; another account's base is dropped.
+        sid, context = await ask(knowledge_bases=[other.id, theirs.id])
+        assert [b.name for b in context.runtime.knowledge.bases] == ["Giải tích"]
+        assert '"Giải tích": no documents yet' in context.knowledge_manifest
+        assert (await store.get_session(sid))["preferences"]["knowledge_bases"] == [other.id]
+        _, context = await ask(session_id=sid)
+        assert [b.name for b in context.runtime.knowledge.bases] == ["Giải tích"]
+
+        # None chosen: no knowledge tools, no inventory.
+        regenerated = await runtime.regenerate(sid, knowledge_bases=[])
+        await _collect(runtime, regenerated["id"])
+        context = scripted.seen[-1]
+        assert context.runtime.knowledge is None and context.knowledge_manifest == ""
+
+        # A deleted base drops out.
+        sid, _ = await ask(knowledge_bases=[other.id])
+        await mine.delete_base(other.id)
+        _, context = await ask(session_id=sid)
+        assert context.runtime.knowledge is None
+
+    scripted(scenario, answer, account=owner)

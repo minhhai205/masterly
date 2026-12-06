@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown } from "lucide-react";
@@ -15,31 +23,55 @@ import {
   visiblePath,
   type ChatMessage,
 } from "@/features/chat/conversation";
-import { openCard, type CardReply } from "@/features/chat/steps";
+import { QuestionCardsContext, type QuestionCards } from "@/features/chat/question-cards";
+import { openCard, questionOutcomes, type CardReply } from "@/features/chat/steps";
 import { useAttachments } from "@/features/chat/useAttachments";
+import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
+import { useChatAutoScroll } from "@/hooks/useChatAutoScroll";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
 
-/** Closer to the bottom than this counts as at the bottom. */
-const BOTTOM_PX = 80;
-/** Left above a question brought to the top; the space over the first one. */
-const TOP_GAP = 24;
-/** The part of the view a long question may keep, so its answer is seen starting. */
-const QUESTION_SHARE = 0.4;
 /** The longest answer to a card the server takes. */
 const MAX_REPLY = 4000;
 
+const chatRoute = (id: string) => `/chat/${id}`;
+
+interface ChatViewProps {
+  sessionId?: string;
+  /** Where a new conversation is kept until created: `NEW`, or one on a path. */
+  newKey?: string;
+  /** The page of a conversation, once it has an id. */
+  routeFor?: (id: string) => string;
+  /** Sent on its own as the first question of a new conversation. */
+  opening?: string;
+  /** In place of the greeting above an empty composer. */
+  empty?: ReactNode;
+  /** At the top of the conversation, above its messages. */
+  lead?: ReactNode;
+  /** Called each time an answer finishes. */
+  onAnswered?: () => void;
+}
+
 /** One conversation, or the start of a new one when there is no id. */
-export function ChatView({ sessionId }: { sessionId?: string }) {
+export function ChatView({
+  sessionId,
+  newKey = NEW,
+  routeFor = chatRoute,
+  opening,
+  empty,
+  lead,
+  onAnswered,
+}: ChatViewProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const { isOwner } = useAuthStatus();
   const chat = useChat();
-  const { open, startNew, createdId, connection, dismissRefusal } = chat;
+  const { open, startNew, connection, dismissRefusal } = chat;
+  const createdId = chat.created[newKey] ?? null;
   // Until its own page opens, a conversation just created stays on screen here.
-  const id = sessionId ?? createdId ?? NEW;
+  const id = sessionId ?? createdId ?? newKey;
   const conversation = chat.conversations[id];
   const load = sessionId ? (chat.loads[id] ?? "loading") : "ready";
   const refusal = chat.refusals[id];
@@ -47,11 +79,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const [draft, setDraft] = useState("");
   const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
-  const scroller = useRef<HTMLDivElement>(null);
-  const exchange = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  /** The next question answered may move the view to it. */
-  const following = useRef(true);
 
   useEffect(() => {
     if (sessionId) open(sessionId);
@@ -60,9 +88,16 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   // The first question of a new conversation gave it an id: show it there.
   useEffect(() => {
     if (!createdId) return;
-    if (!sessionId) router.replace(`/chat/${createdId}`);
-    else if (sessionId === createdId) startNew();
-  }, [sessionId, createdId, router, startNew]);
+    if (!sessionId) router.replace(routeFor(createdId));
+    else if (sessionId === createdId) startNew(newKey);
+  }, [sessionId, createdId, newKey, routeFor, router, startNew]);
+
+  // A path's conversation opened as an ordinary one belongs on its path's page.
+  const pathId = conversation?.pathId;
+  const onChatPage = routeFor === chatRoute;
+  useEffect(() => {
+    if (sessionId && pathId && onChatPage) router.replace(sessionRoute(pathId, sessionId));
+  }, [sessionId, pathId, onChatPage, router]);
 
   useEffect(() => {
     if (connection === "signed_out") router.replace("/login");
@@ -107,7 +142,6 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   // While an answer is being written it belongs under its question; versions
   // after that question are hidden until it is done.
   const questionIndex = turn ? path.findIndex((message) => message.id === turn.questionId) : -1;
-  const liveIndex = turn ? questionIndex : path.findIndex((message) => message.id < 0);
 
   // A finished answer stays the live one until all of its text has been let out.
   const [seenTurn, setSeenTurn] = useState({ id, turn: turn?.id });
@@ -131,14 +165,20 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         ? path.slice(0, -1)
         : path;
 
-  // From the last question answered on this screen on, the messages fill at least
-  // the view, so that question can stay at the top whatever its answer's length.
-  const [exchangeStart, setExchangeStart] = useState({ id, index: -1 });
-  if (exchangeStart.id !== id || (liveIndex >= 0 && exchangeStart.index !== liveIndex)) {
-    setExchangeStart({ id, index: liveIndex });
-  }
   const hasLive = Boolean(turn || waiting || finishing);
-  const exchangeIndex = exchangeStart.id === id && exchangeStart.index >= 0 ? exchangeStart.index : shown.length;
+  // The view follows the bottom while it grows, until the reader scrolls up.
+  const {
+    containerRef: scroller,
+    follow,
+    scrollToBottom,
+    handleScroll,
+  } = useChatAutoScroll({
+    hasMessages: shown.length > 0 || hasLive,
+    isStreaming: hasLive,
+    messageCount: path.length,
+    lastMessageContent: finishing ? finishing.content : text,
+    lastEventCount: (finishing ? finishing.steps : steps)?.length,
+  });
 
   const liveSources = useMemo(
     () =>
@@ -150,41 +190,16 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     [sources, steps, turn?.questionId],
   );
 
-  const toBottom = useCallback((behavior: ScrollBehavior = "auto") => {
-    const element = scroller.current;
-    element?.scrollTo({ top: element.scrollHeight, behavior });
-  }, []);
-
+  // A conversation opens at its latest message.
   const loaded = load === "ready" && Boolean(conversation);
-  const live = liveIndex >= 0;
   const opened = useRef<string>(undefined);
   useLayoutEffect(() => {
-    if (!loaded) return;
-    if (opened.current !== id) {
-      opened.current = id;
-      following.current = true;
-      if (!live) toBottom();
-    }
-    const element = scroller.current;
-    const question = exchange.current?.firstElementChild;
-    if (!live || !following.current || !element || !question) return;
-    // The text then grows below the question: the view never moves on its own.
-    const view = element.getBoundingClientRect();
-    const box = question.getBoundingClientRect();
-    const top = Math.max(
-      box.top - view.top - TOP_GAP,
-      box.bottom - view.top - view.height * QUESTION_SHARE,
-    );
-    element.scrollTop += top;
-  }, [id, loaded, live, liveIndex, toBottom]);
+    if (!loaded || opened.current === id) return;
+    opened.current = id;
+    scrollToBottom();
+  }, [id, loaded, scrollToBottom]);
 
-  const measure = useCallback(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const near = element.scrollHeight - element.scrollTop - element.clientHeight < BOTTOM_PX;
-    following.current = near;
-    setAtBottom(near);
-  }, []);
+  const measure = useCallback(() => setAtBottom(handleScroll()), [handleScroll]);
 
   // Text arriving moves the bottom away without any scrolling.
   const hasContent = path.length > 0;
@@ -195,6 +210,22 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     return () => observer.disconnect();
   }, [hasContent, load, measure]);
 
+  // The question a new conversation opens with, sent once.
+  const openingSent = useRef(false);
+  useEffect(() => {
+    if (!opening || sessionId || openingSent.current || connection !== "open") return;
+    if (path.length > 0) return;
+    openingSent.current = chat.ask(newKey, opening, []);
+  }, [opening, sessionId, connection, path.length, chat, newKey]);
+
+  const turnId = turn?.id;
+  const previousTurn = useRef(turnId);
+  useEffect(() => {
+    const before = previousTurn.current;
+    previousTurn.current = turnId;
+    if (before && !turnId) onAnswered?.();
+  }, [turnId, onAnswered]);
+
   const asked = Boolean(turn && !turn.stopping && openCard(turn.steps));
   const cardActions =
     turn && asked
@@ -203,10 +234,34 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
           refused: turn.reply === "refused",
           offline,
           onReply: (reply: CardReply) => {
-            chat.reply(id, reply);
+            if (chat.reply(id, reply)) follow();
           },
         }
       : undefined;
+
+  // Question cards: what became of each, and answering the newest one, which
+  // starts the next turn. An answer arrives in a later turn than its card.
+  const questionCards = useMemo<QuestionCards>(() => {
+    const allSteps = [...path.flatMap((message) => message.steps ?? []), ...(steps ?? [])];
+    const sent = new Map<string, { answer?: string }>();
+    for (const message of path) {
+      if (message.card) sent.set(message.card.questionId, { answer: message.card.answer });
+    }
+    const posed = allSteps.filter((step) => step.tool === "mastery_quiz" && step.question);
+    const ask = (questionId: string, content: string, answer?: string) => {
+      if (!chat.ask(id, content, [], undefined, { questionId, answer })) return false;
+      follow();
+      return true;
+    };
+    return {
+      outcomes: questionOutcomes(allSteps),
+      sent,
+      latest: posed.at(-1)?.question?.question_id,
+      canSend: !busy && !offline && !conversation?.archived,
+      answer: (questionId, text) => ask(questionId, text, text),
+      skip: (questionId) => ask(questionId, t("Let's skip this question.")),
+    };
+  }, [path, steps, busy, offline, conversation?.archived, chat, id, t, follow]);
 
   const send = () => {
     const content = draft.trim();
@@ -214,6 +269,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     if (asked) {
       if (chat.reply(id, { answers: [], text: content.slice(0, MAX_REPLY) })) {
         setDraft("");
+        follow();
       }
       return;
     }
@@ -221,13 +277,13 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     if (chat.ask(id, content, sent)) {
       setDraft("");
       attachments.clear();
-      following.current = true;
+      follow();
     }
   };
   const regenerate =
     !busy && !offline && !conversation?.archived && last && last.id === newestId
       ? () => {
-          following.current = true;
+          follow();
           chat.regenerate(id);
         }
       : undefined;
@@ -240,6 +296,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         connection_lost: t("The connection was lost before the question was confirmed."),
         server_shutdown: t("The server is restarting. Please try again."),
         attachment_not_found: t("An attachment no longer exists. Please attach it again."),
+        path_busy: t("Another conversation of this learning path is still being answered."),
+        path_not_found: t("This learning path no longer exists."),
       }[refusal.code] ?? t("The question could not be sent. Please try again."))
     : "";
 
@@ -257,7 +315,20 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
           role="alert"
           className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-[color-mix(in_srgb,var(--destructive)_8%,transparent)] px-3 py-2 text-[13px]"
         >
-          <span>{refusalText}</span>
+          <span>
+            {refusalText}
+            {refusal?.busySessionId && (
+              <>
+                {" "}
+                <Link
+                  href={routeFor(refusal.busySessionId)}
+                  className="underline underline-offset-4"
+                >
+                  {t("Open that conversation")}
+                </Link>
+              </>
+            )}
+          </span>
           <button
             type="button"
             className="shrink-0 underline underline-offset-4"
@@ -282,9 +353,14 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         onChange={setDraft}
         onSend={send}
         onStop={() => chat.stop(id)}
-        conversationId={id}
         model={conversation?.model ?? null}
         onModel={(model) => chat.setModel(id, model)}
+        knowledge={conversation?.knowledgeBases}
+        onKnowledge={
+          pathId || id.startsWith(`${NEW}:`)
+            ? undefined
+            : (bases) => chat.setKnowledge(id, bases)
+        }
         attachments={attachments}
         answering={Boolean(turn)}
         replying={asked}
@@ -323,9 +399,11 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-4 pb-[12vh] sm:px-6">
         <div className="w-full max-w-2xl">
-          <h1 className="mb-6 text-center font-serif text-2xl font-semibold tracking-tight">
-            {t("What would you like to learn today?")}
-          </h1>
+          {empty ?? (
+            <h1 className="mb-6 text-center font-serif text-2xl font-semibold tracking-tight">
+              {t("What would you like to learn today?")}
+            </h1>
+          )}
           {composer}
         </div>
       </div>
@@ -342,7 +420,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         isOwner={isOwner}
         busy={busy || offline || conversation.archived}
         onEdit={(content) => {
-          following.current = true;
+          follow();
           return chat.ask(id, content, message.attachments ?? [], message);
         }}
         onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
@@ -360,63 +438,50 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
     );
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={scroller}
-          data-chat-scroller
-          onScroll={measure}
-          className="h-full overflow-y-auto [container-type:size] [overflow-anchor:none]"
-        >
+    <QuestionCardsContext.Provider value={questionCards}>
+      <div className="flex h-full flex-col">
+        <div className="relative min-h-0 flex-1">
           <div
-            ref={content}
-            className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6"
+            ref={scroller}
+            onScroll={measure}
+            className="h-full overflow-y-auto [overflow-anchor:none]"
           >
-            {load === "loading" && !conversation && (
-              <p role="status" className="text-center text-sm text-[var(--muted-foreground)]">
-                {t("Loading…")}
-              </p>
-            )}
-            {shown.slice(0, exchangeIndex).map(row)}
-            {(exchangeIndex < shown.length || hasLive) && (
-              <div
-                ref={exchange}
-                className={
-                  exchangeIndex < shown.length ? "min-h-[calc(100cqh-3.5rem)] space-y-6" : "space-y-6"
-                }
-              >
-                {shown.slice(exchangeIndex, exchangeIndex + 1).map(row)}
-                <div
-                  className={exchangeIndex < shown.length ? "min-h-[60cqh] space-y-6" : "space-y-6"}
-                >
-                  {shown.slice(exchangeIndex + 1).map(row)}
-                  {hasLive && (
-                    <LiveAnswer
-                      key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
-                      text={finishing ? finishing.content : text}
-                      steps={finishing ? finishing.steps : steps}
-                      sources={finishing ? sources.get(finishing.id) : liveSources}
-                      cardActions={cardActions}
-                      onShown={finishing ? settled : undefined}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
+            <div
+              ref={content}
+              className="mx-auto w-full max-w-3xl space-y-6 px-4 pb-8 pt-6 sm:px-6"
+            >
+              {load === "loading" && !conversation && (
+                <p role="status" className="text-center text-sm text-[var(--muted-foreground)]">
+                  {t("Loading…")}
+                </p>
+              )}
+              {lead}
+              {shown.map(row)}
+              {hasLive && (
+                <LiveAnswer
+                  key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
+                  text={finishing ? finishing.content : text}
+                  steps={finishing ? finishing.steps : steps}
+                  sources={finishing ? sources.get(finishing.id) : liveSources}
+                  cardActions={cardActions}
+                  onShown={finishing ? settled : undefined}
+                />
+              )}
+            </div>
           </div>
+          {!atBottom && (
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              aria-label={t("Scroll to the latest")}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--card)] p-2 shadow-md"
+            >
+              <ArrowDown size={16} />
+            </button>
+          )}
         </div>
-        {!atBottom && (
-          <button
-            type="button"
-            onClick={() => toBottom("smooth")}
-            aria-label={t("Scroll to the latest")}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--card)] p-2 shadow-md"
-          >
-            <ArrowDown size={16} />
-          </button>
-        )}
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
       </div>
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
-    </div>
+    </QuestionCardsContext.Provider>
   );
 }

@@ -33,8 +33,18 @@ _IMAGE_MARK = re.compile(r"\[image ([0-9a-f]{32}): .*\]", re.DOTALL)
 class AttachmentShelf:
     """The attachments of a branch, numbered in the order they were sent."""
 
-    def __init__(self, store: AttachmentStore, records: list[AttachmentRecord]) -> None:
+    def __init__(
+        self,
+        store: AttachmentStore,
+        records: list[AttachmentRecord],
+        *,
+        path_sources: list[AttachmentRecord] | None = None,
+    ) -> None:
+        """*path_sources*, the materials of the conversation's learning path, come
+        first; they are listed apart from what the learner attached."""
         self._store = store
+        self._path_ids = {record.id for record in path_sources or []}
+        records = [*(path_sources or []), *records]
         self._records: dict[str, AttachmentRecord] = {}
         self._names: dict[str, str] = {}
         for record in records:
@@ -48,23 +58,35 @@ class AttachmentShelf:
     def has_text(self) -> bool:
         return any(record.kind != "image" for record in self._records.values())
 
+    def name_of(self, record_id: str) -> str:
+        """The id the model reads an attachment by, or ``""``."""
+        return next((name for name, record in self._records.items() if record.id == record_id), "")
+
     def manifest(self) -> str:
         """One line per attachment, for the model."""
         if not self._records:
             return ""
+        path_lines = [
+            f"- {name}: {record.name} ({_describe(record)})"
+            for name, record in self._records.items()
+            if record.id in self._path_ids
+        ]
         lines = [
             f"- {name}: {record.name} ({_describe(record)})"
             for name, record in self._records.items()
+            if record.id not in self._path_ids
         ]
-        return "\n".join(
-            [
-                "Attached to this conversation by the user. Only the id in front is valid for "
-                "`read_attachment`; images are shown in the messages themselves. Bracketed numbers "
-                "inside an attachment are its own: never copy them as citations. A long one "
-                "has an outline of the whole of it: `read_attachment` with `outline` shows it.",
-                *lines,
-            ]
-        )
+        blocks = [
+            "Only the id in front of an attachment is valid for `read_attachment`; images are "
+            "shown in the messages themselves. Bracketed numbers inside an attachment are its "
+            "own: never copy them as citations. A long one has an outline of the whole of it: "
+            "`read_attachment` with `outline` shows it."
+        ]
+        if path_lines:
+            blocks += ["The materials the learner chose for this learning path:", *path_lines]
+        if lines:
+            blocks += ["Attached to this conversation by the user:", *lines]
+        return "\n".join(blocks)
 
     async def question_text(self, records: list[AttachmentRecord]) -> str:
         """The text of a question's own attachments, whole while it is short;
@@ -249,7 +271,7 @@ def _marked_id(part: Any) -> str:
 def _describe(record: AttachmentRecord) -> str:
     if record.kind == "image":
         return "image"
-    parts = ["a past conversation" if record.kind == "conversation" else record.ext]
+    parts = [record.ext or "text"]
     if record.pages:
         parts.append(f"{record.pages} pages")
     parts.append(f"{record.chars} characters")

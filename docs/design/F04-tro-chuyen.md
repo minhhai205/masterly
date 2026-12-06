@@ -17,7 +17,7 @@ Trình duyệt
    ▼
 Backend
    ├─ Router trò chuyện (/ws): nhận lệnh, gửi sự kiện của lượt
-   ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, lưu trữ
+   ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, đổi tên, lưu trữ, xóa
    ├─ Router mô hình (/api/v1/models): các mô hình chọn được
    ├─ Router đính kèm (/api/v1/attachments): tải lên, tải về, bỏ
    ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
@@ -42,9 +42,9 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Thành phần | Tầng | Làm gì |
 |---|---|---|
 | Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
-| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, lưu trữ, khôi phục cuộc trò chuyện; xem các bước phía sau một câu trả lời |
+| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, đổi tên, lưu trữ, khôi phục, xóa cuộc trò chuyện; xem các bước phía sau một câu trả lời |
 | Router mô hình | API | Tên, nhà cung cấp và độ dài ngữ cảnh của các mô hình trong nhóm |
-| Router đính kèm | API | Nhận tệp, sao lại một cuộc trò chuyện cũ, trả tệp gốc, bỏ mục chưa gửi |
+| Router đính kèm | API | Nhận tệp, trả tệp gốc, bỏ mục chưa gửi |
 | Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, chờ người học, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
 | Kho trò chuyện | Dịch vụ | Đọc, ghi bốn bảng, luôn giới hạn trong không gian học của tài khoản |
 | Ghép ngữ cảnh | Dịch vụ | Chọn phần lịch sử gửi cho mô hình theo nhánh đang hỏi; tóm tắt phần cũ |
@@ -67,11 +67,11 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Màn trò chuyện | Web | Danh sách tin nhắn, ô nhập, câu trả lời đang viết (Markdown, công thức, khối mã) |
 | Các bước và trích dẫn | Web | Đặt các bước vào đúng chỗ trong câu trả lời; đổi số trích dẫn thành liên kết; liệt kê nguồn |
 | Thẻ câu hỏi | Web | Hiện dần khi mô hình đang viết, nhận lựa chọn, rồi hiện lại những gì đã trả lời |
-| Bảng đính kèm | Web | Danh sách loại nguồn (tệp, cuộc trò chuyện cũ); thu nhỏ ảnh trước khi gửi; kéo thả, dán |
+| Bảng tài nguyên | Web | Nút "Tài nguyên" mở bảng: đính kèm tệp, các loại tài nguyên có bảng chọn riêng (kho tài liệu); chip những gì đã chọn trên ô nhập; thu nhỏ ảnh trước khi gửi; kéo thả, dán |
 
-Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06); thêm loại nguồn vào bảng
-đính kèm (tài liệu F07, ghi chép F14); phần mở rộng của vòng trả lời (công cụ, lời dẫn
-riêng) cho lộ trình.
+Chỗ nối chừa sẵn: khối bộ nhớ người học trong lời dẫn (F06); thêm loại tài nguyên vào bảng
+tài nguyên (ghi chép F14); khối kho tài liệu trong lời dẫn và mục Kho tài liệu trong bảng tài
+nguyên (F07); phần mở rộng của vòng trả lời (công cụ, lời dẫn riêng) cho lộ trình.
 
 ## 3. Dữ liệu
 
@@ -91,7 +91,7 @@ phần phụ của tin nhắn. Nội dung nằm ở lớp lưu tệp, theo tài 
 
 | Khóa | Nội dung |
 |---|---|
-| `<nhóm>/<tài khoản>/attachments/<mã>.<đuôi>` | Tệp gốc; cuộc trò chuyện cũ không có |
+| `<nhóm>/<tài khoản>/attachments/<mã>.<đuôi>` | Tệp gốc |
 | `…/<mã>.text` | Phần chữ, tối đa 500.000 ký tự; ảnh không có |
 | `…/<mã>.outline` | Mục lục của tệp dài; bản ghi đánh dấu khi có |
 | `…/<mã>.record` | Bản ghi, ghi sau cùng |
@@ -132,11 +132,12 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện hay mục đín
 | `GET /api/v1/sessions/archived` | không gian học (tùy chọn), phân trang | cuộc trò chuyện đã lưu trữ, mới lưu trữ trước |
 | `POST /api/v1/sessions/{id}/archive` | | đã lưu trữ; lượt chưa xong (kể cả đang chờ người học) thì 409 |
 | `POST /api/v1/sessions/{id}/restore` | | đã khôi phục |
+| `PATCH /api/v1/sessions/{id}` | tên mới (1–100 ký tự, bỏ khoảng trắng hai đầu) | tên đã lưu |
+| `DELETE /api/v1/sessions/{id}` | | đã xóa cùng tin nhắn, lượt, sự kiện; tệp đính kèm không còn câu hỏi hay lộ trình nào dùng thì xóa theo; lượt chưa xong thì 409 |
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
 | `GET /api/v1/models` | | các mô hình của nhóm, đánh dấu mô hình mặc định; không có khóa hay địa chỉ |
 | `POST /api/v1/attachments` | tệp | bản ghi; bị từ chối thì kèm mã lý do (trống, quá lớn, loại chưa hỗ trợ, không đọc được, có mật khẩu, không có chữ) |
-| `POST /api/v1/attachments/conversation` | cuộc trò chuyện | bản ghi của bản sao |
 | `GET /api/v1/attachments/{id}` | | tệp gốc |
 | `DELETE /api/v1/attachments/{id}` | | đã bỏ; đã thuộc một câu hỏi thì 409 |
 
@@ -228,8 +229,7 @@ Chọn mô hình:
 Đính kèm:
 
 1. Chọn tệp thì web tải lên ngay. Backend nhận loại ảnh theo nội dung, loại tài liệu
-   theo đuôi; rút chữ trong một tiến trình riêng. Phần chữ dài hơn 16.000 ký tự (kể cả
-   cuộc trò chuyện cũ) được chia thành từng đoạn khoảng 12.000 ký tự, cắt ở đầu trang
+   theo đuôi; rút chữ trong một tiến trình riêng. Phần chữ dài hơn 16.000 ký tự được chia thành từng đoạn khoảng 12.000 ký tự, cắt ở đầu trang
    hoặc cuối dòng; mô hình cho việc nền tóm mỗi đoạn vài dòng, sáu đoạn cùng lúc, tối
    đa 150 giây cho cả tệp. Các đoạn ghép thành mục lục, mỗi đoạn ghi trang và vị trí;
    đoạn không tóm được thì ghi là phải đọc trực tiếp. Xong mới trả bản ghi, nên thẻ đính
@@ -245,7 +245,8 @@ Chọn mô hình:
    sử cho tới khi được tóm tắt.
 5. Ảnh gửi thẳng cho mô hình và giữ trong tầm nhìn ở các lượt sau, 6 ảnh mới nhất.
    Mô hình không nhận ảnh thì lượt đó chạy lại không có ảnh.
-6. Cuộc trò chuyện cũ được sao lại lúc đính kèm, theo nhánh mới nhất của nó.
+6. Không đính kèm được cuộc trò chuyện cũ. Bản sao cuộc trò chuyện đã đính kèm từ trước
+   vẫn được đọc như một mục chỉ có chữ, hiện tên nhưng không mở được.
 
 Tìm kiếm web:
 
@@ -267,8 +268,12 @@ AI hỏi lại:
 1. Mô hình chỉ hỏi khi có điều thật sự do người học quyết định và làm câu trả lời khác
    hẳn; mọi điều cần hỏi gộp vào một thẻ.
 2. Thẻ hiện dần khi mô hình viết và chưa bấm được. Viết xong, lượt sang `waiting_input`.
-3. Người học bấm lựa chọn (một hoặc nhiều), tự viết, trả lời bằng ô nhập, hoặc để AI tự
-   quyết. Tải lại trang hay mở ở nơi khác vẫn trả lời được.
+3. Thẻ hiện từng câu một; nhiều câu thì có hàng nút số ở trên (câu đã trả lời có dấu ✓) và
+   nút "Câu trước", "Câu tiếp". Lựa chọn là danh sách đánh số, bấm hoặc gõ phím số để chọn
+   (một hoặc nhiều); dòng cuối "Ý khác…" mở ô tự viết. Chọn xong một câu chỉ nhận một ý thì
+   thẻ sang câu chưa trả lời. "Bỏ qua" bỏ câu đang xem; ở câu cuối thì gửi luôn, câu chưa trả
+   lời gửi là bỏ qua. Người học cũng có thể trả lời bằng ô nhập. Tải lại trang hay mở ở nơi
+   khác vẫn trả lời được.
 4. Backend kiểm tra lại tài khoản, nhận câu trả lời đầu tiên, đưa lượt về `running`. Câu
    trả lời thành kết quả của công cụ và mô hình viết tiếp trong cùng câu trả lời.
 5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
@@ -295,7 +300,7 @@ Máy chủ tắt hoặc khởi động lại:
 2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
    không bị kẹt.
 
-Xem lại và lưu trữ:
+Xem lại, đổi tên, lưu trữ, xóa:
 
 1. Thanh bên hiện các cuộc trò chuyện của không gian học đang mở, hoạt động gần nhất
    trước, mỗi lần 30. Cuộc trò chuyện đang được trả lời có dấu chấm.
@@ -303,6 +308,11 @@ Xem lại và lưu trữ:
    sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
 3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
    Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
+4. Nút "…" ở mỗi dòng của thanh bên mở menu: Đổi tên (sửa ngay trên dòng, Enter hoặc
+   bấm ra ngoài thì lưu, Esc thì bỏ), Lưu trữ, Xóa cuộc trò chuyện (hỏi xác nhận). Dòng
+   cuộc trò chuyện của lộ trình chỉ có Đổi tên và Xóa. Xóa cuộc trò chuyện đang mở thì về
+   trang chủ, hoặc về trang lộ trình nếu là cuộc trò chuyện của lộ trình.
+5. Trang "Đã lưu trữ" có nút xóa hẳn cạnh nút khôi phục.
 
 ## 6. Quyết định thiết kế
 
@@ -340,8 +350,14 @@ Xem lại và lưu trữ:
   lưu trữ. Việc từ chối lượt mới đặt ở kho, áp dụng cho cả hỏi tiếp và trả lời lại.
 - **Lưu trữ không tính là hoạt động.** Khôi phục xong, cuộc trò chuyện về đúng chỗ theo
   lần hỏi gần nhất, không nhảy lên đầu.
-- **Chỉ có lưu trữ, chưa có xóa hẳn.** Yêu cầu chỉ gồm lưu trữ và khôi phục; kho đã có
-  sẵn thao tác xóa cuộc trò chuyện đã lưu trữ nếu về sau cần.
+- **Xóa bị từ chối khi câu trả lời đang được viết**, như lưu trữ: xóa khóa cùng dòng
+  của cuộc trò chuyện với việc bắt đầu lượt, nên không có lượt nào đang ghi vào một cuộc
+  trò chuyện đã mất. Người học dừng câu trả lời rồi xóa.
+- **Xóa cuộc trò chuyện dọn luôn tệp chỉ nó dùng.** Tệp đính kèm thuộc tài khoản, không
+  thuộc cuộc trò chuyện, nên chỉ xóa tệp không còn câu hỏi nào khác hay nguồn lộ trình nào
+  dùng; để lại thì tệp nằm mãi trong kho lưu tệp mà không ai mở được.
+- **Cuộc trò chuyện của lộ trình đổi tên, xóa được nhưng không lưu trữ.** Chúng luôn nằm
+  dưới tên lộ trình, không có chỗ trong trang "Đã lưu trữ".
 
 ### 6.3. Vòng trả lời và ngôn ngữ
 
@@ -370,11 +386,11 @@ Xem lại và lưu trữ:
   trích nhiều tiếng Anh khiến cách dò theo ký tự dễ sai; mô hình đọc được ý của câu hỏi.
 - **Ngôn ngữ cố định vẫn có sẵn** cho nội dung không sinh ra từ một câu hỏi, như của lộ
   trình.
-- **Màn giữ câu hỏi ở đầu, không chạy theo chữ mới.** Bám đáy thì câu trả lời dài trôi mất
-  phần đầu, người học phải cuộn ngược lên để đọc. Câu hỏi dài chỉ giữ phần cuối trên màn để
-  thấy câu trả lời bắt đầu. Mở lại cuộc trò chuyện thì ở cuối, trừ khi đang trả lời.
-- **Thẻ hỏi lại chỉ tự cuộn cho lộ hết khi đã thấy phần đầu thẻ.** Thẻ còn ở xa bên dưới thì
-  người học đang đọc phần trước nó, màn không nhảy.
+- **Màn bám đáy, kéo lên thì thôi bám.** Chữ mới, thẻ câu hỏi, kết quả chấm đều hiện ngay ở
+  đáy, và thẻ vừa trả lời vẫn nằm ngay trên câu tiếp theo, nên người học thấy mình đúng hay
+  sai trước khi đọc tiếp. Người học kéo lên (lăn chuột, vuốt, kéo thanh cuộn) thì màn đứng
+  yên để đọc lại; quay xuống gần đáy thì bám tiếp. Nội dung co lại (thẻ gập sau khi trả lời)
+  không bị coi là kéo lên. Mở lại cuộc trò chuyện thì ở cuối.
 - **Chữ hiện đều, tách khỏi nhịp gửi của mô hình.** Mô hình gửi theo từng cụm; trình duyệt
   giữ lại rồi cho hiện đều, có giới hạn tốc độ. Viết xong, phần còn lại hiện hết trong tối đa
   khoảng ba giây để người học không phải chờ lâu; bấm dừng thì hiện ngay phần đã có. Câu
@@ -415,8 +431,11 @@ Xem lại và lưu trữ:
   thử lại được, và AI hỏi lại từ đầu.
 - **Chỉ nhận câu trả lời đầu tiên.** Cùng một thẻ có thể mở ở hai nơi; nhận cả hai thì
   mô hình đọc hai ý trái nhau.
-- **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
-  thể không có ý của người học, và người học không bắt buộc phải trả lời.
+- **Thẻ có chỗ tự viết và nút bỏ qua từng câu.** Lựa chọn do mô hình đoán trước, có thể
+  không có ý của người học, và người học không bắt buộc phải trả lời câu nào.
+- **Mỗi lần một câu, lựa chọn là danh sách đánh số.** Xếp mọi câu và ô lựa chọn liền nhau
+  trông như một tờ đơn phải điền; một câu với vài dòng đánh số thì đọc như một câu hỏi, và
+  số trên mỗi dòng là phím để chọn.
 
 ### 6.6. Đính kèm
 
@@ -441,8 +460,8 @@ Xem lại và lưu trữ:
 - **Không có bảng riêng cho mục đính kèm.** Bản ghi đi theo câu hỏi, nội dung ở lớp lưu
   tệp theo tài khoản, nên mã của người khác không tìm thấy gì. Đổi lại, tệp tải lên rồi
   không gửi và không bỏ thì còn nằm lại trong kho.
-- **Cuộc trò chuyện cũ là bản sao.** Câu trả lời dựa trên những gì có lúc hỏi; cuộc trò
-  chuyện gốc viết tiếp hay bị xóa cũng không đổi nội dung đã dùng.
+- **Không dùng cuộc trò chuyện làm tài liệu.** Người học chọn bỏ: tài liệu của câu hỏi là
+  tệp và kho tài liệu.
 - **Ảnh không lưu lại trong lịch sử gửi mô hình.** Lưu cả ảnh thì mỗi câu trả lời chép
   ảnh thêm một lần vào cơ sở dữ liệu, và ảnh bị đếm như chữ khi đo lịch sử. Lịch sử chỉ
   giữ một dấu, lúc gửi mới thay lại bằng ảnh.
@@ -456,18 +475,18 @@ Xem lại và lưu trữ:
 | Màn | Nội dung |
 |---|---|
 | Trang chủ | Câu chào và ô nhập; gửi câu hỏi đầu tiên thì chuyển tới trang của cuộc trò chuyện |
-| Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; gửi câu hỏi thì câu hỏi lên đầu màn hình, câu trả lời hiện dần đều bên dưới và màn không tự cuộn theo; nút mũi tên đưa xuống cuối |
+| Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời hiện dần đều và màn bám đáy theo chữ mới, kéo lên thì màn đứng yên; nút mũi tên đưa xuống cuối và bám tiếp |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
-| Đính kèm | Nút cộng ở ô nhập mở danh sách loại nguồn; kéo thả hoặc dán tệp; thẻ từng mục với trạng thái và lý do lỗi; câu hỏi đã gửi hiện ảnh và tên tệp |
+| Tài nguyên | Nút "Tài nguyên" (biểu tượng, chữ hiện khi rê chuột hoặc mở) mở bảng có ô tìm loại tài nguyên; mục "Tài liệu tham khảo" gồm "Đính kèm tệp" và "Kho tài liệu" (mở bảng chọn kho có ô tìm); kéo thả hoặc dán tệp; trên ô nhập là chip từng mục: tệp ghi "Chỉ lượt này", lúc tải có vòng quay, lỗi kèm lý do; kho có dấu ghim vì giữ cho các câu sau; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; tên mô hình đã trả lời; báo khi đã bị dừng |
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
-| Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, nút lưu trữ ở từng dòng, xem thêm |
-| Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, khôi phục |
+| Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, menu "…" ở từng dòng (đổi tên, lưu trữ, xóa), xem thêm |
+| Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, xóa hẳn, khôi phục |
 | Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |
 
 ## 8. Cấu hình và giới hạn

@@ -1,0 +1,4 @@
+short_description: "List the documents of a chosen knowledge base, with how many there are."
+when_to_use: "The question is about the knowledge base itself, not its content: how many documents it holds, what they are called, whether a document is there, what was uploaded. The system prompt already lists the first documents of each base; call this for the full list or to filter by name."
+input_format: "{\"knowledge_base\": \"one of the chosen knowledge base names\", \"pattern\": \"optional glob like '*.pdf' or part of a name\", \"limit\": 200}"
+guideline: "Never answer a counting or is-it-there question from search passages: a search shows only what it matched."

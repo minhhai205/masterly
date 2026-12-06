@@ -72,10 +72,22 @@ def get_tool_registry() -> ToolRegistry:
     global _default_registry
     if _default_registry is None:
         from masterly.tools.ask_user import AskUserTool
+        from masterly.tools.knowledge import KnowledgeFilesTool, KnowledgeSearchTool
         from masterly.tools.read_attachment import ReadAttachmentTool
         from masterly.tools.web_search import WebFetchTool, WebSearchTool
 
         _default_registry = ToolRegistry()
-        for tool in (WebSearchTool(), WebFetchTool(), ReadAttachmentTool(), AskUserTool()):
+        for tool in (
+            WebSearchTool(),
+            WebFetchTool(),
+            KnowledgeSearchTool(),
+            KnowledgeFilesTool(),
+            ReadAttachmentTool(),
+            AskUserTool(),
+        ):
             _default_registry.register(tool)
+        from masterly.capabilities.learning_path.tools import TUTOR_TOOL_TYPES
+
+        for tool_type in TUTOR_TOOL_TYPES:
+            _default_registry.register(tool_type())
     return _default_registry

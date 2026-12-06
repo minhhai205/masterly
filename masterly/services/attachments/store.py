@@ -8,12 +8,10 @@ of its record; the record here is what an upload leaves until then.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import asdict, dataclass
 import json
 import logging
 import re
-import sys
 from typing import Any
 import uuid
 
@@ -21,7 +19,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from masterly.db.config import PROJECT_ROOT
 from masterly.storage import FileStorage, get_storage
-from masterly.utils.document_text import DOCUMENT_EXTENSIONS, MAX_CHARS
+from masterly.utils.document_text import (
+    DOCUMENT_EXTENSIONS,
+    MAX_CHARS,
+    DocumentError,
+    read_document,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +45,6 @@ _DOCUMENT_TYPES = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 _ID = re.compile(r"[0-9a-f]{32}")
-# Two documents read at a time: each may take a whole CPU for a while.
-_extracting = asyncio.Semaphore(2)
 
 
 class UploadSettings(BaseSettings):
@@ -67,7 +68,7 @@ class AttachmentError(ValueError):
 @dataclass(frozen=True)
 class AttachmentRecord:
     id: str
-    kind: str  # "image" | "document" | "conversation"
+    kind: str  # "image" | "document"
     name: str
     size: int = 0
     mime: str = ""
@@ -77,8 +78,6 @@ class AttachmentRecord:
     truncated: bool = False
     # A long text: whether an outline of the whole of it was made.
     outlined: bool = False
-    # On a conversation: the one it was taken from.
-    session_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {key: value for key, value in asdict(self).items() if value not in ("", 0, False)}
@@ -111,7 +110,7 @@ class AttachmentStore:
             raise AttachmentError("empty")
         if len(data) > max_upload_bytes():
             raise AttachmentError("too_large")
-        name = _clean_name(name)
+        name = clean_name(name)
         image = sniff_image(data)
         if image is not None:
             if len(data) > MAX_IMAGE_BYTES:
@@ -144,25 +143,6 @@ class AttachmentStore:
         )
         return await self._save(record, data, text, outline)
 
-    async def add_conversation(self, session_id: str, title: str, text: str) -> AttachmentRecord:
-        """A conversation as it reads now; what is added to it later is not included."""
-        if not text.strip():
-            raise AttachmentError("no_text")
-        # The end of a long conversation is what it came to.
-        kept = text[-MAX_CHARS:]
-        name = _clean_name(title)
-        outline = await _outline(name, kept)
-        record = AttachmentRecord(
-            id=uuid.uuid4().hex,
-            kind="conversation",
-            name=name,
-            chars=len(kept),
-            truncated=len(kept) < len(text),
-            outlined=outline is not None,
-            session_id=session_id,
-        )
-        return await self._save(record, None, kept, outline)
-
     async def _save(
         self,
         record: AttachmentRecord,
@@ -194,7 +174,7 @@ class AttachmentStore:
             return None
 
     async def read(self, record: AttachmentRecord) -> bytes | None:
-        """The original; a conversation has none."""
+        """The original; None for a record that keeps only text."""
         if not record.ext:
             return None
         return await self._storage.get(self._key(record.id, record.ext))
@@ -214,7 +194,7 @@ class AttachmentStore:
             await self._storage.delete(self._key(record.id, ext))
 
 
-def _clean_name(name: str) -> str:
+def clean_name(name: str) -> str:
     name = re.sub(r"[\x00-\x1f\x7f]", "", name.replace("\\", "/").rsplit("/", 1)[-1]).strip()
     if len(name) > 150:
         stem, dot, ext = name.rpartition(".")
@@ -249,29 +229,10 @@ async def _outline(name: str, text: str) -> str | None:
 
 
 async def _extract(data: bytes, ext: str) -> tuple[str, int, int]:
-    async with _extracting:
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "masterly.utils.document_text",
-            ext,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            output, _ = await asyncio.wait_for(process.communicate(data), EXTRACT_SECONDS)
-            result = json.loads(output)
-        except (TimeoutError, ValueError) as exc:
-            logger.warning("Reading a .%s file failed: %s", ext, type(exc).__name__)
-            raise AttachmentError("unreadable") from exc
-        finally:
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
-    if "error" in result:
-        raise AttachmentError(result["error"])
-    return result["text"], result["pages"], result["length"]
+    try:
+        return await read_document(data, ext, seconds=EXTRACT_SECONDS)
+    except DocumentError as exc:
+        raise AttachmentError(exc.code) from exc
 
 
 def get_attachment_store() -> AttachmentStore:

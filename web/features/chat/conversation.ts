@@ -24,8 +24,17 @@ export interface ChatMessage {
   sources?: Source[];
   /** On a question: what it came with. */
   attachments?: Attachment[];
+  /** On a question: the question card it answered or declined. */
+  card?: CardMessage;
   /** On an answer: the model that wrote it. */
   model?: string;
+}
+
+/** A message sent from a question card. */
+export interface CardMessage {
+  questionId: string;
+  /** Absent when the card was declined. */
+  answer?: string;
 }
 
 /** The answer being written. */
@@ -53,6 +62,12 @@ export interface Conversation {
   model: ModelChoice | null;
   /** The chosen model was gone when the last question was asked. */
   modelReset?: boolean;
+  /** The knowledge bases it searches; undefined until chosen (the default one). */
+  knowledgeBases?: string[];
+  /** The learning path the conversation belongs to; its tutor answers it. */
+  pathId?: string | null;
+  /** On a path: what the conversation is doing (outline, study, review). */
+  learningMode?: string;
 }
 
 const ROOT = "root";
@@ -144,10 +159,14 @@ export function addQuestion(
   parentId: number | null,
   id: number,
   attachments: Attachment[] = [],
+  card?: CardMessage,
 ): Conversation {
   return {
     ...conversation,
-    messages: [...conversation.messages, { id, role: "user", content, parentId, attachments }],
+    messages: [
+      ...conversation.messages,
+      { id, role: "user", content, parentId, attachments, ...(card ? { card } : {}) },
+    ],
     selected: { ...conversation.selected, [key(parentId)]: id },
   };
 }
@@ -183,7 +202,13 @@ export function confirmQuestion(
 /** Apply one event of the conversation's turn; events already applied change nothing. */
 export function applyEvent(conversation: Conversation, event: TurnEvent): Conversation {
   if (event.type === "session_meta") {
-    return event.metadata.title ? { ...conversation, title: event.metadata.title } : conversation;
+    const { title, learning_mode: learningMode } = event.metadata;
+    if (!title && !learningMode) return conversation;
+    return {
+      ...conversation,
+      ...(title ? { title } : {}),
+      ...(learningMode ? { learningMode } : {}),
+    };
   }
   const turn = conversation.turn;
   if (!turn || turn.id !== event.turn_id || event.seq <= turn.lastSeq) return conversation;

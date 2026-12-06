@@ -16,6 +16,8 @@ interface StoredMessage {
     sources?: Source[];
     model?: string;
     orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
+    mastery_answer?: { question_id: string; text: string };
+    mastery_skip?: { question_id: string };
   };
 }
 
@@ -24,7 +26,12 @@ interface StoredSession {
   title: string;
   archived_at: number | null;
   active_turn_id: string;
-  preferences?: { llm_selection?: ModelChoice | null };
+  preferences?: {
+    llm_selection?: ModelChoice | null;
+    learning_mode?: string;
+    knowledge_bases?: string[];
+  };
+  path_id?: string | null;
   messages: StoredMessage[];
 }
 
@@ -50,9 +57,17 @@ function toMessage(stored: StoredMessage): ChatMessage {
     steps = applyStep(steps, event);
     if (event.type === "done") stopped = event.metadata?.status === "cancelled";
   }
+  const answered = stored.metadata?.mastery_answer;
+  const declined = stored.metadata?.mastery_skip;
+  const card = answered
+    ? { questionId: answered.question_id, answer: answered.text }
+    : declined
+      ? { questionId: declined.question_id }
+      : undefined;
   return {
     id: stored.id,
     role: stored.role === "assistant" ? "assistant" : "user",
+    ...(card ? { card } : {}),
     content: stored.content,
     parentId: stored.parent_message_id,
     failure,
@@ -79,6 +94,9 @@ export async function loadConversation(id: string): Promise<Conversation> {
     messages,
     selected: {},
     model: session.preferences?.llm_selection ?? null,
+    knowledgeBases: session.preferences?.knowledge_bases,
+    pathId: session.path_id ?? null,
+    learningMode: session.preferences?.learning_mode,
     turn: session.active_turn_id ? newTurn(session.active_turn_id, question?.id ?? 0) : null,
   };
 }

@@ -44,6 +44,7 @@ from masterly.runtime.agentic.tool_dispatch import (
     tool_error_message_factory,
 )
 from masterly.runtime.registry.tool_registry import get_tool_registry
+from masterly.tools.knowledge import KNOWLEDGE_SEARCH, KNOWLEDGE_TOOLS
 from masterly.tools.read_attachment import READ_ATTACHMENT
 from masterly.tools.web_search import CITING_TOOLS
 from masterly.runtime.stream_bus import StreamBus
@@ -490,6 +491,8 @@ class AgenticLoopPipeline:
         shelf = context.runtime.attachments
         if shelf is None or not shelf.has_text:
             names = [name for name in names if name != READ_ATTACHMENT]
+        if context.runtime.knowledge is None:
+            names = [name for name in names if name not in KNOWLEDGE_TOOLS]
         owned = self._capability_owned_tools(context)
         all_owned = set(capability_tool_names())
         names = [name for name in names if name not in all_owned]
@@ -842,8 +845,10 @@ class AgenticLoopPipeline:
     ) -> dict[str, Any]:
         """Server-owned arguments added to a tool call; capabilities add theirs."""
         kwargs = dict(args)
-        if tool_name in CITING_TOOLS:
+        if tool_name in CITING_TOOLS or tool_name == KNOWLEDGE_SEARCH:
             kwargs["_citations"] = context.runtime.citations
+        if tool_name in KNOWLEDGE_TOOLS:
+            kwargs["_knowledge"] = context.runtime.knowledge
         if tool_name == READ_ATTACHMENT:
             kwargs["_attachments"] = context.runtime.attachments
         for cap in self._active_loop_capabilities(context):

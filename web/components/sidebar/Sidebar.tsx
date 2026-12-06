@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { CSSProperties } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +11,8 @@ import { LogoutButton } from "@/components/auth/LogoutButton";
 import { ProfileLink } from "@/components/auth/ProfileLink";
 import { useSidebarDrawer } from "@/components/layout/AppShell";
 import { useAppShell } from "@/context/AppShellContext";
+import { useDevice } from "@/hooks/useDevice";
+import { useSidebarResize } from "@/hooks/useSidebarResize";
 import { ConversationList } from "./ConversationList";
 import Tooltip from "@/shared/ui/Tooltip";
 import {
@@ -69,6 +72,8 @@ export default function Sidebar() {
   const pathname = usePathname();
   const drawer = useSidebarDrawer();
   const { sidebarCollapsed, setSidebarCollapsed } = useAppShell();
+  const { isMobile } = useDevice();
+  const resize = useSidebarResize(sidebarCollapsed || isMobile);
   const closeDrawer = () => drawer?.close();
 
   if (sidebarCollapsed) {
@@ -109,7 +114,10 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="flex h-dvh w-[232px] shrink-0 flex-col bg-[var(--secondary)] max-md:w-[220px] max-md:max-w-[85vw]">
+    <aside
+      style={{ "--sidebar-width": `${resize.width}px` } as CSSProperties}
+      className="relative flex h-dvh w-[var(--sidebar-width)] max-w-[45vw] shrink-0 flex-col bg-[var(--secondary)] max-md:w-[220px] max-md:max-w-[85vw]"
+    >
       <div className="flex h-[52px] shrink-0 items-center justify-between px-4">
         <BrandMark />
         <button
@@ -147,6 +155,23 @@ export default function Sidebar() {
         <ProfileLink />
         <LogoutButton />
       </div>
+      {!isMobile && (
+        <div
+          role="separator"
+          aria-label={t("Resize sidebar")}
+          aria-orientation="vertical"
+          aria-valuemin={resize.min}
+          aria-valuemax={resize.max}
+          aria-valuenow={resize.width}
+          tabIndex={0}
+          {...resize.handleProps}
+          className="group/resize absolute inset-y-0 -right-1 z-30 w-2 touch-none cursor-col-resize outline-none max-md:hidden"
+        >
+          <div
+            className={`mx-auto h-full w-0.5 transition-colors group-hover/resize:bg-[var(--ring)] group-focus-visible/resize:bg-[var(--ring)] ${resize.resizing ? "bg-[var(--ring)]" : "bg-transparent"}`}
+          />
+        </div>
+      )}
     </aside>
   );
 }

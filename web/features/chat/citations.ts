@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+
 import type { Source } from "./protocol";
 
 /** The sources an answer can cite, by number. */
@@ -11,9 +13,33 @@ function numbersOf(match: RegExpMatchArray): number[] {
   return (match[1] ?? match[2]).split(",").map(Number);
 }
 
+/** A web address, or a page of the app's documents. */
+function linkable(url: string): boolean {
+  return /^https?:\/\//i.test(url) || /^\/documents\/[\w-]+\?/.test(url);
+}
+
+/** Where a document's passage is ("p. 3–4", "slide 2"); "" for a web page. */
+export function placeOf(source: Source, t: TFunction): string {
+  if (source.page) {
+    return source.page_end
+      ? t("pp. {{from}}–{{to}}", { from: source.page, to: source.page_end })
+      : t("p. {{page}}", { page: source.page });
+  }
+  if (source.slide) {
+    return source.slide_end
+      ? t("slides {{from}}–{{to}}", { from: source.slide, to: source.slide_end })
+      : t("slide {{page}}", { page: source.slide });
+  }
+  return "";
+}
+
+export function isDocument(source: Source): boolean {
+  return source.type === "document" || source.url.startsWith("/documents/");
+}
+
 /** `known` with more sources; unchanged when there are none. */
 export function withSources(known: SourceMap, more: Source[]): SourceMap {
-  const safe = more.filter((source) => /^https?:\/\//i.test(source.url));
+  const safe = more.filter((source) => linkable(source.url));
   if (!safe.length) return known;
   const next = new Map(known);
   for (const source of safe) next.set(source.number, source);
