@@ -14,7 +14,10 @@ Web (Next.js)
    ▼
 Backend (FastAPI)
    ├─ Router ghi chép: ghi chép và thư mục của tài khoản đang đăng nhập
-   └─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
+   ├─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
+   └─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
+        ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
+        └─ Model chat của nhóm
    ▼
 PostgreSQL: notes, workspaces (thư mục ghi chép)
 ```
@@ -25,6 +28,7 @@ PostgreSQL: notes, workspaces (thư mục ghi chép)
 |---|---|
 | Router ghi chép | Liệt kê, tìm, tạo, đọc, sửa, chuyển, xóa ghi chép; tạo, chuyển, đổi tên, xóa thư mục |
 | Kho lưu ghi chép | Mọi đọc ghi giới hạn trong các không gian học của tài khoản; lấy tên hiện và đoạn xem trước từ nội dung; tăng số phiên bản mỗi lần ghi chép đổi |
+| Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn hoặc cả bản, hay chèn dấu ý chính; trả chữ mới cho trình soạn |
 
 ## 3. Giao tiếp
 
@@ -43,10 +47,15 @@ Mọi đường cần phiên đăng nhập. Ghi chép, thư mục hay không gia
 | `POST /api/v1/notes/folders/move` | thư mục, thư mục đích | danh sách thư mục; vào chính nó 422 `into_itself`, trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/rename` | thư mục, tên mới | danh sách thư mục; trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/delete` | thư mục | số ghi chép đã xóa theo |
+| `POST /api/v1/notes/ai/edit-selection` | đoạn chọn, yêu cầu, kiểu sửa (viết lại, rút gọn, mở rộng, không), nguồn (kho tài liệu, web), kho | luồng sự kiện: từng bước tìm, chữ model đang viết, cuối cùng đoạn đã sửa |
+| `POST /api/v1/notes/ai/edit` | cả bản, yêu cầu, kiểu sửa, nguồn, kho | bản đã sửa |
+| `POST /api/v1/notes/ai/automark` | cả bản | bản có dấu ý chính |
 
 Mã từ chối khác: `bad_folder` (đường dẫn sai, sâu quá năm cấp), `too_many_folders` (quá 500
 thư mục), `title_too_long` (tên quá 200 ký tự), `too_long` (nội dung quá 600.000 ký tự),
-`no_session` (cuộc trò chuyện không thuộc không gian học đó), `no_folder` (404).
+`no_session` (cuộc trò chuyện không thuộc không gian học đó), `no_folder` (404). Sửa bằng AI:
+`no_selection` (đoạn chọn trống), `no_instruction` (thiếu yêu cầu), `empty` (ghi chép trống),
+`failed` (model lỗi: 502, hoặc sự kiện lỗi trong luồng).
 
 ## 4. Luồng chính
 
@@ -66,6 +75,19 @@ Thư mục:
    bên trong trong cùng một giao dịch.
 3. Xóa một thư mục thì xóa luôn các thư mục con và ghi chép bên trong.
 
+Sửa đoạn chọn bằng AI:
+
+1. Người học bôi đen trong khung soạn; ô yêu cầu hiện cạnh đoạn chọn. Người học gõ yêu cầu,
+   có thể chọn kiểu sửa và nguồn tư liệu.
+2. Có nguồn thì backend tìm trước (trong kho đã chọn, hoặc trên web) và báo từng bước; nguồn lỗi
+   thì sửa không có tư liệu.
+3. Model viết đoạn mới, chữ hiện dần trong ô. Viết xong, đoạn mới thay đoạn chọn.
+4. Trong lúc chờ mà người học đã sửa ghi chép thì không thay, chỉ báo một dòng. Thay rồi thì
+   hoàn tác đưa về đoạn cũ.
+
+Sửa cả bản và đánh dấu ý chính đi cùng đường, chỉ khác là thay cả nội dung. Dấu ý chính là
+chữ thường: 【thuật ngữ】 và 《câu kết luận》.
+
 ## 5. Quyết định thiết kế
 
 - **Tên trống tới khi người học đặt.** Tên hiện lấy từ dòng đầu mỗi lần đọc, nên đổi dòng đầu
@@ -81,6 +103,15 @@ Thư mục:
   rời ghi chép hoặc đóng trang; người học không phải nhớ bấm lưu, cũng không có hai bản khác nhau.
 - **Ghi chép đổi ở nơi khác thì hiện bản mới, không ghi đè.** Trình soạn gửi kèm phiên bản đã
   đọc; bị từ chối thì tải bản mới nhất và báo một dòng.
+- **AI sửa thẳng vào ghi chép, không hỏi chấp nhận.** Kết quả thay luôn chỗ cần sửa và vào
+  lịch sử hoàn tác, nên không vừa ý thì hoàn tác một lần; thêm bước chấp nhận chỉ làm chậm việc
+  hay gặp nhất.
+- **Không thay khi ghi chép đã đổi trong lúc chờ.** Thay lên bản người học vừa gõ sẽ mất chữ
+  của họ, mà đoạn chọn có thể đã không còn ở chỗ cũ.
+- **Dấu ý chính là ký tự đọc được, không phải thẻ HTML.** Ghi chép là Markdown người học sửa
+  tiếp; thẻ HTML lẫn vào sẽ khó đọc và khó sửa, nên model viết thẻ thì giữ nguyên bản cũ.
+- **Model viết theo ngôn ngữ của đoạn được sửa.** Người học có thể gõ yêu cầu tiếng Việt cho
+  một đoạn tiếng Anh; đoạn sửa xong vẫn phải cùng ngôn ngữ với phần còn lại của ghi chép.
 - **Tìm bằng so khớp chữ, không theo nghĩa.** Người học tìm lại ghi chép của mình theo chữ đã
   viết; ghi chép đổi liên tục khi gõ, tính embedding mỗi lần lưu là tốn mà không cần.
 
@@ -91,6 +122,8 @@ Thư mục:
 | Thanh bên | Mục "Ghi chép" sau "Tài liệu" |
 | Trang Ghi chép, bên trái | Tên trang kèm số ghi chép; nút Thư mục mới, Ghi chép mới; ô tìm (kết quả hiện tên, thư mục, đoạn quanh chỗ khớp); cây thư mục và ghi chép. Rê chuột lên thư mục: ghi chép mới trong thư mục, đổi tên tại chỗ, chuyển đến, xóa (hỏi lại, nêu số ghi chép sẽ mất). Rê lên ghi chép: chuyển đến, xóa (hỏi lại). Kéo thả ghi chép hay thư mục vào thư mục khác hoặc ra ngoài cùng |
 | Trang Ghi chép, bên phải | Chưa chọn thì lời nhắc và nút Ghi chép mới. Đã chọn: tên (bấm bút hoặc bấm đúp để đổi), số từ, số ký tự, "Đang lưu…/Đã lưu"; nút xóa hết nội dung (hỏi lại, hoàn tác được), tải về Markdown. Thanh định dạng: hoàn tác, làm lại, tiêu đề 1–6, đậm, nghiêng, gạch ngang, code, trích dẫn, ba loại danh sách, đường kẻ, bảng, liên kết, ảnh, khối code, khối công thức; nút cuộn theo nhau. Khung soạn và khung xem kéo được độ rộng (bấm đúp về một nửa), thu gọn được từng khung |
+
+| Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Nút "Sửa cả bản" ở đầu trình soạn mở hộp: kiểu sửa, yêu cầu, nguồn, kho, nút Áp dụng và nút Đánh dấu ý chính. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
 
 Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
 
@@ -105,3 +138,6 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
   mục con và ghi chép, không vào được chính nó; đổi tên trùng bị từ chối; xóa thư mục chỉ xóa
   ghi chép bên trong.
 - Tên lấy từ dòng tiêu đề đầu hoặc dòng đầu; đoạn xem trước gộp dòng, cắt ở 160 ký tự.
+- Sửa bằng AI (model giả): luồng sự kiện có bước tìm, chữ, kết quả; đoạn chọn trống, thiếu
+  yêu cầu, ghi chép trống bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; dấu ý
+  chính dạng thẻ HTML thì giữ bản cũ; kho của tài khoản khác không cho tư liệu.
