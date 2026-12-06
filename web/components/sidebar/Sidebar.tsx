@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { BrandMark } from "@/components/brand/BrandMark";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { AdminLink } from "@/components/auth/AdminLink";
 import { ProfileLink } from "@/components/auth/ProfileLink";
 import { useSidebarDrawer } from "@/components/layout/AppShell";
 import { useAppShell } from "@/context/AppShellContext";
@@ -107,6 +108,7 @@ export default function Sidebar() {
             />
           ))}
           <ProfileLink collapsed />
+          <AdminLink collapsed />
           <LogoutButton collapsed />
         </div>
       </aside>
@@ -153,6 +155,7 @@ export default function Sidebar() {
           />
         ))}
         <ProfileLink />
+        <AdminLink />
         <LogoutButton />
       </div>
       {!isMobile && (
