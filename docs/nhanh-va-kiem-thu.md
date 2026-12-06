@@ -123,7 +123,7 @@ Nhánh `feat/F09-study-point` (vào `dev` qua #131):
 
 Kiểm thử:
 
-1. Lộ trình đã có dàn ý, bấm "Bắt đầu học" ở dải "Dàn ý đã sẵn sàng" → chính cuộc đó sang chế độ Học, tự gửi "Bắt đầu học thôi.", đầu màn chỉ còn nhãn Học.
+1. Lộ trình đã có dàn ý, bấm "Bắt đầu học" ở dải "Dàn ý đã sẵn sàng" → chính cuộc đó sang chế độ Học, tự gửi "Bắt đầu học thôi.", nhãn đầu màn đổi từ "Lập dàn ý" sang "Học".
 2. Bấm "+" để mở cuộc mới → chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu; bấm một gợi ý → gia sư dạy hoặc hỏi, câu hỏi hiện thành thẻ.
 3. Chọn đúng một phương án rồi gửi → thẻ hiện đúng, đáp án, giải thích; dàn ý bên trái cập nhật.
 4. Chọn sai → thẻ hiện sai và đáp án đúng; gia sư giảng lại.

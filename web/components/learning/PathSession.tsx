@@ -27,7 +27,7 @@ import {
   type LearningRequest,
 } from "@/features/learning/api";
 import { Emblem } from "./emblems";
-import { ModeSwitch } from "./ModeSwitch";
+import { ModeLabel } from "./ModeLabel";
 import { ModuleOutline } from "./ModuleOutline";
 import { usePath } from "./usePath";
 
@@ -104,27 +104,7 @@ export function PathSession({
     if (!sessionId && path) setLearningMode(newKey, opensIn);
   }, [sessionId, path, newKey, opensIn, setLearningMode]);
   const mode = asLearningMode(conversation?.learningMode ?? (sessionId ? undefined : opensIn));
-  const [modeBusy, setModeBusy] = useState(false);
   const [modeError, setModeError] = useState("");
-  const changeMode = (next: LearningMode) => {
-    setModeError("");
-    if (!sessionId && !chat.created[newKey]) {
-      // Nothing said yet: the first question carries it.
-      setLearningMode(newKey, next);
-      return;
-    }
-    setModeBusy(true);
-    setSessionMode(pathId, id, next)
-      .then(() => setLearningMode(id, next))
-      .catch((reason: unknown) =>
-        setModeError(
-          reason instanceof ModeRefused && reason.message
-            ? reason.message
-            : t("The mode could not be changed"),
-        ),
-      )
-      .finally(() => setModeBusy(false));
-  };
   const presentation = MODE_PRESENTATION[mode];
   // What the button that brought the learner here asked for, in the learner's words.
   const asked = (() => {
@@ -261,15 +241,7 @@ export function PathSession({
             </span>
           </>
         )}
-        <ModeSwitch
-          mode={mode}
-          // Designing the outline is offered only while it is being designed;
-          // later the tutor changes it when the learner asks.
-          modes={mode === "outline" ? ["outline", "study"] : ["study"]}
-          onSelect={changeMode}
-          disabled={answering || modeBusy}
-          className="ml-auto hidden shrink-0 sm:flex"
-        />
+        <ModeLabel mode={mode} className="ml-auto hidden shrink-0 sm:flex" />
       </header>
       {(modeError || presentation.note || (mode === "outline" && hasOutline && hasMessages)) && (
         <div className="shrink-0 border-b border-[var(--border)] px-4 py-2 text-[12px] leading-5">
@@ -291,7 +263,7 @@ export function PathSession({
               <button
                 type="button"
                 onClick={() => void sendInStudy(t("Let's start learning."))}
-                disabled={answering || modeBusy || chat.connection !== "open"}
+                disabled={answering || chat.connection !== "open"}
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-[12px] font-medium text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-50"
               >
                 {t("Start learning")}

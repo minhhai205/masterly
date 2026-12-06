@@ -11,14 +11,14 @@ Liên quan đặc tả: UC1.2 – Học một điểm kiến thức.
 
 ```text
 Web (Next.js)
-   │  Ba nút chế độ ở đầu cuộc trò chuyện; nút học tiếp ở trang lộ trình
+   │  Nhãn chế độ ở đầu cuộc trò chuyện; nút học tiếp ở trang lộ trình
    │  Thẻ câu hỏi trong cuộc trò chuyện của lộ trình
    │  WebSocket /ws: start_turn kèm câu trả lời hoặc lời bỏ qua của thẻ
    ▼
 Backend (FastAPI)
    ├─ Bộ chạy lượt: chấm câu trả lời từ thẻ (hoặc bỏ thẻ) trước khi gia sư chạy;
    │     lượt kết thúc bằng thẻ được lưu là hoàn thành
-   ├─ Router lộ trình: đổi chế độ của một cuộc trò chuyện (nút của người học)
+   ├─ Router lộ trình: đổi chế độ của một cuộc trò chuyện (nút "Bắt đầu học")
    ├─ Gia sư: công cụ đổi chế độ, đặt câu, chấm, bỏ câu, chấm phần tự giải thích,
    │     sửa câu hỏi, hoãn điểm; đặt câu thì kết thúc lượt;
    │     gửi lại câu trả lời hứa câu hỏi mà không đặt
@@ -92,13 +92,13 @@ mở khi người học bấm "+" hay "Bắt đầu từ một góc nhìn mới"
 ở chế độ Lập dàn ý, khi dàn ý đã có, một dải "Dàn ý đã sẵn sàng" kèm nút "Bắt đầu học" chuyển
 chính cuộc đó sang Học và gửi "Bắt đầu học thôi."
 
-**Đổi chế độ.** Lúc đang lập dàn ý, đầu màn có hai nút Lập dàn ý và Học; cuộc trò chuyện đã
-sang Học thì chỉ còn nhãn Học. Người học bấm nút: máy chủ kiểm luật rồi lưu vào cuộc trò
-chuyện; bị từ chối thì câu lý do hiện dưới đầu màn. Gia sư đổi bằng công cụ khi người học
+**Đổi chế độ.** Đầu màn chỉ có nhãn chế độ hiện tại (Lập dàn ý hoặc Học), không bấm được.
+Người học sang Học bằng nút "Bắt đầu học" ở dải dàn ý sẵn sàng hay một nút học ở trang lộ
+trình: máy chủ kiểm luật rồi lưu vào cuộc trò chuyện; bị từ chối thì câu lý do hiện dưới đầu
+màn. Gia sư đổi bằng công cụ khi người học
 nói muốn làm việc của chế độ khác (đang học mà muốn sửa dàn ý, hay ngược lại), hoặc khi một
 công cụ bị từ chối vì sai chế độ: phần còn lại của lượt chạy ở chế độ mới, lời dẫn của chế độ
-mới trả về trong kết quả công cụ, và nút trên màn đổi theo ngay. Nút bị khóa khi gia sư đang
-trả lời.
+mới trả về trong kết quả công cụ, và nhãn trên màn đổi theo ngay.
 
 **Đặt câu.** Gia sư viết lời dẫn rồi gọi công cụ đặt câu. Đề và phương án được kiểm (nhãn
 A, B, C… đủ và không trùng, mỗi phương án có nội dung, đáp án khớp đúng một phương án),
@@ -192,9 +192,10 @@ học mà thấy một điểm sai thì nói với gia sư: gia sư chuyển san
 sửa, rồi quay lại; không phải mở cuộc mới. Công cụ nào cũng có mặt ở mọi lượt và tự từ chối khi không đúng chế
 độ, vì danh sách công cụ của một lượt cố định từ vòng đầu, còn chế độ có thể đổi giữa lượt.
 
-**Hai chế độ, nút Lập dàn ý chỉ hiện lúc đang lập dàn ý.** Dàn ý chốt rồi thì việc còn lại
-là học; muốn sửa dàn ý thì người học nói với gia sư, gia sư tự chuyển. Để nút Lập dàn ý cạnh
-nút Học suốt buổi học làm người học phải nghĩ mình đang ở chế độ nào mà không được thêm gì.
+**Hai chế độ, đầu màn chỉ là nhãn.** Dàn ý chốt rồi thì việc còn lại là học; muốn sửa dàn ý
+thì người học nói với gia sư, gia sư tự chuyển. Nút đổi chế độ ở đầu màn chỉ đổi mà không nói
+gì với gia sư, bấm xong màn lặng, bấm nhầm thì không quay lại được; lối sang Học đã có ở nút
+"Bắt đầu học", vừa đổi vừa nhờ gia sư bắt đầu dạy.
 
 **Học cần có dàn ý.** Chưa thống nhất dàn ý thì không có gì để học; luật này dùng chung cho
 nút của người học và công cụ của gia sư, nên lời từ chối giống nhau.
@@ -212,7 +213,7 @@ tiếp; để bài ôn chờ tới khi họ tự đi ôn thì điểm đó bị 
 trình nhanh chóng có cả chục cuộc dở dang, người học không biết quay lại cuộc nào. Cuộc mới
 là việc người học tự chọn.
 
-**Trên điện thoại không hiện nút chế độ.** Đầu màn hẹp không đủ chỗ; gia sư vẫn đổi chế
+**Trên điện thoại không hiện nhãn chế độ.** Đầu màn hẹp không đủ chỗ; gia sư vẫn đổi chế
 độ khi người học yêu cầu.
 
 **Công cụ đặt câu, chấm, bỏ câu chỉ dùng ở chế độ Học.** Lúc lập dàn ý chưa có gì để
