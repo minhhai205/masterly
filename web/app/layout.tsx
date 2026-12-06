@@ -19,8 +19,9 @@ const fontSerif = Lora({
   variable: "--font-serif",
 });
 
+// The title is in the layout's head, not here: metadata is rendered again on every
+// navigation, and the tab briefly shows the address while its title is swapped.
 export const metadata: Metadata = {
-  title: "Masterly",
   description: "Không gian học tập AI cá nhân hóa, thích ứng theo tiến trình người học",
   icons: { icon: "/icon.svg" },
 };
@@ -38,6 +39,7 @@ export default function RootLayout({
       className={`${fontSans.variable} ${fontSerif.variable}`}
     >
       <head>
+        <title>Masterly</title>
         <ThemeScript />
       </head>
       <body
