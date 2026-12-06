@@ -212,3 +212,25 @@ Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.
 16. Trong cuộc trò chuyện của lộ trình, gia sư tìm trong kho đã chọn và dẫn nguồn; trang lộ trình hiện nguồn là kho, bấm mở đúng kho hoặc tài liệu.
 17. Xóa lộ trình → kho và tài liệu vẫn còn ở trang Tài liệu.
+
+## F02 – Cấp và thu hồi tài khoản
+
+Nhánh `feat/F02-accounts` (vào `dev` qua #156):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--api` (#153) | API danh sách, tạo, xóa tài khoản trong nhóm cho chủ nhóm; xóa người học dừng câu trả lời đang chạy, xóa dữ liệu và tệp |
+| `--admin-page` (#154) | Trang Quản lý tài khoản, mục ở thanh bên cho chủ nhóm |
+| `--design-note` (#155) | Rà ghi chú thiết kế |
+
+Kiểm thử (đăng nhập bằng tài khoản chủ nhóm):
+
+1. Thanh bên có mục "Quản lý tài khoản" giữa Hồ sơ và Đăng xuất; bấm → trang danh sách, dòng của mình ghi "(bạn)", vai trò Chủ nhóm, nút xóa mờ.
+2. Chưa có người học → bảng có dòng "Tài khoản bạn tạo sẽ hiện ở đây."
+3. "Thêm tài khoản", bấm Tạo khi để trống, mật khẩu 7 ký tự, email sai dạng, email đã có → mỗi lần báo lỗi tương ứng, hộp vẫn mở.
+4. Nhập email mới và mật khẩu 8 ký tự → hộp đóng, tài khoản hiện trong bảng với vai trò Người học.
+5. Đăng nhập bằng tài khoản vừa tạo ở trình duyệt khác → vào được ngay, hỏi được gia sư bằng mô hình của nhóm, không thấy mục "Quản lý tài khoản" và trang Mô hình.
+6. Người học mở thẳng địa chỉ trang quản lý tài khoản → báo chỉ chủ nhóm mới vào được.
+7. Gõ một phần tên hoặc email vào ô tìm → chỉ còn tài khoản khớp, có số "x trên y"; gõ chữ không khớp → báo không có tài khoản nào khớp, có nút xóa ô tìm.
+8. Bấm xóa một người học → hộp xác nhận nêu tên, vai trò, ngày tham gia; xác nhận → tài khoản mất khỏi bảng.
+9. Đăng nhập bằng tài khoản vừa bị xóa → báo sai email hoặc mật khẩu.
