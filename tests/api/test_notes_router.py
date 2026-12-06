@@ -169,3 +169,120 @@ def test_notes_of_another_account_are_out_of_reach(app, needs_db):
         assert client.delete(f"{URL}/{mine['id']}").status_code == 404
         assert client.get(URL, params={"workspace_id": mine["workspace_id"]}).status_code == 404
         assert client.post(URL, json={"session_id": session_id}).status_code == 422
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """The model answers with what each test sets; it records the prompts it got."""
+    from masterly.services.notes import editing
+
+    state = {"reply": "", "prompts": [], "searched": []}
+
+    async def stream(prompt, system_prompt="", **_):
+        state["prompts"].append(prompt)
+        for piece in (state["reply"][: len(state["reply"]) // 2], state["reply"][len(state["reply"]) // 2 :]):
+            yield piece
+
+    async def gather(user, source, query, knowledge_base_id):
+        state["searched"].append((source, query, knowledge_base_id))
+        return "Tài liệu: đạo hàm đo tốc độ thay đổi." if source == "knowledge" else ""
+
+    monkeypatch.setattr(editing, "llm_stream", stream)
+    monkeypatch.setattr(editing, "gather_context", gather)
+    return state
+
+
+def _events(body: str) -> list[tuple[str, dict]]:
+    import json
+
+    out = []
+    for block in body.strip().split("\n\n"):
+        lines = block.splitlines()
+        name = lines[0].removeprefix("event: ")
+        out.append((name, json.loads(lines[1].removeprefix("data: "))))
+    return out
+
+
+def test_a_selection_is_edited_with_its_steps_streamed(app, needs_db, fake_model):
+    owner = new_owner()
+    fake_model["reply"] = "```markdown\nĐạo hàm là tốc độ thay đổi.\n```"
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        sent = client.post(
+            f"{URL}/ai/edit-selection",
+            json={
+                "selected_text": "\nĐạo hàm là cái gì đó\n",
+                "mode": "shorten",
+                "tools": ["knowledge", "web"],
+                "knowledge_base_id": "kb-1",
+            },
+        )
+        assert sent.status_code == 200
+        assert sent.headers["content-type"].startswith("text/event-stream")
+        events = _events(sent.text)
+        kinds = [(name, data.get("type"), data.get("tool")) for name, data in events]
+        assert kinds[:4] == [
+            ("stream", "tool_call", "knowledge"),
+            ("stream", "tool_result", "knowledge"),
+            ("stream", "tool_call", "web"),
+            ("stream", "tool_result", "web"),
+        ]
+        assert events[-1] == ("result", {"edited_text": "Đạo hàm là tốc độ thay đổi."})
+        prompt = fake_model["prompts"][0]
+        assert "Edit mode: shorten" in prompt and "Shorten this Markdown" in prompt
+        assert "đạo hàm đo tốc độ" in prompt and "Đạo hàm là cái gì đó" in prompt
+        # Without a knowledge base, the knowledge search is skipped.
+        client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x", "tools": ["knowledge"]})
+        assert [s[0] for s in fake_model["searched"]] == ["knowledge", "web"]
+
+
+def test_a_selection_edit_needs_text_and_an_instruction(app, needs_db, fake_model):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        empty = client.post(f"{URL}/ai/edit-selection", json={"selected_text": "  \n"})
+        assert empty.status_code == 422 and empty.json()["detail"] == "no_selection"
+        bare = client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x", "mode": "none"})
+        assert bare.json()["detail"] == "no_instruction"
+        assert client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x", "tools": ["pdf"]}).status_code == 422
+    with TestClient(app) as client:
+        assert client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x"}).status_code == 401
+
+
+def test_a_failing_model_ends_the_stream_with_an_error(app, needs_db, fake_model, monkeypatch):
+    from masterly.services.notes import editing
+
+    async def broken(prompt, system_prompt="", **_):
+        raise RuntimeError("down")
+        yield ""
+
+    monkeypatch.setattr(editing, "llm_stream", broken)
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        events = _events(client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x"}).text)
+        assert events[-1] == ("error", {"detail": "failed"})
+        assert client.post(f"{URL}/ai/automark", json={"text": "x"}).status_code == 502
+
+
+def test_a_whole_note_is_edited_and_marked(app, needs_db, fake_model):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        fake_model["reply"] = "<think>hmm</think>Bản đã sửa."
+        edited = client.post(
+            f"{URL}/ai/edit",
+            json={"text": "Bản gốc.", "instruction": "Viết gọn", "action": "shorten", "source": "knowledge"},
+        )
+        assert edited.json() == {"edited_text": "Bản đã sửa."}
+        assert fake_model["prompts"][-1].startswith("Shorten the following text")
+        assert "Reference Context (Knowledge Base)" in fake_model["prompts"][-1]
+        assert client.post(f"{URL}/ai/edit", json={"text": "x", "instruction": " "}).json()["detail"] == "no_instruction"
+
+        fake_model["reply"] = "《Đạo hàm là tốc độ》 của 【hàm số】."
+        marked = client.post(f"{URL}/ai/automark", json={"text": "Đạo hàm là tốc độ của hàm số."})
+        assert marked.json() == {"marked_text": "《Đạo hàm là tốc độ》 của 【hàm số】."}
+        fake_model["reply"] = '<span data-rough-notation="x">Đạo hàm</span>'
+        kept = client.post(f"{URL}/ai/automark", json={"text": "Đạo hàm"})
+        assert kept.json() == {"marked_text": "Đạo hàm"}
+        assert client.post(f"{URL}/ai/automark", json={"text": "  "}).json()["detail"] == "empty"
