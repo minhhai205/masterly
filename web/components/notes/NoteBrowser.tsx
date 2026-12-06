@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { FolderPlus, Loader2, NotebookPen, Plus, Search, X } from "lucide-react";
+import { FilePlus2, FolderPlus, Loader2, NotebookPen, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -146,15 +146,17 @@ export function NoteBrowser({ selectedId, onSelect, sessionId = null, heading = 
               <FolderPlus size={15} strokeWidth={1.7} />
             </button>
           </Tooltip>
-          <button
-            type="button"
-            onClick={() => void newNote("")}
-            disabled={busy}
-            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--primary)] px-2.5 text-[12px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 disabled:opacity-50"
-          >
-            <Plus size={13} />
-            {t("New note")}
-          </button>
+          <Tooltip label={t("New note")}>
+            <button
+              type="button"
+              onClick={() => void newNote("")}
+              disabled={busy}
+              aria-label={t("New note")}
+              className="rounded p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-50"
+            >
+              <FilePlus2 size={15} strokeWidth={1.7} />
+            </button>
+          </Tooltip>
           {actions}
         </div>
       </div>
