@@ -122,6 +122,13 @@ export async function deleteNoteFolder(path: string): Promise<number> {
   return (await json<{ deleted: number }>(await send(`${BASE}/folders/delete`, "POST", { path }))).deleted;
 }
 
+/** The note to open again beside conversation *sessionId*; null for none. */
+export async function rememberNote(sessionId: string, noteId: string | null): Promise<void> {
+  await json(
+    await send(`/api/v1/sessions/${encodeURIComponent(sessionId)}/note`, "PUT", { note_id: noteId }),
+  );
+}
+
 /** Save *content* as a Markdown file named after *title*. */
 export function downloadMarkdown(title: string, content: string, fallback: string): void {
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });

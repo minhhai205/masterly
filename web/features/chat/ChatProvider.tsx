@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { rememberNote } from "@/features/notes/api";
 import { randomUuid } from "@/lib/random-uuid";
 import type { Attachment } from "./attachments";
 import { ConversationNotFound, loadConversation } from "./api";
@@ -101,6 +102,8 @@ interface ChatContextValue {
   setKnowledge: (id: string, bases: string[]) => void;
   /** What a conversation on a path is doing, as saved or as a new one opens. */
   setLearningMode: (id: string, mode: string) => void;
+  /** The note open beside a conversation; kept with it once it exists. */
+  setNote: (id: string, noteId: string | null) => void;
   stop: (id: string) => void;
   /** Answer the card the conversation waits on. */
   reply: (id: string, reply: CardReply) => boolean;
@@ -262,6 +265,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         conversation = applyEvent({ ...conversation, id }, message);
         if (isNew(key)) {
+          // A note opened before the conversation existed stays with it.
+          if (conversation.noteId) void rememberNote(id, conversation.noteId).catch(() => {});
           update(key, null);
           setLoads((current) => ({ ...current, [id]: "ready" }));
           setCreated((current) => ({ ...current, [key]: id }));
@@ -414,6 +419,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [update],
   );
 
+  const setNote = useCallback(
+    (id: string, noteId: string | null) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
+      if ((conversation.noteId ?? null) === noteId) return;
+      update(id, { ...conversation, noteId });
+      if (!isNew(id)) void rememberNote(id, noteId).catch(() => {});
+    },
+    [update],
+  );
+
   const stop = useCallback(
     (id: string) => {
       const conversation = latest.current[id];
@@ -531,6 +546,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setModel,
       setKnowledge,
       setLearningMode,
+      setNote,
       stop,
       reply,
       select,
@@ -554,6 +570,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setModel,
       setKnowledge,
       setLearningMode,
+      setNote,
       stop,
       reply,
       select,
