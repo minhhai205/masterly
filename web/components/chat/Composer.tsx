@@ -118,7 +118,7 @@ export function Composer({
       key: "knowledge",
       summary: chosenBases.length
         ? t("{{count}} selected", { count: chosenBases.length })
-        : t("Default"),
+        : undefined,
       onClear: () => onKnowledge([]),
       label: t("Knowledge"),
       icon: Database,

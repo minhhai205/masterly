@@ -233,7 +233,7 @@ export function ComposerResources({
                 <div key={current.key}>
                   {current.onClear && (
                     <div className="flex items-center justify-between gap-2 bg-[var(--muted)]/30 px-3 py-2 text-xs text-[var(--muted-foreground)]">
-                      <span>{current.summary || t("Default")}</span>
+                      <span>{current.summary}</span>
                       <button
                         type="button"
                         onClick={current.onClear}
@@ -277,11 +277,13 @@ export function ComposerResources({
                           className="shrink-0 text-[var(--muted-foreground)]"
                         />
                         <span className="flex-1 text-[13px]">{item.label}</span>
-                        <span
-                          className={`max-w-[120px] truncate rounded-md px-1.5 py-0.5 text-[11px] ${item.count > 0 ? "bg-[var(--primary)]/10 font-medium text-[var(--primary)]" : "text-[var(--muted-foreground)]"}`}
-                        >
-                          {item.summary || (item.count ? `${item.count}` : t("Default"))}
-                        </span>
+                        {(item.summary || item.count > 0) && (
+                          <span
+                            className={`max-w-[120px] truncate rounded-md px-1.5 py-0.5 text-[11px] ${item.count > 0 ? "bg-[var(--primary)]/10 font-medium text-[var(--primary)]" : "text-[var(--muted-foreground)]"}`}
+                          >
+                            {item.summary || `${item.count}`}
+                          </span>
+                        )}
                         <ChevronRight size={14} className="text-[var(--muted-foreground)]" />
                       </button>
                     ))}

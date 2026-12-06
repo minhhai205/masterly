@@ -205,7 +205,7 @@ Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 9. Mô hình chat của nhóm không đọc được ảnh → tài liệu có chữ vẫn sẵn sàng, dưới tên có dòng nhắc ảnh bị bỏ qua.
 10. Đổi mô hình embedding ở trang Mô hình → kho báo cần xử lý lại; bấm xử lý lại → tài liệu xử lý lại rồi sẵn sàng.
 11. Xóa kho → hỏi lại kèm số tài liệu rồi kho mất khỏi danh sách.
-12. Cuộc trò chuyện mới → "Tài nguyên" → "Kho tài liệu" ghi "Mặc định", chưa chọn kho nào; chọn một kho (thành chip có ghim trên ô nhập) rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
+12. Cuộc trò chuyện mới → "Tài nguyên" → "Kho tài liệu" chưa chọn kho nào; chọn một kho (thành chip có ghim trên ô nhập) rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
 13. Bấm một nguồn tài liệu → mở trang Tài liệu đúng tài liệu, PDF ở đúng trang.
 14. Bỏ chọn kho, tải lại trang → lựa chọn được giữ; không chọn kho nào thì gia sư không tìm trong tài liệu.
 15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.
