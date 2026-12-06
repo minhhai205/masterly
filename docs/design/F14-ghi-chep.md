@@ -34,7 +34,7 @@ PostgreSQL: notes, workspaces (thư mục ghi chép)
 |---|---|
 | Router ghi chép | Liệt kê, tìm, tạo, đọc, sửa, chuyển, xóa ghi chép; tạo, chuyển, đổi tên, xóa thư mục |
 | Kho lưu ghi chép | Mọi đọc ghi giới hạn trong các không gian học của tài khoản; lấy tên hiện và đoạn xem trước từ nội dung; tăng số phiên bản mỗi lần ghi chép đổi |
-| Ghi chép trong lượt trả lời | Đọc ghi chép đang mở cạnh cuộc trò chuyện và các dòng đã chọn vào lời dẫn của gia sư; cho gia sư công cụ sửa ghi chép (thay một đoạn, ghi thêm ở cuối, viết lại cả bản) mà không đè phần người học vừa đổi |
+| Ghi chép trong lượt trả lời | Đọc ghi chép đang mở cạnh cuộc trò chuyện và các dòng đã chọn vào lời dẫn của gia sư; cho gia sư công cụ sửa ghi chép (thay hoặc xóa một đoạn, ghi thêm ở cuối, viết lại hoặc xóa sạch cả bản) mà không đè phần người học vừa đổi |
 | Dùng lại ghi chép | Chép ghi chép thành tệp Markdown đính kèm câu hỏi; ghi chép làm nguồn lộ trình được đọc như một tài liệu của lộ trình, theo nội dung lúc đọc |
 | Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn; trả đoạn mới cho trình soạn |
 
@@ -115,8 +115,9 @@ Hỏi gia sư về ghi chép:
 2. Khi gửi, chữ vừa gõ trong ô được lưu trước, rồi câu hỏi đi kèm ghi chép và các dòng đã chọn.
    Câu hỏi đã gửi giữ chip để xem lại sau.
 3. Hỏi thì gia sư trả lời trong chat. Nhờ sửa thì gia sư gọi công cụ: thay đoạn (đoạn cũ phải
-   còn nguyên trong ghi chép lúc đó), ghi thêm ở cuối, hoặc viết lại cả bản (ghi chép phải chưa
-   đổi từ lúc gia sư đọc). Không thỏa thì không sửa, gia sư nói lại với người học.
+   còn nguyên trong ghi chép lúc đó; thay bằng chữ rỗng là xóa đoạn), ghi thêm ở cuối, hoặc viết
+   lại cả bản (ghi chép phải chưa đổi từ lúc gia sư đọc; chữ rỗng là xóa sạch). Không thỏa thì
+   không sửa, gia sư nói lại với người học.
 4. Sửa xong, câu trả lời có dòng "Đã sửa ghi chú"; ô ghi chú nhận bản mới thành một bước hoàn
    tác, Ctrl+Z đưa về bản trước. Người học đang gõ dở (chưa kịp lưu) thì bản sửa được đặt lên chữ
    đang gõ; không đặt được (người học đang sửa chính đoạn đó) thì giữ chữ của người học và báo
@@ -163,6 +164,9 @@ Dùng lại ghi chép:
 - **Không đè theo từng đoạn, không theo cả ghi chép.** Thay một đoạn chỉ cần đoạn đó còn nguyên,
   nên người học sửa chỗ khác trong lúc chờ vẫn không chặn được việc sửa; viết lại cả bản thì
   đụng mọi chỗ nên cần ghi chép chưa đổi.
+- **Gia sư xóa được như mọi sửa khác, kể cả xóa sạch.** Gia sư chỉ sửa khi được nhờ, và mỗi lần
+  sửa là một bước hoàn tác trong ô ghi chú; xóa là thay bằng chữ rỗng, còn thiếu hẳn chữ thì không
+  sửa để một lời gọi sai không làm mất ghi chép.
 - **Lưu chữ đang gõ trước khi gửi câu hỏi.** Gia sư đọc ghi chép trên máy chủ; chữ vừa gõ chưa
   tới lượt tự lưu thì gia sư sẽ đọc bản cũ.
 - **Đính kèm là bản chép, nguồn lộ trình là bản đang có.** Câu hỏi đã gửi phải đọc lại được
@@ -212,7 +216,7 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
 - Tên lấy từ dòng tiêu đề đầu hoặc dòng đầu; đoạn xem trước gộp dòng, cắt ở 160 ký tự.
 - Cuộc trò chuyện nhớ ghi chép mà thời điểm cập nhật không đổi; bỏ nhớ được; ghi chép không có
   hoặc của tài khoản khác, cuộc trò chuyện của tài khoản khác bị từ chối.
-- Công cụ sửa ghi chép: thay đoạn, ghi thêm, viết lại; người học đã đổi đoạn đó thì không thay,
+- Công cụ sửa ghi chép: thay đoạn, ghi thêm, viết lại; xóa đoạn và xóa sạch bằng chữ rỗng đi qua được bước kiểm tham số trước khi gọi công cụ, thiếu hẳn chữ thì không sửa; người học đã đổi đoạn đó thì không thay,
   đã đổi chỗ khác thì vẫn thay; viết lại bị từ chối khi ghi chép đã đổi; đoạn xuất hiện hai lần,
   không có, ghi chép đã xóa, không có ghi chép mở; ghi chép của tài khoản khác không mở được.
 - Lượt trả lời: không có ghi chép thì không có công cụ và lời dẫn; có thì lời dẫn có nội dung và

@@ -39,8 +39,9 @@ class NoteEditTool(BaseTool):
         return ToolDefinition(
             name=NOTE_EDIT,
             description=(
-                "Change the learner's open note: replace a passage, add text at the end, or "
-                "rewrite all of it. The note changes at once; the learner can undo it."
+                "Change the learner's open note: replace or delete a passage, add text at the "
+                "end, or rewrite or clear all of it. The note changes at once; the learner can "
+                "undo it."
             ),
             parameters=[
                 ToolParameter(
@@ -48,14 +49,20 @@ class NoteEditTool(BaseTool):
                     type="string",
                     enum=["replace", "append", "rewrite"],
                     description=(
-                        "replace: old_text becomes text. append: text is added at the end. "
-                        "rewrite: text becomes the whole note."
+                        "replace: old_text becomes text; an empty text deletes it. append: text "
+                        "is added at the end. rewrite: text becomes the whole note; an empty "
+                        "text clears it."
                     ),
                 ),
                 ToolParameter(
                     name="text",
                     type="string",
-                    description="The new Markdown, in the language of the note.",
+                    description=(
+                        "The new Markdown, in the language of the note. Leave it empty to delete "
+                        "old_text or clear the note."
+                    ),
+                    # Empty is a real value: it deletes.
+                    required=False,
                 ),
                 ToolParameter(
                     name="old_text",
@@ -78,10 +85,16 @@ class NoteEditTool(BaseTool):
         old_text = str(kwargs.get("old_text") or "")
         if action not in {"replace", "append", "rewrite"}:
             return ToolResult(content="action is replace, append or rewrite.", success=False)
+        if kwargs.get("text") is None:
+            # Left out is not the same as empty: an empty text deletes.
+            return ToolResult(
+                content='text is needed; give "" to delete the passage or clear the note.',
+                success=False,
+            )
         if action == "replace" and not old_text:
             return ToolResult(content="replace needs old_text from the note.", success=False)
         if action == "append" and not text.strip():
-            return ToolResult(content="append needs the text to add.", success=False)
+            return ToolResult(content="Nothing to add: append needs text.", success=False)
         outcome = await note.edit(action, text, old_text)  # type: ignore[arg-type]
         change = {
             "id": note.id,
@@ -94,9 +107,9 @@ class NoteEditTool(BaseTool):
         if not outcome.made:
             return ToolResult(content=_TOLD[outcome.status], metadata={"note": change}, success=False)
         done = {
-            "replace": "Replaced the passage in the note.",
+            "replace": "Replaced the passage in the note." if text else "Deleted the passage from the note.",
             "append": "Added the text at the end of the note.",
-            "rewrite": "Rewrote the note.",
+            "rewrite": "Rewrote the note." if text else "Cleared the note.",
         }[action]
         return ToolResult(
             content=f"{done} The learner sees the change and can undo it.",
