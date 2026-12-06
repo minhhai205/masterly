@@ -309,3 +309,26 @@ def test_a_whole_note_is_edited_and_marked(app, needs_db, fake_model):
         kept = client.post(f"{URL}/ai/automark", json={"text": "Đạo hàm"})
         assert kept.json() == {"marked_text": "Đạo hàm"}
         assert client.post(f"{URL}/ai/automark", json={"text": "  "}).json()["detail"] == "empty"
+
+
+def test_a_note_is_attached_as_a_copy_of_it_now(app, needs_db):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        note = client.post(URL, json={"content": "# Đạo hàm\nf'(x)"}).json()
+        made = client.post(f"{URL}/{note['id']}/attachment")
+        assert made.status_code == 201
+        record = made.json()
+        assert (record["kind"], record["name"], record["ext"]) == ("document", "Đạo hàm.md", "md")
+        client.patch(f"{URL}/{note['id']}", json={"title": "a/b", "content": "khác"})
+        kept = client.get(f"/api/v1/attachments/{record['id']}")
+        assert kept.content.decode() == "# Đạo hàm\nf'(x)"
+        assert client.post(f"{URL}/{note['id']}/attachment").json()["name"] == "a-b.md"
+
+        client.patch(f"{URL}/{note['id']}", json={"content": "  \n"})
+        assert client.post(f"{URL}/{note['id']}/attachment").json()["detail"] == "empty"
+        assert client.post(f"{URL}/nope/attachment").status_code == 404
+    learner = new_learner(owner.group_id)
+    with TestClient(app) as client:
+        _login(client, learner.email, "learner-pass")
+        assert client.post(f"{URL}/{note['id']}/attachment").status_code == 404

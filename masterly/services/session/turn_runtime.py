@@ -194,21 +194,56 @@ async def _read_path(execution: _Execution) -> Any:
     return execution.path
 
 
-async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
-    """The materials chosen for the conversation's learning path, those still kept."""
+async def _path_sources(execution: _Execution) -> tuple[list[AttachmentRecord], dict[str, str]]:
+    """The materials chosen for the conversation's learning path, those still
+    kept, and the text of its notes as they read now."""
     from masterly.learning.models import TopicSourceKind
 
     record = await _read_path(execution)
     if record is None:
-        return []
+        return [], {}
     found: list[AttachmentRecord] = []
+    texts: dict[str, str] = {}
     for source in sorted(record.state.sources, key=lambda item: item.position):
-        if source.kind not in (TopicSourceKind.FILE, TopicSourceKind.CHAT) or not source.source_id:
+        if not source.source_id:
             continue
-        kept = await execution.attachment_store.get(source.source_id)
-        if kept is not None:
-            found.append(kept)
-    return found
+        if source.kind == TopicSourceKind.NOTE:
+            note = await _path_note(source.source_id)
+            if note is not None:
+                found.append(note[0])
+                texts[note[0].id] = note[1]
+        elif source.kind in (TopicSourceKind.FILE, TopicSourceKind.CHAT):
+            kept = await execution.attachment_store.get(source.source_id)
+            if kept is not None:
+                found.append(kept)
+    return found, texts
+
+
+async def _path_note(note_id: str) -> tuple[AttachmentRecord, str] | None:
+    """A note chosen for the path, read like a Markdown file; None once it is
+    gone or empty."""
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.chat import note_name
+    from masterly.services.notes.store import NoteStore
+
+    try:
+        note = await NoteStore(get_current_user().id).get(note_id)
+    except Exception:
+        logger.warning("Could not read note %s of a learning path", note_id)
+        return None
+    text = (note.content or "") if note is not None else ""
+    if note is None or not text.strip():
+        return None
+    record = AttachmentRecord(
+        id=note.id,
+        kind="document",
+        name=f"{note_name(note.title, note.heading)}.md",
+        mime="text/markdown",
+        ext="md",
+        size=len(text.encode()),
+        chars=len(text),
+    )
+    return record, text
 
 
 def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
@@ -796,10 +831,12 @@ class TurnRuntime:
                 execution.session_id, execution.parent_id
             )
         records = [*_records(earlier), *execution.attachments]
-        path_sources = await _path_sources(execution)
+        path_sources, path_texts = await _path_sources(execution)
         if not records and not path_sources:
             return
-        shelf = AttachmentShelf(execution.attachment_store, records, path_sources=path_sources)
+        shelf = AttachmentShelf(
+            execution.attachment_store, records, path_sources=path_sources, texts=path_texts
+        )
         context.runtime.attachments = shelf
         context.source_manifest = shelf.manifest()
         text = await shelf.question_text(execution.attachments)

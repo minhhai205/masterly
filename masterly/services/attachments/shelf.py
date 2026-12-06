@@ -39,10 +39,13 @@ class AttachmentShelf:
         records: list[AttachmentRecord],
         *,
         path_sources: list[AttachmentRecord] | None = None,
+        texts: dict[str, str] | None = None,
     ) -> None:
         """*path_sources*, the materials of the conversation's learning path, come
-        first; they are listed apart from what the learner attached."""
+        first; they are listed apart from what the learner attached. *texts*,
+        by record id, is read in place of the store: a note as it is now."""
         self._store = store
+        self._texts = texts or {}
         self._path_ids = {record.id for record in path_sources or []}
         records = [*(path_sources or []), *records]
         self._records: dict[str, AttachmentRecord] = {}
@@ -232,6 +235,8 @@ class AttachmentShelf:
     # --- loading ------------------------------------------------------------
 
     async def _text(self, record: AttachmentRecord) -> str | None:
+        if record.id in self._texts:
+            return self._texts[record.id]
         try:
             return await self._store.read_text(record)
         except Exception:

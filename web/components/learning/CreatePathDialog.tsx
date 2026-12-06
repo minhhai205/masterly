@@ -36,12 +36,13 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
   const [goal, setGoal] = useState("");
   const [emoji, setEmoji] = useState(EMBLEMS[0].value);
   const [knowledge, setKnowledge] = useState<Map<string, KnowledgeChoice>>(new Map());
-  const files = useAttachments(MAX_SOURCES - knowledge.size);
+  const [notes, setNotes] = useState<Map<string, string>>(new Map());
+  const files = useAttachments(MAX_SOURCES - knowledge.size - notes.size);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const uploading = files.items.some((item) => item.state === "uploading");
-  const room = files.items.length + knowledge.size < MAX_SOURCES;
+  const room = files.items.length + knowledge.size + notes.size < MAX_SOURCES;
 
   const close = () => {
     files.discardAll();
@@ -63,6 +64,14 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
       return next;
     });
 
+  const toggleNote = (id: string, name: string) =>
+    setNotes((previous) => {
+      const next = new Map(previous);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, name);
+      return next;
+    });
+
   const create = async () => {
     if (!goal.trim() || busy || uploading) return;
     setBusy(true);
@@ -74,6 +83,7 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
           : [],
       ),
       ...knowledge.values(),
+      ...[...notes.keys()].map((id) => ({ kind: "note" as const, id })),
     ];
     try {
       const path = await createPath(goal.trim(), emoji, sources);
@@ -227,6 +237,8 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
           <SourcesStep
             knowledge={knowledge}
             onToggleKnowledge={toggleKnowledge}
+            notes={notes}
+            onToggleNote={toggleNote}
             files={files.items}
             full={files.full}
             // Images have no text to read; the tutor builds from text.

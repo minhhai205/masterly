@@ -15,7 +15,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.multi_user.context import get_current_user
+from masterly.services.attachments import AttachmentError, get_attachment_store
 from masterly.services.notes import editing
+from masterly.services.notes.chat import note_name
 from masterly.services.notes.store import MAX_CONTENT, MAX_TITLE, NoteError, NoteStore
 
 logger = logging.getLogger(__name__)
@@ -274,6 +276,23 @@ async def update_note(note_id: str, body: NoteChange):
     if note is None:
         raise _NOT_FOUND
     return note.to_dict()
+
+
+@router.post("/{note_id}/attachment", status_code=201)
+async def attach_note(note_id: str):
+    """A copy of the note as it is now, to attach to a question as a Markdown file."""
+    note = await _store().get(note_id)
+    if note is None:
+        raise _NOT_FOUND
+    content = note.content or ""
+    if not content.strip():
+        raise HTTPException(status_code=422, detail="empty")
+    name = note_name(note.title, note.heading).replace("/", "-").replace("\\", "-")
+    try:
+        record = await get_attachment_store().add_file(f"{name}.md", content.encode())
+    except AttachmentError as exc:
+        raise HTTPException(status_code=422, detail=exc.code) from exc
+    return record.to_dict()
 
 
 @router.post("/{note_id}/move")

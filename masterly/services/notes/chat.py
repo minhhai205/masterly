@@ -114,7 +114,8 @@ class OpenNote:
         return EditOutcome("edited", saved.revision)
 
 
-def _name(title: str, heading: str) -> str:
+def note_name(title: str, heading: str) -> str:
+    """What a note is called: its name, else its first line."""
     return title or heading or "Untitled note"
 
 
@@ -136,11 +137,11 @@ async def open_note(account_id: Any, note_id: str, selection: dict[str, Any] | N
     return OpenNote(
         store=store,
         id=record.id,
-        name=_name(record.title, record.heading),
+        name=note_name(record.title, record.heading),
         content=record.content or "",
         revision=record.revision,
         selection=chosen,
     )
 
 
-__all__ = ["EditOutcome", "NoteSelection", "OpenNote", "open_note"]
+__all__ = ["EditOutcome", "NoteSelection", "OpenNote", "note_name", "open_note"]
