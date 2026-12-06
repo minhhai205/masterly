@@ -8,7 +8,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 import json
 import logging
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -74,22 +73,6 @@ class SelectionEdit(BaseModel):
     mode: editing.Mode = "rewrite"
     tools: list[editing.Source] = Field(default_factory=list, max_length=2)
     knowledge_base_id: str | None = Field(default=None, max_length=64)
-
-
-class TextEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    text: str = Field(max_length=editing.MAX_TEXT)
-    instruction: str = Field(max_length=editing.MAX_INSTRUCTION)
-    action: Literal["rewrite", "shorten", "expand"] = "rewrite"
-    source: editing.Source | None = None
-    knowledge_base_id: str | None = Field(default=None, max_length=64)
-
-
-class AutoMark(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    text: str = Field(max_length=editing.MAX_TEXT)
 
 
 def _store() -> NoteStore:
@@ -222,39 +205,6 @@ async def edit_selection(body: SelectionEdit):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
-
-
-@router.post("/ai/edit")
-async def edit_text(body: TextEdit):
-    """Edit a whole note as the instruction asks."""
-    try:
-        edited = await editing.edit_text(
-            get_current_user(),
-            body.text,
-            body.instruction,
-            body.action,
-            body.source,
-            body.knowledge_base_id,
-        )
-    except editing.EditRefused as exc:
-        raise HTTPException(status_code=422, detail=exc.code) from exc
-    except Exception as exc:
-        logger.warning("Editing a note failed: %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="failed") from exc
-    return {"edited_text": edited}
-
-
-@router.post("/ai/automark")
-async def automark(body: AutoMark):
-    """Mark the key terms and statements of a note."""
-    try:
-        marked = await editing.auto_mark(body.text)
-    except editing.EditRefused as exc:
-        raise HTTPException(status_code=422, detail=exc.code) from exc
-    except Exception as exc:
-        logger.warning("Marking a note failed: %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="failed") from exc
-    return {"marked_text": marked}
 
 
 @router.get("/{note_id}")

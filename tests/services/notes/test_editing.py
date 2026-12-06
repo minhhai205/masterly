@@ -6,7 +6,7 @@ import asyncio
 
 from masterly.db.engine import dispose_engine
 from masterly.services.notes import editing
-from masterly.services.notes.editing import readable_marks, selection_prompt, strip_fence
+from masterly.services.notes.editing import selection_prompt, strip_fence
 from tests.conftest import new_owner
 
 
@@ -15,12 +15,6 @@ def test_a_fence_around_the_whole_answer_is_dropped():
     assert strip_fence("  plain  ") == "plain"
     assert strip_fence("```\n```") == "```\n```"
     assert strip_fence("text\n```py\nx\n```") == "text\n```py\nx\n```"
-
-
-def test_marks_the_editor_cannot_show_keep_the_original():
-    assert readable_marks("【a】", "a") == "【a】"
-    assert readable_marks("<mark>a</mark>", "a") == "a"
-    assert readable_marks('<span data-rough-notation="x">a</span>', "a") == "a"
 
 
 def test_the_prompt_asks_for_the_mode_or_the_instruction_in_the_text_language():

@@ -285,30 +285,6 @@ def test_a_failing_model_ends_the_stream_with_an_error(app, needs_db, fake_model
         _login(client, owner.email, "owner-pass")
         events = _events(client.post(f"{URL}/ai/edit-selection", json={"selected_text": "x"}).text)
         assert events[-1] == ("error", {"detail": "failed"})
-        assert client.post(f"{URL}/ai/automark", json={"text": "x"}).status_code == 502
-
-
-def test_a_whole_note_is_edited_and_marked(app, needs_db, fake_model):
-    owner = new_owner()
-    with TestClient(app) as client:
-        _login(client, owner.email, "owner-pass")
-        fake_model["reply"] = "<think>hmm</think>Bản đã sửa."
-        edited = client.post(
-            f"{URL}/ai/edit",
-            json={"text": "Bản gốc.", "instruction": "Viết gọn", "action": "shorten", "source": "knowledge"},
-        )
-        assert edited.json() == {"edited_text": "Bản đã sửa."}
-        assert fake_model["prompts"][-1].startswith("Shorten the following text")
-        assert "Reference Context (Knowledge Base)" in fake_model["prompts"][-1]
-        assert client.post(f"{URL}/ai/edit", json={"text": "x", "instruction": " "}).json()["detail"] == "no_instruction"
-
-        fake_model["reply"] = "《Đạo hàm là tốc độ》 của 【hàm số】."
-        marked = client.post(f"{URL}/ai/automark", json={"text": "Đạo hàm là tốc độ của hàm số."})
-        assert marked.json() == {"marked_text": "《Đạo hàm là tốc độ》 của 【hàm số】."}
-        fake_model["reply"] = '<span data-rough-notation="x">Đạo hàm</span>'
-        kept = client.post(f"{URL}/ai/automark", json={"text": "Đạo hàm"})
-        assert kept.json() == {"marked_text": "Đạo hàm"}
-        assert client.post(f"{URL}/ai/automark", json={"text": "  "}).json()["detail"] == "empty"
 
 
 def test_a_note_is_attached_as_a_copy_of_it_now(app, needs_db):

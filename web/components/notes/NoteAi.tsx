@@ -6,17 +6,14 @@ import {
   Check,
   ChevronDown,
   Globe,
-  Highlighter,
   Library,
   Loader2,
   MessageSquareText,
-  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { KnowledgeBase } from "@/features/knowledge/api";
-import type { EditAction, EditMode, EditSource, EditStep } from "@/features/notes/ai";
-import { useModalDialog } from "@/hooks/useModalDialog";
+import type { EditMode, EditSource, EditStep } from "@/features/notes/ai";
 import Tooltip from "@/shared/ui/Tooltip";
 
 const TOOLS: { name: EditSource; label: string }[] = [
@@ -29,12 +26,6 @@ const MODES: { value: EditMode; label: string }[] = [
   { value: "expand", label: "Expand" },
   { value: "rewrite", label: "Rewrite" },
 ];
-const ACTIONS: { value: EditAction; label: string }[] = [
-  { value: "rewrite", label: "Rewrite" },
-  { value: "shorten", label: "Shorten" },
-  { value: "expand", label: "Expand" },
-];
-
 export interface SelectionRequest {
   instruction: string;
   mode: EditMode;
@@ -257,152 +248,6 @@ function TraceView({ busy, trace }: { busy: boolean; trace: EditTrace | null }) 
           {t("Preparing the edit...")}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** Edit the whole note with one instruction, or mark its key ideas. */
-export function WholeNoteDialog({
-  bases,
-  busy,
-  marking,
-  returnFocusRef,
-  onApply,
-  onMark,
-  onClose,
-}: {
-  bases: KnowledgeBase[];
-  busy: boolean;
-  marking: boolean;
-  returnFocusRef: RefObject<HTMLElement | null>;
-  onApply: (request: {
-    action: EditAction;
-    instruction: string;
-    source: EditSource | null;
-    knowledgeBaseId: string | null;
-  }) => void;
-  onMark: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const dialogRef = useModalDialog(onClose, busy || marking, returnFocusRef);
-  const [action, setAction] = useState<EditAction>("rewrite");
-  const [instruction, setInstruction] = useState("");
-  const [source, setSource] = useState<"none" | EditSource>("none");
-  const [baseId, setBaseId] = useState(bases[0]?.id ?? "");
-  const label = "mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--muted-foreground)]";
-  const select =
-    "w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-40";
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-sm"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy && !marking) onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="whole-note-title"
-        className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-          <h2 id="whole-note-title" className="text-sm font-semibold">
-            {t("Edit the whole note with AI")}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy || marking}
-            aria-label={t("Close")}
-            className="rounded p-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-40"
-          >
-            <X size={15} />
-          </button>
-        </div>
-        <div className="space-y-3 px-4 py-4">
-          <div className="flex gap-1.5">
-            {ACTIONS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => setAction(item.value)}
-                aria-pressed={action === item.value}
-                className={`rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                  action === item.value
-                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                    : "border border-[var(--border)] hover:bg-[var(--muted)]/55"
-                }`}
-              >
-                {t(item.label)}
-              </button>
-            ))}
-          </div>
-          <textarea
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            rows={4}
-            aria-label={t("Describe how you want the note edited...")}
-            placeholder={t("Describe how you want the note edited...")}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <label>
-              <span className={label}>{t("Source")}</span>
-              <select value={source} onChange={(event) => setSource(event.target.value as "none" | EditSource)} className={select}>
-                <option value="none">{t("None")}</option>
-                <option value="knowledge">{t("Knowledge base")}</option>
-                <option value="web">{t("Web search")}</option>
-              </select>
-            </label>
-            <label>
-              <span className={label}>{t("Knowledge base")}</span>
-              <select
-                value={baseId}
-                onChange={(event) => setBaseId(event.target.value)}
-                disabled={source !== "knowledge"}
-                className={select}
-              >
-                <option value="">{t("Choose...")}</option>
-                {bases.map((base) => (
-                  <option key={base.id} value={base.id}>
-                    {base.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
-          <button
-            type="button"
-            onClick={onMark}
-            disabled={busy || marking}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--muted)]/55 disabled:opacity-50"
-          >
-            {marking ? <Loader2 size={13} className="animate-spin" /> : <Highlighter size={13} />}
-            {t("Mark key ideas")}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onApply({
-                action,
-                instruction: instruction.trim(),
-                source: source === "none" ? null : source,
-                knowledgeBaseId: source === "knowledge" ? baseId || null : null,
-              })
-            }
-            disabled={busy || marking}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {busy ? <Loader2 size={13} className="animate-spin" /> : <ArrowRight size={13} />}
-            {t("Apply")}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

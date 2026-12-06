@@ -2,7 +2,6 @@ import { apiFetch, apiUrl } from "@/lib/api";
 import { NoteRefused } from "./api";
 
 export type EditMode = "rewrite" | "shorten" | "expand" | "none";
-export type EditAction = "rewrite" | "shorten" | "expand";
 export type EditSource = "knowledge" | "web";
 
 /** One step of a selection edit as it runs. */
@@ -77,30 +76,4 @@ export async function editSelection(
   if (buffer.trim()) handle(buffer.trim());
   if (result === null) throw new NoteRefused("failed");
   return result;
-}
-
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const response = await apiFetch(apiUrl(`${BASE}/${path}`), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw await refusal(response);
-  return (await response.json()) as T;
-}
-
-/** The whole note, edited as *instruction* asks. */
-export async function editWholeNote(request: {
-  text: string;
-  instruction: string;
-  action: EditAction;
-  source: EditSource | null;
-  knowledge_base_id: string | null;
-}): Promise<string> {
-  return (await post<{ edited_text: string }>("edit", request)).edited_text;
-}
-
-/** The note with its key terms and statements marked inline. */
-export async function autoMark(text: string): Promise<string> {
-  return (await post<{ marked_text: string }>("automark", { text })).marked_text;
 }

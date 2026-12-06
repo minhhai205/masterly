@@ -2,7 +2,7 @@
 
 Ghi chú này viết trong lúc làm F14, làm nguyên liệu cho chương 3 (thiết kế). Người học viết ghi
 chép Markdown ở trang Ghi chép hoặc ngay cạnh cuộc trò chuyện, xếp chúng vào thư mục, và nhờ AI
-ghi giúp, sửa giúp. Bảng `notes` và cột thư mục ở `docs/design/co-so-du-lieu.md`.
+sửa giúp. Bảng `notes` và cột thư mục ở `docs/design/co-so-du-lieu.md`.
 
 Liên quan đặc tả: UC2.3 – Ghi chép trong lúc học.
 
@@ -19,7 +19,7 @@ Backend (FastAPI)
    ├─ Router cuộc trò chuyện: nhớ ghi chép mở lần cuối cạnh mỗi cuộc
    ├─ Router lộ trình (F08): nhận ghi chép làm nguồn
    ├─ Tệp đính kèm (F04): bản chép ghi chép gửi kèm câu hỏi
-   ├─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
+   ├─ Sửa bằng AI: sửa đoạn chọn
    │    ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
    │    └─ Model chat của nhóm
    └─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở và ghi chép nguồn của lộ trình,
@@ -36,7 +36,7 @@ PostgreSQL: notes, workspaces (thư mục ghi chép)
 | Kho lưu ghi chép | Mọi đọc ghi giới hạn trong các không gian học của tài khoản; lấy tên hiện và đoạn xem trước từ nội dung; tăng số phiên bản mỗi lần ghi chép đổi |
 | Ghi chép trong lượt trả lời | Đọc ghi chép đang mở cạnh cuộc trò chuyện và các dòng đã chọn vào lời dẫn của gia sư; cho gia sư công cụ sửa ghi chép (thay một đoạn, ghi thêm ở cuối, viết lại cả bản) mà không đè phần người học vừa đổi |
 | Dùng lại ghi chép | Chép ghi chép thành tệp Markdown đính kèm câu hỏi; ghi chép làm nguồn lộ trình được đọc như một tài liệu của lộ trình, theo nội dung lúc đọc |
-| Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn hoặc cả bản, hay chèn dấu ý chính; trả chữ mới cho trình soạn |
+| Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn; trả đoạn mới cho trình soạn |
 
 ## 3. Giao tiếp
 
@@ -59,8 +59,6 @@ Mọi đường cần phiên đăng nhập. Ghi chép, thư mục hay không gia
 | `POST /api/v1/learning-paths` | thêm loại nguồn `note` (mã ghi chép) | lộ trình; ghi chép không có hoặc của tài khoản khác 422 `note_not_found` |
 | `PUT /api/v1/sessions/{id}/note` | ghi chép (trống là không có) | ghi chép cuộc trò chuyện mở lại lần sau; ghi chép hay cuộc của tài khoản khác 404 |
 | `POST /api/v1/notes/ai/edit-selection` | đoạn chọn, yêu cầu, kiểu sửa (viết lại, rút gọn, mở rộng, không), nguồn (kho tài liệu, web), kho | luồng sự kiện: từng bước tìm, chữ model đang viết, cuối cùng đoạn đã sửa |
-| `POST /api/v1/notes/ai/edit` | cả bản, yêu cầu, kiểu sửa, nguồn, kho | bản đã sửa |
-| `POST /api/v1/notes/ai/automark` | cả bản | bản có dấu ý chính |
 
 Câu hỏi gửi qua WebSocket (`start_turn`, `regenerate`) có thêm trường ghi chép: mã ghi chép
 đang mở, và nếu có thì các dòng đã chọn (chữ, dòng đầu, dòng cuối). Ghi chép không phải của
@@ -71,8 +69,8 @@ lần), `too_long`, `gone` (ghi chép đã bị xóa).
 Mã từ chối khác: `bad_folder` (đường dẫn sai, sâu quá năm cấp), `too_many_folders` (quá 500
 thư mục), `title_too_long` (tên quá 200 ký tự), `too_long` (nội dung quá 600.000 ký tự),
 `no_session` (cuộc trò chuyện không thuộc không gian học đó), `no_folder` (404). Sửa bằng AI:
-`no_selection` (đoạn chọn trống), `no_instruction` (thiếu yêu cầu), `empty` (ghi chép trống),
-`failed` (model lỗi: 502, hoặc sự kiện lỗi trong luồng).
+`no_selection` (đoạn chọn trống), `no_instruction` (thiếu yêu cầu), `failed` (sự kiện lỗi trong
+luồng khi model lỗi).
 
 ## 4. Luồng chính
 
@@ -101,9 +99,6 @@ Sửa đoạn chọn bằng AI:
 3. Model viết đoạn mới, chữ hiện dần trong ô. Viết xong, đoạn mới thay đoạn chọn.
 4. Trong lúc chờ mà người học đã sửa ghi chép thì không thay, chỉ báo một dòng. Thay rồi thì
    hoàn tác đưa về đoạn cũ.
-
-Sửa cả bản và đánh dấu ý chính đi cùng đường, chỉ khác là thay cả nội dung. Dấu ý chính là
-chữ thường: 【thuật ngữ】 và 《câu kết luận》.
 
 Ghi cạnh cuộc trò chuyện:
 
@@ -180,8 +175,9 @@ Dùng lại ghi chép:
   hay gặp nhất.
 - **Không thay khi ghi chép đã đổi trong lúc chờ.** Thay lên bản người học vừa gõ sẽ mất chữ
   của họ, mà đoạn chọn có thể đã không còn ở chỗ cũ.
-- **Dấu ý chính là ký tự đọc được, không phải thẻ HTML.** Ghi chép là Markdown người học sửa
-  tiếp; thẻ HTML lẫn vào sẽ khó đọc và khó sửa, nên model viết thẻ thì giữ nguyên bản cũ.
+- **Trang Ghi chép chỉ có AI sửa đoạn chọn; sửa nhiều chỗ hay cả bài thì nhờ gia sư trong
+  chat.** Sửa cả bài hiếm khi xong trong một lần; trong chat người học sửa qua nhiều lượt, và
+  gia sư biết người học vừa học gì.
 - **Model viết theo ngôn ngữ của đoạn được sửa.** Người học có thể gõ yêu cầu tiếng Việt cho
   một đoạn tiếng Anh; đoạn sửa xong vẫn phải cùng ngôn ngữ với phần còn lại của ghi chép.
 - **Tìm bằng so khớp chữ, không theo nghĩa.** Người học tìm lại ghi chép của mình theo chữ đã
@@ -199,7 +195,7 @@ Dùng lại ghi chép:
 | Bảng Tài nguyên của ô chat | Mục "Ghi chép": ô tìm (theo tên và nội dung), danh sách ghi chép mới đổi trước kèm thư mục và đoạn đầu; ghi chép đã chọn có dấu tích. Ghi chép đã chọn thành chip "tên.md" trên ô chat, bấm × để bỏ |
 | Tạo lộ trình, bước Tài liệu | Thẻ "Ghi chép" sau "Tệp", "Kho tài liệu", cùng danh sách và ô tìm như trên; số đã chọn trên thẻ |
 | Trang lộ trình | Ghi chép nguồn là chip, bấm mở ở trang Ghi chép |
-| Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Nút "Sửa cả bản" ở đầu trình soạn mở hộp: kiểu sửa, yêu cầu, nguồn, kho, nút Áp dụng và nút Đánh dấu ý chính. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
+| Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
 
 Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
 
@@ -222,8 +218,8 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
 - Lượt trả lời: không có ghi chép thì không có công cụ và lời dẫn; có thì lời dẫn có nội dung và
   dòng đã chọn, câu hỏi lưu chip; trả lời lại vẫn đọc ghi chép; ghi chép của người khác bị bỏ qua.
 - Sửa bằng AI (model giả): luồng sự kiện có bước tìm, chữ, kết quả; đoạn chọn trống, thiếu
-  yêu cầu, ghi chép trống bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; dấu ý
-  chính dạng thẻ HTML thì giữ bản cũ; kho của tài khoản khác không cho tư liệu.
+  yêu cầu bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; kho của tài khoản khác
+  không cho tư liệu.
 - Đính kèm: bản chép giữ nội dung lúc đính kèm, tên lấy theo ghi chép (dấu `/` đổi thành `-`);
   ghi chép trống, không có hay của tài khoản khác bị từ chối.
 - Nguồn lộ trình: lưu mã và tên ghi chép; mỗi lượt đọc nội dung mới nhất; ghi chép trống thì
