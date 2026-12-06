@@ -831,7 +831,6 @@
   "No users match “{{query}}”": "Không có tài khoản nào khớp “{{query}}”",
   "Password (≥ 8 chars)": "Mật khẩu (ít nhất 8 ký tự)",
   "Password must be at least 8 characters.": "Mật khẩu phải có ít nhất 8 ký tự.",
-  "Refresh": "Làm mới",
   "Role": "Vai trò",
   "Search users": "Tìm tài khoản",
   "Search users…": "Tìm theo tên hoặc email…",
