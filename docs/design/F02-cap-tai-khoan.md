@@ -80,7 +80,18 @@ Xóa người học:
 - **Chỉ email và mật khẩu khi tạo.** Tên hiển thị lấy phần trước `@` của email; người học tự đổi
   ở trang hồ sơ.
 
-## 6. Kiểm thử
+## 6. Giao diện
+
+| Màn | Gồm |
+|---|---|
+| Thanh bên | Mục "Quản lý tài khoản" giữa Hồ sơ và Đăng xuất, chỉ chủ nhóm thấy |
+| Quản lý tài khoản | Trang riêng không có thanh bên, nút Quay lại; Thêm tài khoản, Làm mới; ô tìm theo tên hoặc email kèm số tài khoản ("1 trên 2" khi đang tìm); bảng tài khoản (ảnh đại diện, tên và email, vai trò, ngày tham gia, nút xóa); dòng của chính mình ghi "(bạn)", nút xóa mờ đi; chưa có người học thì một dòng nhắc |
+| Thêm tài khoản | Hộp nhập email và mật khẩu; báo ngay khi trống, mật khẩu ngắn, email sai dạng, email đã có |
+| Xóa tài khoản | Hộp xác nhận nêu tài khoản (tên, vai trò, ngày tham gia) và những gì sẽ mất |
+
+Người học mở thẳng địa chỉ trang thì thấy dòng báo chỉ chủ nhóm mới vào được.
+
+## 7. Kiểm thử
 
 - Chỉ chủ nhóm gọi được; người học 403, không phiên 401.
 - Tạo người học: đăng nhập được ngay, có đúng một không gian mặc định; email trùng (cả ở nhóm
@@ -92,7 +103,7 @@ Xóa người học:
   mục lẫn S3.
 - Bộ chạy lượt chỉ dừng các lượt được nêu và chờ chúng lưu xong.
 
-## 7. Giới hạn
+## 8. Giới hạn
 
 - Chỉ dừng được câu trả lời do tiến trình đang xử lý yêu cầu xóa chạy; chạy nhiều tiến trình
   thì lượt ở tiến trình khác bị cắt ngang khi dòng của nó mất.
