@@ -233,4 +233,4 @@ Kiểm thử (đăng nhập bằng tài khoản chủ nhóm):
 6. Người học mở thẳng địa chỉ trang quản lý tài khoản → báo chỉ chủ nhóm mới vào được.
 7. Gõ một phần tên hoặc email vào ô tìm → chỉ còn tài khoản khớp, có số "x trên y"; gõ chữ không khớp → báo không có tài khoản nào khớp, có nút xóa ô tìm.
 8. Bấm xóa một người học → hộp xác nhận nêu tên, vai trò, ngày tham gia; xác nhận → tài khoản mất khỏi bảng.
-9. Người học vừa bị xóa tải lại trang → về trang đăng nhập; đăng nhập lại → sai email hoặc mật khẩu.
+9. Đăng nhập bằng tài khoản vừa bị xóa → báo sai email hoặc mật khẩu.
