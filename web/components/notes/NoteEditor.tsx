@@ -740,9 +740,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
               {t("Sync scroll")}
             </button>
           </Tooltip>
-          <span className="mx-0.5 h-3 w-px bg-[var(--border)]" aria-hidden="true" />
-          <span className="rounded-md bg-[var(--muted)] px-1.5 py-0.5">GFM</span>
-          <span className="rounded-md bg-[var(--muted)] px-1.5 py-0.5">KaTeX</span>
         </div>
       </div>
 
