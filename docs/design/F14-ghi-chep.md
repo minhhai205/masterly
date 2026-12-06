@@ -10,11 +10,12 @@ Liên quan đặc tả: UC2.3 – Ghi chép trong lúc học.
 
 ```text
 Web (Next.js)
-   │  REST /api/v1/notes
+   │  REST /api/v1/notes, /api/v1/sessions/{id}/note
    ▼
 Backend (FastAPI)
    ├─ Router ghi chép: ghi chép và thư mục của tài khoản đang đăng nhập
    ├─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
+   ├─ Router cuộc trò chuyện: nhớ ghi chép mở lần cuối cạnh mỗi cuộc
    └─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
         ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
         └─ Model chat của nhóm
@@ -47,6 +48,7 @@ Mọi đường cần phiên đăng nhập. Ghi chép, thư mục hay không gia
 | `POST /api/v1/notes/folders/move` | thư mục, thư mục đích | danh sách thư mục; vào chính nó 422 `into_itself`, trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/rename` | thư mục, tên mới | danh sách thư mục; trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/delete` | thư mục | số ghi chép đã xóa theo |
+| `PUT /api/v1/sessions/{id}/note` | ghi chép (trống là không có) | ghi chép cuộc trò chuyện mở lại lần sau; ghi chép hay cuộc của tài khoản khác 404 |
 | `POST /api/v1/notes/ai/edit-selection` | đoạn chọn, yêu cầu, kiểu sửa (viết lại, rút gọn, mở rộng, không), nguồn (kho tài liệu, web), kho | luồng sự kiện: từng bước tìm, chữ model đang viết, cuối cùng đoạn đã sửa |
 | `POST /api/v1/notes/ai/edit` | cả bản, yêu cầu, kiểu sửa, nguồn, kho | bản đã sửa |
 | `POST /api/v1/notes/ai/automark` | cả bản | bản có dấu ý chính |
@@ -74,6 +76,14 @@ Thư mục:
 2. Chuyển hoặc đổi tên một thư mục thì đổi đường dẫn của nó, các thư mục con và mọi ghi chép
    bên trong trong cùng một giao dịch.
 3. Xóa một thư mục thì xóa luôn các thư mục con và ghi chép bên trong.
+
+Ghi cạnh cuộc trò chuyện:
+
+1. Người học bấm "Ghi chú" ở góc màn chat (cả khi học lộ trình); ô ghi chú mở bên phải.
+2. Cuộc trò chuyện đã có ghi chép mở lần trước thì mở luôn ghi chép đó; chưa có thì hiện cây thư
+   mục để chọn ghi chép cũ hoặc tạo ghi chép mới (ghi lại cuộc trò chuyện đang mở làm nguồn).
+3. Gõ là tự lưu như ở trang Ghi chép. Đổi sang ghi chép khác thì cuộc trò chuyện nhớ ghi chép
+   mới; cuộc mới chưa gửi câu nào thì nhớ ngay khi câu đầu tiên tạo ra cuộc trò chuyện.
 
 Sửa đoạn chọn bằng AI:
 
@@ -103,6 +113,13 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
   rời ghi chép hoặc đóng trang; người học không phải nhớ bấm lưu, cũng không có hai bản khác nhau.
 - **Ghi chép đổi ở nơi khác thì hiện bản mới, không ghi đè.** Trình soạn gửi kèm phiên bản đã
   đọc; bị từ chối thì tải bản mới nhất và báo một dòng.
+- **Ô ghi chú cạnh chat là bản gọn của trình soạn.** Cạnh cuộc trò chuyện chỉ đủ chỗ cho một
+  khung; người học ghi nhanh rồi xem lại, việc định dạng, sửa bằng AI làm ở trang Ghi chép (có
+  nút mở thẳng ghi chép đó). Hai nơi dùng chung cách lưu và hoàn tác nên ghi chép không lệch nhau.
+- **Mỗi cuộc trò chuyện nhớ ghi chép của nó; ô mở hay đóng thì chung mọi cuộc.** Học tiếp một
+  chủ đề thì ghi tiếp đúng ghi chép đó; người đã quen ghi cạnh chat thì sang cuộc khác ô vẫn mở.
+- **Mở ghi chép không đẩy cuộc trò chuyện lên đầu lịch sử.** Lịch sử xếp theo lần hỏi đáp cuối;
+  chỉ mở một ghi chép thì chưa phải học tiếp cuộc đó.
 - **AI sửa thẳng vào ghi chép, không hỏi chấp nhận.** Kết quả thay luôn chỗ cần sửa và vào
   lịch sử hoàn tác, nên không vừa ý thì hoàn tác một lần; thêm bước chấp nhận chỉ làm chậm việc
   hay gặp nhất.
@@ -123,6 +140,7 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
 | Trang Ghi chép, bên trái | Tên trang kèm số ghi chép; nút Thư mục mới, Ghi chép mới; ô tìm (kết quả hiện tên, thư mục, đoạn quanh chỗ khớp); cây thư mục và ghi chép. Rê chuột lên thư mục: ghi chép mới trong thư mục, đổi tên tại chỗ, chuyển đến, xóa (hỏi lại, nêu số ghi chép sẽ mất). Rê lên ghi chép: chuyển đến, xóa (hỏi lại). Kéo thả ghi chép hay thư mục vào thư mục khác hoặc ra ngoài cùng |
 | Trang Ghi chép, bên phải | Chưa chọn thì lời nhắc và nút Ghi chép mới. Đã chọn: tên (bấm bút hoặc bấm đúp để đổi), số từ, số ký tự, "Đang lưu…/Đã lưu"; nút xóa hết nội dung (hỏi lại, hoàn tác được), tải về Markdown. Thanh định dạng: hoàn tác, làm lại, tiêu đề 1–6, đậm, nghiêng, gạch ngang, code, trích dẫn, ba loại danh sách, đường kẻ, bảng, liên kết, ảnh, khối code, khối công thức; nút cuộn theo nhau. Khung soạn và khung xem kéo được độ rộng (bấm đúp về một nửa), thu gọn được từng khung |
 
+| Màn chat, màn học lộ trình | Nút "Ghi chú" ở góc trên bên phải. Ô ghi chú bên phải, kéo mép trái để đổi độ rộng (bấm đúp về mặc định). Đang mở ghi chép: nút mở ghi chép khác, tên (sửa tại chỗ, Enter lưu, Esc bỏ), "Đã lưu" hoặc vòng quay khi đang lưu, nút mở ở trang Ghi chép, nút đóng; hai thẻ Soạn, Xem; Ctrl+Z, Ctrl+Shift+Z hoàn tác, làm lại. Đang chọn: danh sách như bên trái trang Ghi chép, thêm nút quay lại ghi chép đang mở |
 | Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Nút "Sửa cả bản" ở đầu trình soạn mở hộp: kiểu sửa, yêu cầu, nguồn, kho, nút Áp dụng và nút Đánh dấu ý chính. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
 
 Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
@@ -138,6 +156,8 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
   mục con và ghi chép, không vào được chính nó; đổi tên trùng bị từ chối; xóa thư mục chỉ xóa
   ghi chép bên trong.
 - Tên lấy từ dòng tiêu đề đầu hoặc dòng đầu; đoạn xem trước gộp dòng, cắt ở 160 ký tự.
+- Cuộc trò chuyện nhớ ghi chép mà thời điểm cập nhật không đổi; bỏ nhớ được; ghi chép không có
+  hoặc của tài khoản khác, cuộc trò chuyện của tài khoản khác bị từ chối.
 - Sửa bằng AI (model giả): luồng sự kiện có bước tìm, chữ, kết quả; đoạn chọn trống, thiếu
   yêu cầu, ghi chép trống bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; dấu ý
   chính dạng thẻ HTML thì giữ bản cũ; kho của tài khoản khác không cho tư liệu.
