@@ -164,6 +164,7 @@ app.add_middleware(
 from fastapi import Depends  # noqa: E402
 
 from masterly.api.routers import (  # noqa: E402
+    accounts,
     attachments,
     auth,
     chat_ws,
@@ -197,6 +198,9 @@ app.include_router(
     dependencies=_auth,
 )
 app.include_router(models.router, prefix="/api/v1/models", tags=["models"], dependencies=_auth)
+app.include_router(
+    accounts.router, prefix="/api/v1/accounts", tags=["accounts"], dependencies=_auth
+)
 app.include_router(
     learning_paths.router,
     prefix="/api/v1/learning-paths",
