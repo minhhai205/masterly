@@ -10,6 +10,10 @@ const AUTOSAVE_MS = 1500;
 // The editors open now, by note: a question about a note first saves what is typed in it.
 const flushers = new Map<string, () => Promise<void>>();
 
+// The last version of each note seen in this tab: a note opened again shows it
+// at once while the server's is fetched.
+const lastSeen = new Map<string, Note>();
+
 /** Save what is typed in note *id*, wherever it is open. */
 export async function flushNote(id: string): Promise<void> {
   await flushers.get(id)?.();
@@ -31,9 +35,10 @@ interface Options {
  */
 export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
   const { t } = useTranslation();
-  const [note, setNote] = useState<Note | null>(null);
-  const [markdown, setMarkdown] = useState("");
-  const [savedText, setSavedText] = useState("");
+  const [seen] = useState(() => lastSeen.get(noteId) ?? null);
+  const [note, setNote] = useState<Note | null>(seen);
+  const [markdown, setMarkdown] = useState(seen?.content ?? "");
+  const [savedText, setSavedText] = useState(seen?.content ?? "");
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -41,9 +46,9 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
   const [redoStack, setRedoStack] = useState<string[]>([]);
 
   // Saving reads these: the latest typed text, what the server holds, its revision.
-  const markdownRef = useRef("");
-  const savedRef = useRef("");
-  const revisionRef = useRef(0);
+  const markdownRef = useRef(seen?.content ?? "");
+  const savedRef = useRef(seen?.content ?? "");
+  const revisionRef = useRef(seen?.revision ?? 0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef<Promise<void> | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,6 +63,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
 
   const show = useCallback((loaded: Note) => {
     const content = loaded.content ?? "";
+    lastSeen.set(loaded.id, loaded);
     markdownRef.current = content;
     savedRef.current = content;
     revisionRef.current = loaded.revision;
@@ -72,6 +78,8 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
       try {
         const loaded = await getNote(noteId);
         if (cancelled) return;
+        // Typed into the version shown meanwhile: saving it settles which one stays.
+        if (markdownRef.current !== savedRef.current) return;
         show(loaded);
         setUndoStack([]);
         setRedoStack([]);
@@ -103,6 +111,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
           const saved = await updateNote(noteId, { content, revision: revisionRef.current }, closing);
           savedRef.current = content;
           revisionRef.current = saved.revision;
+          lastSeen.set(noteId, { ...saved, content });
           if (closing) return;
           setSavedText(content);
           setNote(saved);
@@ -169,6 +178,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
       try {
         const saved = await updateNote(noteId, { title: next });
         revisionRef.current = saved.revision;
+        lastSeen.set(noteId, { ...saved, content: savedRef.current });
         setNote(saved);
         setError("");
         onSavedRef.current?.(saved);
@@ -234,6 +244,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
     const next = typed === savedRef.current ? (fresh.content ?? "") : rebase(typed);
     savedRef.current = fresh.content ?? "";
     revisionRef.current = fresh.revision;
+    lastSeen.set(fresh.id, fresh);
     setSavedText(savedRef.current);
     setNote(fresh);
     // Null keeps what is typed; it differs from what was saved, so the autosave writes it.

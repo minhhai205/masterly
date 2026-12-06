@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useSyncExternalStore,
   useState,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -31,16 +32,31 @@ function clampWidth(width: number): number {
   return Math.round(Math.min(Math.max(width, WIDTH_MIN), max));
 }
 
-/** Whether the note panel is open beside conversations; the same for all of them. */
+const OPEN_CHANGED = "masterly:notes-open";
+
+function watchOpen(onChange: () => void): () => void {
+  window.addEventListener(OPEN_CHANGED, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(OPEN_CHANGED, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/**
+ * Whether the note panel is open beside conversations; the same for all of
+ * them. Read as a conversation is drawn, so moving to another one keeps the
+ * panel where it is; only the server's first draw has it closed.
+ */
 export function useNotesOpen(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setOpen(window.localStorage.getItem(OPEN_KEY) === "1"));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  const open = useSyncExternalStore(
+    watchOpen,
+    () => window.localStorage.getItem(OPEN_KEY) === "1",
+    () => false,
+  );
   const change = useCallback((next: boolean) => {
-    setOpen(next);
     window.localStorage.setItem(OPEN_KEY, next ? "1" : "0");
+    window.dispatchEvent(new Event(OPEN_CHANGED));
   }, []);
   return [open, change];
 }
@@ -83,7 +99,8 @@ function rebase(typed: string, edit: NoteEdit): string | null {
 interface ChatNotesProps {
   /** The conversation, once it exists: a new note records it as its origin. */
   sessionId: string | null;
-  noteId: string | null;
+  /** The note open in it; undefined until the conversation has loaded. */
+  noteId: string | null | undefined;
   onOpen: (noteId: string | null) => void;
   onClose: () => void;
   /** The lines selected in the open note, as they change. */
@@ -94,19 +111,15 @@ interface ChatNotesProps {
 export function ChatNotes({ sessionId, noteId, onOpen, onClose, onSelection }: ChatNotesProps) {
   const { t } = useTranslation();
   const [browsing, setBrowsing] = useState(false);
-  const [width, setWidth] = useState(WIDTH_DEFAULT);
+  // The panel is drawn only in the browser (it opens after the first draw), so
+  // its width is read at once, not a frame later.
+  const [width, setWidth] = useState(() =>
+    clampWidth(Number(window.localStorage.getItem(WIDTH_KEY) ?? WIDTH_DEFAULT)),
+  );
   const [resizing, setResizing] = useState(false);
-  const loaded = useRef(false);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      setWidth(clampWidth(Number(window.localStorage.getItem(WIDTH_KEY) ?? WIDTH_DEFAULT)));
-      loaded.current = true;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  useEffect(() => {
-    if (loaded.current) window.localStorage.setItem(WIDTH_KEY, String(width));
+    window.localStorage.setItem(WIDTH_KEY, String(width));
   }, [width]);
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -160,7 +173,7 @@ export function ChatNotes({ sessionId, noteId, onOpen, onClose, onSelection }: C
           }`}
         />
       </div>
-      {browsing || !noteId ? (
+      {noteId === undefined ? null : browsing || !noteId ? (
         <NoteBrowser
           heading="h2"
           selectedId={noteId}

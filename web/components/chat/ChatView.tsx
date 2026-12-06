@@ -449,7 +449,8 @@ export function ChatView({
       {notesOpen && (
         <ChatNotes
           sessionId={realId}
-          noteId={conversation?.noteId ?? null}
+          // Unknown until the conversation is read: the panel waits rather than showing the list.
+          noteId={load === "ready" ? (conversation?.noteId ?? null) : undefined}
           onOpen={(noteId) => chat.setNote(id, noteId)}
           onClose={() => setNotesOpen(false)}
           onSelection={setNoteLines}
