@@ -6,6 +6,14 @@ import { useTranslation } from "react-i18next";
 import { announceNotesChanged, getNote, NoteRefused, updateNote, type Note } from "./api";
 
 const AUTOSAVE_MS = 1500;
+
+// The editors open now, by note: a question about a note first saves what is typed in it.
+const flushers = new Map<string, () => Promise<void>>();
+
+/** Save what is typed in note *id*, wherever it is open. */
+export async function flushNote(id: string): Promise<void> {
+  await flushers.get(id)?.();
+}
 const UNDO_GROUP_MS = 400;
 const UNDO_LIMIT = 50;
 
@@ -40,10 +48,13 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
   const savingRef = useRef<Promise<void> | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUndoRef = useRef<string | null>(null);
+  // Callbacks are read as they are called: a new one does not open the note again.
   const onSavedRef = useRef(onSaved);
+  const onGoneRef = useRef(onGone);
   useEffect(() => {
     onSavedRef.current = onSaved;
-  }, [onSaved]);
+    onGoneRef.current = onGone;
+  }, [onSaved, onGone]);
 
   const show = useCallback((loaded: Note) => {
     const content = loaded.content ?? "";
@@ -67,14 +78,14 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
         setLoadError("");
       } catch (exc) {
         if (cancelled) return;
-        if (exc instanceof NoteRefused && exc.code === "not_found") onGone();
+        if (exc instanceof NoteRefused && exc.code === "not_found") onGoneRef.current();
         else setLoadError(t("Could not open this note."));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [noteId, onGone, show, t]);
+  }, [noteId, show, t]);
 
   /** Send what is typed and not yet saved; *closing* lets it finish as the page goes. */
   const save = useCallback(
@@ -108,7 +119,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
             }
             setError(t("This note was changed elsewhere; its latest version is shown."));
           } else if (exc instanceof NoteRefused && exc.code === "not_found") {
-            onGone();
+            onGoneRef.current();
           } else {
             setError(
               exc instanceof NoteRefused && exc.code === "too_long"
@@ -124,7 +135,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
       await work;
       if (savingRef.current === work) savingRef.current = null;
     },
-    [noteId, onGone, show, t],
+    [noteId, show, t],
   );
 
   // Save a moment after typing stops.
@@ -141,11 +152,14 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
   useEffect(() => {
     const onHide = () => void save(true);
     window.addEventListener("pagehide", onHide);
+    const flush = () => save();
+    flushers.set(noteId, flush);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      if (flushers.get(noteId) === flush) flushers.delete(noteId);
       void save(true);
     };
-  }, [save]);
+  }, [noteId, save]);
 
   /** Give the note a name; "" goes back to its first line. */
   const rename = useCallback(
@@ -209,6 +223,25 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
     setContent(value);
   };
 
+  /**
+   * Take in *fresh*, written elsewhere, as one step undo takes back. With
+   * nothing unsaved it is shown as it is; otherwise *rebase* puts the same
+   * change on what is typed, or returns null to keep what is typed, which is
+   * then saved over it.
+   */
+  const adopt = (fresh: Note, rebase: (typed: string) => string | null): boolean => {
+    const typed = markdownRef.current;
+    const next = typed === savedRef.current ? (fresh.content ?? "") : rebase(typed);
+    savedRef.current = fresh.content ?? "";
+    revisionRef.current = fresh.revision;
+    setSavedText(savedRef.current);
+    setNote(fresh);
+    // Null keeps what is typed; it differs from what was saved, so the autosave writes it.
+    if (next === null) return false;
+    replace(next);
+    return true;
+  };
+
   const undo = () => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     undoTimerRef.current = null;
@@ -249,6 +282,7 @@ export function useNoteText(noteId: string, { onSaved, onGone }: Options) {
     undo,
     redo,
     rename,
+    adopt,
   };
 }
 
