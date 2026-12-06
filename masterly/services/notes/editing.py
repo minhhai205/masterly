@@ -1,4 +1,4 @@
-"""The AI on the notes page: edit a selection, edit a whole note, mark its key ideas.
+"""The AI on the notes page: edit a selected passage as the learner asks.
 
 An edit may first gather reference material from one of the learner's
 knowledge bases or from the web; a source that fails only leaves the edit
@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 Mode = Literal["rewrite", "shorten", "expand", "none"]
 Source = Literal["knowledge", "web"]
 
-MAX_TEXT = 600_000
 MAX_SELECTION = 120_000
 MAX_INSTRUCTION = 10_000
 # How much of each source reaches the prompt.
@@ -43,38 +42,12 @@ _DEFAULT_INSTRUCTION = {
     "expand": "Expand this Markdown snippet with helpful detail while keeping the original style.",
     "none": "Edit this Markdown snippet according to the user's request.",
 }
-_VERB = {"rewrite": "Rewrite", "shorten": "Shorten", "expand": "Expand"}
 _LANGUAGE = (
     "Write in the language of the text being edited (Vietnamese or English), "
     "whatever the language of the instruction."
 )
 
 _SELECTION_SYSTEM = "You are an expert Markdown editor."
-_EDIT_SYSTEM = (
-    "You are an expert editor and writing assistant.\n\n"
-    "Use reference context only when it is provided. If no reference context is provided, "
-    "rely only on the user's instruction and target text."
-)
-_MARK_SYSTEM = (
-    "You are a reading annotation assistant. The result is inserted into an editable "
-    "Markdown note, so every annotation must be readable as plain text.\n\n"
-    "Preserve the original wording, punctuation, paragraphs, and Markdown. Insert only "
-    "these visible inline markers:\n"
-    "- 【term】 for a short key concept, name, or numerical value.\n"
-    "- 《statement》 for a short definition, finding, or conclusion.\n\n"
-    "Mark sparingly: at most one term per 100 characters and two statements per paragraph. "
-    "Do not nest markers or wrap Markdown syntax such as `**` and backticks. Never output "
-    "HTML, XML, CSS, or data attributes. If nothing needs annotation, return the original "
-    "text unchanged. Output only the marked note.\n\n"
-    "Example input:\n"
-    "Deep learning is a subfield of machine learning, and its core is using neural "
-    "networks to learn data representations.\n"
-    "Example output:\n"
-    "《Deep learning is a subfield of machine learning》, and its core is using "
-    "【neural networks】 to learn data representations."
-)
-
-
 class EditRefused(ValueError):
     """A request that cannot be edited; ``code`` is what the page translates."""
 
@@ -104,14 +77,6 @@ def strip_fence(text: str) -> str:
         if len(lines) >= 3:
             return "\n".join(lines[1:-1]).strip()
     return cleaned
-
-
-def readable_marks(marked: str, original: str) -> str:
-    """The marked text, unless the model wrote markup the editor cannot show."""
-    lowered = marked.lower()
-    if "data-rough-notation" in lowered or "<mark" in lowered or "<span" in lowered:
-        return original
-    return marked
 
 
 def _preview(text: str) -> str:
@@ -216,39 +181,3 @@ async def edit_selection(
             chunks.append(chunk)
             yield EditEvent("content", content=chunk)
     yield strip_fence(clean_thinking_tags("".join(chunks)))
-
-
-async def edit_text(
-    user: CurrentUser,
-    text: str,
-    instruction: str,
-    action: Literal["rewrite", "shorten", "expand"],
-    source: Source | None,
-    knowledge_base_id: str | None,
-) -> str:
-    """The whole *text*, edited as *instruction* asks."""
-    if not instruction.strip():
-        raise EditRefused("no_instruction")
-    context = await gather_context(user, source, instruction, knowledge_base_id) if source else ""
-    prompt = (
-        f"{_VERB[action]} the following text based on the user's instruction.\n\n"
-        f"User Instruction: {instruction.strip()}\n\n"
-    )
-    if context:
-        label = "Knowledge Base" if source == "knowledge" else "Web Search"
-        prompt += f"Reference Context ({label}):\n{context}\n\n"
-    prompt += (
-        f"Target Text to Edit:\n{text}\n\n"
-        f"Output only the edited text, without quotes or explanations. {_LANGUAGE}"
-    )
-    chunks = [chunk async for chunk in llm_stream(prompt=prompt, system_prompt=_EDIT_SYSTEM)]
-    return clean_thinking_tags("".join(chunks)).strip()
-
-
-async def auto_mark(text: str) -> str:
-    """*text* with its key terms and statements marked inline."""
-    if not text.strip():
-        raise EditRefused("empty")
-    prompt = f"Process the following text:\n{text}"
-    chunks = [chunk async for chunk in llm_stream(prompt=prompt, system_prompt=_MARK_SYSTEM)]
-    return readable_marks(clean_thinking_tags("".join(chunks)), text)
