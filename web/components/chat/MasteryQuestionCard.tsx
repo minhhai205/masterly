@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { GradeResult, MasteryQuestion } from "@/features/chat/protocol";
-import { Markdown } from "./Markdown";
+import { ControlMarkdown, Markdown } from "./Markdown";
 
 const DIFFICULTY: Record<string, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
 
@@ -56,7 +56,7 @@ function OptionRow({
           state === "wrong" ? "text-[var(--muted-foreground)]" : ""
         }`}
       >
-        <Markdown text={option.body} />
+        <ControlMarkdown text={option.body} />
       </span>
     </button>
   );
