@@ -305,7 +305,7 @@ export function NoteTree({ folders, notes, selectedId, onSelect, onNew, onChange
           {...dropProps(node.path)}
           onClick={() => renaming !== node.path && toggle(node.path)}
           style={{ paddingLeft: depth * 14 + 8 }}
-          className={`group/row flex cursor-pointer items-center gap-1 rounded-md py-1.5 pr-1 transition-colors ${
+          className={`group/row flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md py-1.5 pr-1 transition-colors ${
             dropTarget === node.path ? "bg-[var(--primary)]/15 ring-1 ring-[var(--primary)]/40" : "hover:bg-[var(--muted)]/50"
           }`}
         >
