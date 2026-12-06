@@ -13,7 +13,7 @@ import { ArrowLeft, ExternalLink, FolderOpen, Loader2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Markdown } from "@/components/chat/Markdown";
-import { noteRoute } from "@/features/notes/api";
+import { getNote, NOTE_EDITED, noteRoute, type NoteEdit } from "@/features/notes/api";
 import { noteName } from "@/features/notes/editor-state";
 import { undoKeys, useNoteText } from "@/features/notes/useNoteText";
 import Tooltip from "@/shared/ui/Tooltip";
@@ -45,16 +45,53 @@ export function useNotesOpen(): [boolean, (open: boolean) => void] {
   return [open, change];
 }
 
+/** Lines selected in the open note, for the next question to be about. */
+export interface NoteLines {
+  noteId: string;
+  name: string;
+  text: string;
+  /** Numbered from 1. */
+  firstLine: number;
+  lastLine: number;
+}
+
+/** What is selected in *textarea*, by whole lines; null when nothing is. */
+function selectedLines(textarea: HTMLTextAreaElement): Omit<NoteLines, "noteId" | "name"> | null {
+  const { selectionStart: start, selectionEnd: end, value } = textarea;
+  const text = value.slice(start, end);
+  if (!text.trim()) return null;
+  const firstLine = value.slice(0, start).split("\n").length;
+  // A selection ending at the start of a line does not take that line.
+  const lastLine = value.slice(0, end).replace(/\n$/, "").split("\n").length;
+  return { text, firstLine, lastLine: Math.max(firstLine, lastLine) };
+}
+
+/** The tutor's change put on text typed since it read the note; null when it does not fit. */
+function rebase(typed: string, edit: NoteEdit): string | null {
+  if (edit.action === "append") {
+    const body = typed.replace(/\n+$/, "");
+    return body.trim() ? `${body}\n\n${(edit.text ?? "").replace(/^\n+|\n+$/g, "")}\n` : `${edit.text ?? ""}\n`;
+  }
+  if (edit.action === "replace" && edit.old_text) {
+    const at = typed.indexOf(edit.old_text);
+    if (at === -1 || typed.indexOf(edit.old_text, at + 1) !== -1) return null;
+    return typed.slice(0, at) + (edit.text ?? "") + typed.slice(at + edit.old_text.length);
+  }
+  return null;
+}
+
 interface ChatNotesProps {
   /** The conversation, once it exists: a new note records it as its origin. */
   sessionId: string | null;
   noteId: string | null;
   onOpen: (noteId: string | null) => void;
   onClose: () => void;
+  /** The lines selected in the open note, as they change. */
+  onSelection: (lines: NoteLines | null) => void;
 }
 
 /** A note beside the conversation: pick one from the folders, or write in it. */
-export function ChatNotes({ sessionId, noteId, onOpen, onClose }: ChatNotesProps) {
+export function ChatNotes({ sessionId, noteId, onOpen, onClose, onSelection }: ChatNotesProps) {
   const { t } = useTranslation();
   const [browsing, setBrowsing] = useState(false);
   const [width, setWidth] = useState(WIDTH_DEFAULT);
@@ -156,6 +193,7 @@ export function ChatNotes({ sessionId, noteId, onOpen, onClose }: ChatNotesProps
           noteId={noteId}
           onBrowse={() => setBrowsing(true)}
           onGone={gone}
+          onSelection={onSelection}
           closeButton={closeButton}
         />
       )}
@@ -168,11 +206,13 @@ function ChatNoteEditor({
   noteId,
   onBrowse,
   onGone,
+  onSelection,
   closeButton,
 }: {
   noteId: string;
   onBrowse: () => void;
   onGone: () => void;
+  onSelection: (lines: NoteLines | null) => void;
   closeButton: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -180,6 +220,40 @@ function ChatNoteEditor({
   const { note, markdown, loadError, error, setError, saving } = text;
   const [view, setView] = useState<"write" | "preview">("write");
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  // Kept apart from save errors, which a later save clears.
+  const [notice, setNotice] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const name = note ? noteName(note, t("Untitled note")) : "";
+
+  const reportSelection = () => {
+    const textarea = textareaRef.current;
+    const lines = textarea ? selectedLines(textarea) : null;
+    onSelection(lines ? { noteId, name, ...lines } : null);
+  };
+
+  // Nothing stays selected once the note is left or only previewed.
+  useEffect(() => () => onSelection(null), [onSelection]);
+
+  // The tutor changed this note: take the change in, as one step undo takes back.
+  const adoptRef = useRef(text.adopt);
+  useEffect(() => {
+    adoptRef.current = text.adopt;
+  });
+  useEffect(() => {
+    const onEdited = async (event: Event) => {
+      const edit = (event as CustomEvent<NoteEdit>).detail;
+      if (edit.id !== noteId || edit.status !== "edited") return;
+      const fresh = await getNote(noteId).catch(() => null);
+      if (!fresh) return;
+      setNotice(
+        adoptRef.current(fresh, (typed) => rebase(typed, edit))
+          ? ""
+          : t("You were writing in that part, so the tutor's change was not kept."),
+      );
+    };
+    window.addEventListener(NOTE_EDITED, onEdited);
+    return () => window.removeEventListener(NOTE_EDITED, onEdited);
+  }, [noteId, t]);
 
   const commitTitle = () => {
     if (titleDraft !== null) void text.rename(titleDraft);
@@ -238,7 +312,10 @@ function ChatNoteEditor({
             type="button"
             role="tab"
             aria-selected={view === option}
-            onClick={() => setView(option)}
+            onClick={() => {
+              setView(option);
+              if (option === "preview") onSelection(null);
+            }}
             className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
               view === option
                 ? "bg-[var(--muted)] text-[var(--foreground)]"
@@ -260,7 +337,11 @@ function ChatNoteEditor({
         </div>
       ) : view === "write" ? (
         <textarea
+          ref={textareaRef}
           value={markdown}
+          onSelect={reportSelection}
+          onMouseUp={reportSelection}
+          onKeyUp={reportSelection}
           onChange={(event) => text.type(event.target.value)}
           onKeyDown={(event) => undoKeys(event, text)}
           placeholder={t("Start writing in Markdown...")}
@@ -278,13 +359,20 @@ function ChatNoteEditor({
         </div>
       )}
 
-      {error && (
+      {(error || notice) && (
         <div
           role="alert"
           className="flex shrink-0 items-start gap-2 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--destructive)_8%,transparent)] px-3 py-2 text-[11.5px] text-[var(--destructive)]"
         >
-          <span className="min-w-0 flex-1">{error}</span>
-          <button type="button" onClick={() => setError("")} aria-label={t("Close")}>
+          <span className="min-w-0 flex-1">{error || notice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setNotice("");
+            }}
+            aria-label={t("Close")}
+          >
             <X size={12} />
           </button>
         </div>
