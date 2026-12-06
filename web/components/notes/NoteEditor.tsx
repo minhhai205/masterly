@@ -38,7 +38,6 @@ import {
   Strikethrough,
   Table,
   Undo2,
-  WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +45,7 @@ import { useTranslation } from "react-i18next";
 import { Markdown } from "@/components/chat/Markdown";
 import { ConfirmDialog } from "@/components/learning/ConfirmDialog";
 import { listBases, type KnowledgeBase } from "@/features/knowledge/api";
-import { autoMark, editSelection, editWholeNote } from "@/features/notes/ai";
+import { editSelection } from "@/features/notes/ai";
 import { downloadMarkdown, NoteRefused, type Note } from "@/features/notes/api";
 import {
   clampPanelRatio,
@@ -60,7 +59,7 @@ import {
 } from "@/features/notes/editor-state";
 import { undoKeys, useNoteText } from "@/features/notes/useNoteText";
 import Tooltip from "@/shared/ui/Tooltip";
-import { SelectionPopover, WholeNoteDialog, type EditTrace, type SelectionRequest } from "./NoteAi";
+import { SelectionPopover, type EditTrace, type SelectionRequest } from "./NoteAi";
 
 /** The text selected in the editor, and the note it was selected in. */
 interface Selected {
@@ -136,14 +135,11 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   const [dragging, setDragging] = useState(false);
   const [trace, setTrace] = useState<EditTrace | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
-  const [marking, setMarking] = useState(false);
-  const [wholeOpen, setWholeOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
-  const wholeRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -523,59 +519,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
     }
   };
 
-  const runWhole = async (request: {
-    action: "rewrite" | "shorten" | "expand";
-    instruction: string;
-    source: "knowledge" | "web" | null;
-    knowledgeBaseId: string | null;
-  }) => {
-    if (!request.instruction) {
-      setError(t("Enter an instruction first."));
-      return;
-    }
-    const snapshot = text.current();
-    setAiBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      const edited = await editWholeNote({
-        text: snapshot,
-        instruction: request.instruction,
-        action: request.action,
-        source: request.source,
-        knowledge_base_id: request.knowledgeBaseId,
-      });
-      if (applyAi(snapshot, edited, t("The AI edited the whole note. Undo brings back the previous text."))) {
-        setWholeOpen(false);
-      }
-    } catch (exc) {
-      setError(aiProblem(exc));
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const runMark = async () => {
-    const snapshot = text.current();
-    if (!snapshot.trim()) {
-      setError(t("Write something before marking key ideas."));
-      return;
-    }
-    setMarking(true);
-    setError("");
-    setStatus("");
-    try {
-      const marked = await autoMark(snapshot);
-      if (applyAi(snapshot, marked, t("Key ideas are marked. Undo brings back the previous text."))) {
-        setWholeOpen(false);
-      }
-    } catch (exc) {
-      setError(aiProblem(exc));
-    } finally {
-      setMarking(false);
-    }
-  };
-
   // --- view -------------------------------------------------------------------
 
   if (loadError) {
@@ -663,15 +606,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            ref={wholeRef}
-            type="button"
-            onClick={() => setWholeOpen(true)}
-            className="mr-1 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-[0.97]"
-          >
-            <WandSparkles size={13} />
-            {t("Whole note")}
-          </button>
           <Tooltip label={t("Clear")}>
             <button
               ref={clearRef}
@@ -895,18 +829,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
           onSubmit={(request) => void runSelection(request)}
           onDragStart={onPopoverDrag}
           dragging={dragging}
-        />
-      )}
-
-      {wholeOpen && (
-        <WholeNoteDialog
-          bases={bases}
-          busy={aiBusy}
-          marking={marking}
-          returnFocusRef={wholeRef}
-          onApply={(request) => void runWhole(request)}
-          onMark={() => void runMark()}
-          onClose={() => setWholeOpen(false)}
         />
       )}
 
