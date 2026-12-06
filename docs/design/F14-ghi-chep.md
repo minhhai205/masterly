@@ -11,12 +11,14 @@ Liên quan đặc tả: UC2.3 – Ghi chép trong lúc học.
 ```text
 Web (Next.js)
    │  REST /api/v1/notes, /api/v1/sessions/{id}/note
+   │  WebSocket /ws: câu hỏi kèm ghi chép đang mở và các dòng đã chọn
    ▼
 Backend (FastAPI)
    ├─ Router ghi chép: ghi chép và thư mục của tài khoản đang đăng nhập
    ├─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
    ├─ Router cuộc trò chuyện: nhớ ghi chép mở lần cuối cạnh mỗi cuộc
-   └─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
+   ├─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
+   └─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở, sửa nó bằng công cụ
         ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
         └─ Model chat của nhóm
    ▼
@@ -29,6 +31,7 @@ PostgreSQL: notes, workspaces (thư mục ghi chép)
 |---|---|
 | Router ghi chép | Liệt kê, tìm, tạo, đọc, sửa, chuyển, xóa ghi chép; tạo, chuyển, đổi tên, xóa thư mục |
 | Kho lưu ghi chép | Mọi đọc ghi giới hạn trong các không gian học của tài khoản; lấy tên hiện và đoạn xem trước từ nội dung; tăng số phiên bản mỗi lần ghi chép đổi |
+| Ghi chép trong lượt trả lời | Đọc ghi chép đang mở cạnh cuộc trò chuyện và các dòng đã chọn vào lời dẫn của gia sư; cho gia sư công cụ sửa ghi chép (thay một đoạn, ghi thêm ở cuối, viết lại cả bản) mà không đè phần người học vừa đổi |
 | Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn hoặc cả bản, hay chèn dấu ý chính; trả chữ mới cho trình soạn |
 
 ## 3. Giao tiếp
@@ -52,6 +55,12 @@ Mọi đường cần phiên đăng nhập. Ghi chép, thư mục hay không gia
 | `POST /api/v1/notes/ai/edit-selection` | đoạn chọn, yêu cầu, kiểu sửa (viết lại, rút gọn, mở rộng, không), nguồn (kho tài liệu, web), kho | luồng sự kiện: từng bước tìm, chữ model đang viết, cuối cùng đoạn đã sửa |
 | `POST /api/v1/notes/ai/edit` | cả bản, yêu cầu, kiểu sửa, nguồn, kho | bản đã sửa |
 | `POST /api/v1/notes/ai/automark` | cả bản | bản có dấu ý chính |
+
+Câu hỏi gửi qua WebSocket (`start_turn`, `regenerate`) có thêm trường ghi chép: mã ghi chép
+đang mở, và nếu có thì các dòng đã chọn (chữ, dòng đầu, dòng cuối). Ghi chép không phải của
+tài khoản thì lượt chạy như không có ghi chép. Kết quả công cụ sửa ghi chép mang mã: `edited`,
+`changed` (người học đã đổi phần đó), `not_found`, `ambiguous` (đoạn cần thay xuất hiện nhiều
+lần), `too_long`, `gone` (ghi chép đã bị xóa).
 
 Mã từ chối khác: `bad_folder` (đường dẫn sai, sâu quá năm cấp), `too_many_folders` (quá 500
 thư mục), `title_too_long` (tên quá 200 ký tự), `too_long` (nội dung quá 600.000 ký tự),
@@ -84,6 +93,20 @@ Ghi cạnh cuộc trò chuyện:
    mục để chọn ghi chép cũ hoặc tạo ghi chép mới (ghi lại cuộc trò chuyện đang mở làm nguồn).
 3. Gõ là tự lưu như ở trang Ghi chép. Đổi sang ghi chép khác thì cuộc trò chuyện nhớ ghi chép
    mới; cuộc mới chưa gửi câu nào thì nhớ ngay khi câu đầu tiên tạo ra cuộc trò chuyện.
+
+Hỏi gia sư về ghi chép:
+
+1. Người học bôi đen trong ô ghi chú; trên ô chat hiện chip "n dòng được chọn · tên ghi chép"
+   (bấm × để bỏ). Không bôi đen thì gia sư vẫn đọc cả ghi chép đang mở.
+2. Khi gửi, chữ vừa gõ trong ô được lưu trước, rồi câu hỏi đi kèm ghi chép và các dòng đã chọn.
+   Câu hỏi đã gửi giữ chip để xem lại sau.
+3. Hỏi thì gia sư trả lời trong chat. Nhờ sửa thì gia sư gọi công cụ: thay đoạn (đoạn cũ phải
+   còn nguyên trong ghi chép lúc đó), ghi thêm ở cuối, hoặc viết lại cả bản (ghi chép phải chưa
+   đổi từ lúc gia sư đọc). Không thỏa thì không sửa, gia sư nói lại với người học.
+4. Sửa xong, câu trả lời có dòng "Đã sửa ghi chú"; ô ghi chú nhận bản mới thành một bước hoàn
+   tác, Ctrl+Z đưa về bản trước. Người học đang gõ dở (chưa kịp lưu) thì bản sửa được đặt lên chữ
+   đang gõ; không đặt được (người học đang sửa chính đoạn đó) thì giữ chữ của người học và báo
+   trong ô.
 
 Sửa đoạn chọn bằng AI:
 
@@ -120,6 +143,15 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
   chủ đề thì ghi tiếp đúng ghi chép đó; người đã quen ghi cạnh chat thì sang cuộc khác ô vẫn mở.
 - **Mở ghi chép không đẩy cuộc trò chuyện lên đầu lịch sử.** Lịch sử xếp theo lần hỏi đáp cuối;
   chỉ mở một ghi chép thì chưa phải học tiếp cuộc đó.
+- **Gia sư chỉ đọc ghi chép khi ô ghi chú đang mở.** Ô mở là người học đang làm việc với ghi
+  chép đó; ô đóng thì câu hỏi không kéo theo nội dung người học không nhìn thấy.
+- **Gia sư sửa trên máy chủ, ô ghi chú nhận lại thay đổi.** Ghi chép được sửa ngay cả khi người
+  học đóng ô hay tải lại trang giữa chừng; ô ghi chú nhận thay đổi thành một bước hoàn tác.
+- **Không đè theo từng đoạn, không theo cả ghi chép.** Thay một đoạn chỉ cần đoạn đó còn nguyên,
+  nên người học sửa chỗ khác trong lúc chờ vẫn không chặn được việc sửa; viết lại cả bản thì
+  đụng mọi chỗ nên cần ghi chép chưa đổi.
+- **Lưu chữ đang gõ trước khi gửi câu hỏi.** Gia sư đọc ghi chép trên máy chủ; chữ vừa gõ chưa
+  tới lượt tự lưu thì gia sư sẽ đọc bản cũ.
 - **AI sửa thẳng vào ghi chép, không hỏi chấp nhận.** Kết quả thay luôn chỗ cần sửa và vào
   lịch sử hoàn tác, nên không vừa ý thì hoàn tác một lần; thêm bước chấp nhận chỉ làm chậm việc
   hay gặp nhất.
@@ -141,6 +173,7 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
 | Trang Ghi chép, bên phải | Chưa chọn thì lời nhắc và nút Ghi chép mới. Đã chọn: tên (bấm bút hoặc bấm đúp để đổi), số từ, số ký tự, "Đang lưu…/Đã lưu"; nút xóa hết nội dung (hỏi lại, hoàn tác được), tải về Markdown. Thanh định dạng: hoàn tác, làm lại, tiêu đề 1–6, đậm, nghiêng, gạch ngang, code, trích dẫn, ba loại danh sách, đường kẻ, bảng, liên kết, ảnh, khối code, khối công thức; nút cuộn theo nhau. Khung soạn và khung xem kéo được độ rộng (bấm đúp về một nửa), thu gọn được từng khung |
 
 | Màn chat, màn học lộ trình | Nút "Ghi chú" ở góc trên bên phải. Ô ghi chú bên phải, kéo mép trái để đổi độ rộng (bấm đúp về mặc định). Đang mở ghi chép: nút mở ghi chép khác, tên (sửa tại chỗ, Enter lưu, Esc bỏ), "Đã lưu" hoặc vòng quay khi đang lưu, nút mở ở trang Ghi chép, nút đóng; hai thẻ Soạn, Xem; Ctrl+Z, Ctrl+Shift+Z hoàn tác, làm lại. Đang chọn: danh sách như bên trái trang Ghi chép, thêm nút quay lại ghi chép đang mở |
+| Hỏi gia sư về ghi chép | Bôi đen trong ô ghi chú: chip "n dòng được chọn · tên" trên ô chat, nút × bỏ chip. Câu hỏi đã gửi có chip đó ở trên. Câu trả lời có dòng bước: "Đang sửa ghi chú…", "Đã sửa ghi chú", "Đã ghi thêm vào ghi chú", "Đã viết lại ghi chú", "Giữ nguyên ghi chú: bạn đã sửa đoạn đó trong lúc chờ", "Không sửa được ghi chú". Ô ghi chú báo khi bản sửa không được giữ |
 | Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Nút "Sửa cả bản" ở đầu trình soạn mở hộp: kiểu sửa, yêu cầu, nguồn, kho, nút Áp dụng và nút Đánh dấu ý chính. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
 
 Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
@@ -158,6 +191,11 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
 - Tên lấy từ dòng tiêu đề đầu hoặc dòng đầu; đoạn xem trước gộp dòng, cắt ở 160 ký tự.
 - Cuộc trò chuyện nhớ ghi chép mà thời điểm cập nhật không đổi; bỏ nhớ được; ghi chép không có
   hoặc của tài khoản khác, cuộc trò chuyện của tài khoản khác bị từ chối.
+- Công cụ sửa ghi chép: thay đoạn, ghi thêm, viết lại; người học đã đổi đoạn đó thì không thay,
+  đã đổi chỗ khác thì vẫn thay; viết lại bị từ chối khi ghi chép đã đổi; đoạn xuất hiện hai lần,
+  không có, ghi chép đã xóa, không có ghi chép mở; ghi chép của tài khoản khác không mở được.
+- Lượt trả lời: không có ghi chép thì không có công cụ và lời dẫn; có thì lời dẫn có nội dung và
+  dòng đã chọn, câu hỏi lưu chip; trả lời lại vẫn đọc ghi chép; ghi chép của người khác bị bỏ qua.
 - Sửa bằng AI (model giả): luồng sự kiện có bước tìm, chữ, kết quả; đoạn chọn trống, thiếu
   yêu cầu, ghi chép trống bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; dấu ý
   chính dạng thẻ HTML thì giữ bản cũ; kho của tài khoản khác không cho tư liệu.
