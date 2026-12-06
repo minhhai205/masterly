@@ -1,18 +1,25 @@
 """Accounts, their group and their default learning space, in the database.
 
 Functions take the caller's session and do not commit; the caller decides the
-transaction. Emails are compared case-insensitively and stored trimmed.
+transaction, except ``remove_learner``, which runs its own. Emails are compared
+case-insensitively and stored trimmed.
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select, update
+import logging
+
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from masterly.db.models import Account, Group, Workspace
+from masterly.db.engine import get_session_factory
+from masterly.db.models import Account, Group, Session, Turn, Workspace
 from masterly.services.auth import hash_password, verify_password
+from masterly.storage import get_storage
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_WORKSPACE_NAME = "Mặc định"
 
@@ -100,3 +107,48 @@ async def set_interface(
     values = {k: v for k, v in {"theme": theme, "language": language}.items() if v is not None}
     if values:
         await session.execute(update(Account).where(Account.id == account_id).values(**values))
+
+
+async def list_group_accounts(session: AsyncSession, group_id: uuid.UUID) -> list[Account]:
+    """The accounts of a group, the earliest first (the owner, then learners)."""
+    rows = await session.scalars(
+        select(Account).where(Account.group_id == group_id).order_by(Account.created_at, Account.id)
+    )
+    return list(rows)
+
+
+async def remove_learner(group_id: uuid.UUID, account_id: uuid.UUID) -> bool:
+    """Delete a learner of the group with everything theirs; False if there is none.
+
+    The account is disabled first, so it can start nothing more; its running
+    answers are stopped; then the rows go (the database removes the rest with
+    them) and last the files under the account's prefix.
+    """
+    from masterly.services.session.store import ACTIVE_TURN_STATUSES
+    from masterly.services.session.turn_runtime import get_turn_runtime
+
+    async with get_session_factory()() as db, db.begin():
+        account = await db.scalar(
+            select(Account)
+            .where(Account.id == account_id, Account.group_id == group_id, Account.role == "learner")
+            .with_for_update()
+        )
+        if account is None:
+            return False
+        account.disabled = True
+        running = await db.scalars(
+            select(Turn.id)
+            .join(Session, Session.id == Turn.session_id)
+            .join(Workspace, Workspace.id == Session.workspace_id)
+            .where(Workspace.account_id == account_id, Turn.status.in_(ACTIVE_TURN_STATUSES))
+        )
+        turn_ids = [str(turn_id) for turn_id in running]
+    await get_turn_runtime().stop_turns(turn_ids)
+    async with get_session_factory()() as db, db.begin():
+        await db.execute(delete(Account).where(Account.id == account_id))
+    try:
+        await get_storage().delete_prefix(f"{group_id}/{account_id}")
+    except Exception:
+        logger.warning("Could not delete the files of removed account %s", account_id)
+    logger.info("Learner %s removed from group %s", account_id, group_id)
+    return True

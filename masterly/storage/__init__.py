@@ -11,6 +11,7 @@ import asyncio
 from functools import lru_cache
 from pathlib import Path
 import re
+import shutil
 from typing import Literal, Protocol
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,10 @@ class FileStorage(Protocol):
     async def get(self, key: str) -> bytes | None: ...
 
     async def delete(self, key: str) -> None: ...
+
+    async def delete_prefix(self, prefix: str) -> None:
+        """Delete every key under ``prefix/``."""
+        ...
 
 
 def check_key(key: str) -> str:
@@ -72,6 +77,9 @@ class LocalFileStorage:
     async def delete(self, key: str) -> None:
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
 
+    async def delete_prefix(self, prefix: str) -> None:
+        await asyncio.to_thread(shutil.rmtree, self._path(prefix), ignore_errors=True)
+
 
 class S3FileStorage:
     def __init__(self, bucket: str, region: str | None = None, client=None) -> None:
@@ -102,6 +110,19 @@ class S3FileStorage:
 
     async def delete(self, key: str) -> None:
         await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=check_key(key))
+
+    async def delete_prefix(self, prefix: str) -> None:
+        def remove() -> None:
+            pages = self.client.get_paginator("list_objects_v2").paginate(
+                Bucket=self.bucket, Prefix=check_key(prefix) + "/"
+            )
+            for page in pages:
+                keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+                if keys:
+                    # A page holds at most 1,000 keys, what one delete call takes.
+                    self.client.delete_objects(Bucket=self.bucket, Delete={"Objects": keys})
+
+        await asyncio.to_thread(remove)
 
 
 @lru_cache(maxsize=1)

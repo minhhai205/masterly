@@ -1113,6 +1113,16 @@ class TurnRuntime:
         execution.stop()
         return True
 
+    async def stop_turns(self, turn_ids: list[str], timeout: float = 8.0) -> None:
+        """Stop the turns this process runs among *turn_ids* and wait, at most
+        *timeout* seconds, for what they produced to be saved."""
+        executions = [self._executions[turn_id] for turn_id in turn_ids if turn_id in self._executions]
+        for execution in executions:
+            execution.stop()
+        tasks = [execution.task for execution in executions if execution.task is not None]
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout)
+
     async def submit_reply(
         self, turn_id: str, *, text: str = "", answers: list[dict[str, str]] | None = None
     ) -> bool:

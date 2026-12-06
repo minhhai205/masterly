@@ -555,3 +555,41 @@ def test_the_chosen_knowledge_bases_are_searched_and_remembered(scripted):
         assert context.runtime.knowledge is None
 
     scripted(scenario, answer, account=owner)
+
+
+@pytest.mark.asyncio
+async def test_stop_turns_stops_only_the_named_turns_and_waits_for_them():
+    """Removing an account stops its answers and waits until they are saved."""
+    from types import SimpleNamespace
+
+    from masterly.services.session.turn_runtime import TurnRuntime
+
+    runtime = TurnRuntime()
+    saved: list[str] = []
+
+    def running(turn_id: str):
+        execution = SimpleNamespace(cancel_requested=False, answering=None, task=None)
+
+        async def answer():
+            await asyncio.sleep(60)
+
+        async def see_through():
+            try:
+                await execution.answering
+            except asyncio.CancelledError:
+                pass
+            saved.append(turn_id)
+
+        execution.answering = asyncio.create_task(answer())
+        execution.task = asyncio.create_task(see_through())
+        execution.stop = lambda: execution.answering.cancel()
+        runtime._executions[turn_id] = execution
+        return execution
+
+    mine, other = running("mine"), running("other")
+    await asyncio.sleep(0)
+    await runtime.stop_turns(["mine", "not-here"], timeout=2)
+    assert saved == ["mine"] and mine.task.done()
+    assert not other.answering.cancelled()
+    other.answering.cancel()
+    await other.task

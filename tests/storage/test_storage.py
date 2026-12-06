@@ -1,4 +1,4 @@
-"""Both storage backends store, return and delete by key, and refuse unsafe keys."""
+"""Both storage backends store, return and delete by key or prefix, and refuse unsafe keys."""
 
 from __future__ import annotations
 
@@ -29,6 +29,33 @@ async def _round_trip(storage) -> None:
     await storage.delete("u_1/avatar")
     assert await storage.get("u_1/avatar") is None
     await storage.delete("u_1/avatar")  # deleting a missing key is not an error
+
+
+async def _prefix(storage) -> None:
+    for key in ("g/a/avatar", "g/a/attachments/x.pdf", "g/a/documents/d.txt", "g/ab/avatar", "g/b/avatar"):
+        await storage.put(key, b"x")
+    await storage.delete_prefix("g/a")
+    assert [await storage.get(key) for key in ("g/a/avatar", "g/a/attachments/x.pdf", "g/a/documents/d.txt")] == [None] * 3
+    # A neighbour whose name starts the same is not under the prefix.
+    assert await storage.get("g/ab/avatar") == b"x"
+    assert await storage.get("g/b/avatar") == b"x"
+    await storage.delete_prefix("g/missing")  # nothing there is not an error
+
+
+@pytest.mark.asyncio
+async def test_local_storage_deletes_a_prefix(tmp_path):
+    await _prefix(LocalFileStorage(tmp_path))
+
+
+@pytest.mark.asyncio
+async def test_s3_storage_deletes_a_prefix():
+    with mock_aws():
+        client = boto3.client("s3", region_name="ap-southeast-1")
+        client.create_bucket(
+            Bucket="masterly-test",
+            CreateBucketConfiguration={"LocationConstraint": "ap-southeast-1"},
+        )
+        await _prefix(S3FileStorage("masterly-test", client=client))
 
 
 @pytest.mark.asyncio
