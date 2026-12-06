@@ -53,6 +53,8 @@ interface ChatViewProps {
   opening?: string;
   /** In place of the greeting above an empty composer. */
   empty?: ReactNode;
+  /** At the top of the conversation, above its messages. */
+  lead?: ReactNode;
   /** Called each time an answer finishes. */
   onAnswered?: () => void;
 }
@@ -64,6 +66,7 @@ export function ChatView({
   routeFor = chatRoute,
   opening,
   empty,
+  lead,
   onAnswered,
 }: ChatViewProps) {
   const { t } = useTranslation();
@@ -482,6 +485,7 @@ export function ChatView({
                   {t("Loading…")}
                 </p>
               )}
+              {lead}
               {shown.slice(0, exchangeIndex).map(row)}
               {(exchangeIndex < shown.length || hasLive) && (
                 <div

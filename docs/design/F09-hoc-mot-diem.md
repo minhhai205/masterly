@@ -89,11 +89,11 @@ về cuộc trò chuyện gần nhất của lộ trình, chuyển cuộc đó s
 của nút; lộ trình chưa có cuộc nào thì mở cuộc mới ở chế độ Học với yêu cầu đó. Cuộc mới chỉ
 mở khi người học bấm "+" hay "Bắt đầu từ một góc nhìn mới"; cuộc mới ở chế độ Học hiện tên
 điểm đang học, một câu giới thiệu và ba gợi ý mở đầu, bấm gợi ý là gửi câu đó. Trong một cuộc
-ở chế độ Lập dàn ý, khi dàn ý đã có, một dải "Dàn ý đã sẵn sàng" kèm nút "Bắt đầu học" chuyển
+ở chế độ Lập dàn ý, khi dàn ý đã có, một ô "Dàn ý đã sẵn sàng" ở đầu cuộc trò chuyện kèm nút "Bắt đầu học" chuyển
 chính cuộc đó sang Học và gửi "Bắt đầu học thôi."
 
 **Đổi chế độ.** Đầu màn chỉ có nhãn chế độ hiện tại (Lập dàn ý hoặc Học), không bấm được.
-Người học sang Học bằng nút "Bắt đầu học" ở dải dàn ý sẵn sàng hay một nút học ở trang lộ
+Người học sang Học bằng nút "Bắt đầu học" ở ô "Dàn ý đã sẵn sàng" hay một nút học ở trang lộ
 trình: máy chủ kiểm luật rồi lưu vào cuộc trò chuyện; bị từ chối thì câu lý do hiện dưới đầu
 màn. Gia sư đổi bằng công cụ khi người học
 nói muốn làm việc của chế độ khác (đang học mà muốn sửa dàn ý, hay ngược lại), hoặc khi một

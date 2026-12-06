@@ -183,6 +183,14 @@ export function PathSession({
   }, [sessionId, request, path, conversation, chat.loads, chat.connection, router, pathId, asked, sendInStudy]);
   const answering = Boolean(conversation?.turn);
   const hasMessages = Boolean(conversation?.messages.length);
+  const outlineReady = mode === "outline" && hasOutline && hasMessages;
+  // What this conversation is not, kept at the top of it: the question "have we
+  // started learning yet?" comes from someone scrolled halfway down.
+  const note = presentation.note ? (
+    <p className="rounded-lg border border-[var(--border)] bg-[var(--muted)] px-3.5 py-2.5 text-left text-[12px] leading-5 text-[var(--muted-foreground)]">
+      {t(presentation.note)}
+    </p>
+  ) : null;
   const routeFor = useCallback(
     (id: string) => sessionRoute(pathId, id),
     [pathId],
@@ -243,37 +251,13 @@ export function PathSession({
         )}
         <ModeLabel mode={mode} className="ml-auto hidden shrink-0 sm:flex" />
       </header>
-      {(modeError || presentation.note || (mode === "outline" && hasOutline && hasMessages)) && (
-        <div className="shrink-0 border-b border-[var(--border)] px-4 py-2 text-[12px] leading-5">
-          {modeError ? (
-            <p role="alert" className="text-[var(--destructive)]">
-              {modeError}
-            </p>
-          ) : mode === "outline" && hasOutline && hasMessages ? (
-            // The outline exists: this conversation has made what it was for.
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 text-[var(--muted-foreground)]">
-                <span className="font-medium text-[var(--foreground)]">
-                  {t("Your outline is ready — {{count}} knowledge points", {
-                    count: counts?.total ?? 0,
-                  })}
-                </span>{" "}
-                {t("Keep refining it here, or start learning when you are ready.")}
-              </p>
-              <button
-                type="button"
-                onClick={() => void sendInStudy(t("Let's start learning."))}
-                disabled={answering || chat.connection !== "open"}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-[12px] font-medium text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-50"
-              >
-                {t("Start learning")}
-                <ArrowRight size={13} />
-              </button>
-            </div>
-          ) : (
-            <p className="text-[var(--muted-foreground)]">{t(presentation.note)}</p>
-          )}
-        </div>
+      {modeError && (
+        <p
+          role="alert"
+          className="shrink-0 border-b border-[var(--border)] px-4 py-2 text-[12px] leading-5 text-[var(--destructive)]"
+        >
+          {modeError}
+        </p>
       )}
       <div className="flex min-h-0 flex-1">
         <aside
@@ -347,8 +331,40 @@ export function PathSession({
             newKey={newOnPath(pathId)}
             routeFor={routeFor}
             opening={opening}
+            lead={
+              (note || outlineReady) && (
+                <>
+                  {note}
+                  {outlineReady && (
+                    // The outline exists: this conversation has made what it was for.
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--primary)]/25 bg-[var(--primary)]/[0.06] px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-[var(--foreground)]">
+                          {t("Your outline is ready — {{count}} knowledge points", {
+                            count: counts?.total ?? 0,
+                          })}
+                        </p>
+                        <p className="mt-0.5 text-[12px] leading-5 text-[var(--muted-foreground)]">
+                          {t("Keep refining it here, or start learning when you are ready.")}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void sendInStudy(t("Let's start learning."))}
+                        disabled={answering || chat.connection !== "open"}
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 disabled:opacity-50"
+                      >
+                        {t("Start learning")}
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </>
+              )
+            }
             empty={
               <div className="mb-6 text-center">
+                {note}
                 <h1 className="font-serif text-2xl font-semibold tracking-tight">
                   {mode === "study"
                     ? path?.next.knowledge_point_name || t("Start learning")
