@@ -218,6 +218,21 @@ def test_archiving_waits_for_the_answer_and_blocks_new_ones(store):
     run(work)
 
 
+def test_deleting_a_conversation_waits_for_the_answer(store):
+    async def work():
+        sid = (await store.create_session("Talk"))["id"]
+        await store.add_message(sid, "user", "Q", attachments=[{"id": "a" * 32, "name": "x.md"}])
+        turn = await store.begin_turn(sid, "chat")
+        with pytest.raises(ActiveTurnConflict):
+            await store.delete_conversation(sid)
+        await store.transition_turn(turn["id"], "completed")
+        assert await store.delete_conversation(sid) == ["a" * 32]
+        assert await store.get_session(sid) is None
+        assert await store.delete_conversation(sid) is None
+
+    run(work)
+
+
 def test_preferences_merge_and_summary(store):
     async def work():
         sid = (await store.create_session())["id"]

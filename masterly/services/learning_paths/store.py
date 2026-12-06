@@ -172,6 +172,19 @@ class LearningPathStore:
             )
             return [_record(row, count) for row, count in rows.all()]
 
+    async def source_attachments(self) -> set[str]:
+        """The attachments any of the account's paths keeps as a source."""
+        async with self._db() as db:
+            states = await db.scalars(select(LearningPath.state).where(self._mine()))
+            return {
+                str(source.get("source_id"))
+                for state in states
+                for source in (state or {}).get("sources", [])
+                if isinstance(source, dict)
+                and source.get("kind") != "knowledge_base"
+                and source.get("source_id")
+            }
+
     async def get(self, path_id: str) -> PathRecord | None:
         pid = _uuid(path_id)
         if pid is None:

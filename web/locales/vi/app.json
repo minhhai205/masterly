@@ -21,7 +21,6 @@
   "Answer in your own words": "Trả lời bằng lời của bạn",
   "Answering": "Đang trả lời",
   "Archive": "Lưu trữ",
-  "Archive {{title}}": "Lưu trữ {{title}}",
   "Archived": "Đã lưu trữ",
   "Archived conversations": "Cuộc trò chuyện đã lưu trữ",
   "Ask anything you want to understand": "Hỏi bất cứ điều gì bạn muốn hiểu",
@@ -801,5 +800,12 @@
   "Resources": "Tài nguyên",
   "Search resource types": "Tìm loại tài nguyên",
   "Selected resources": "Tài nguyên đã chọn",
-  "This turn only": "Chỉ lượt này"
+  "This turn only": "Chỉ lượt này",
+  "Conversation actions": "Thao tác với cuộc trò chuyện",
+  "Could not delete the conversation.": "Không xóa được cuộc trò chuyện.",
+  "Could not rename the conversation.": "Không đổi tên được cuộc trò chuyện.",
+  "Delete chat": "Xóa cuộc trò chuyện",
+  "Permanently delete this chat? This cannot be undone.": "Xóa vĩnh viễn cuộc trò chuyện này? Không thể hoàn tác.",
+  "Rename chat": "Đổi tên",
+  "Wait for the answer to finish before deleting.": "Hãy chờ trả lời xong rồi mới xóa."
 }

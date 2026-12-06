@@ -17,7 +17,7 @@ Trình duyệt
    ▼
 Backend
    ├─ Router trò chuyện (/ws): nhận lệnh, gửi sự kiện của lượt
-   ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, lưu trữ
+   ├─ Router cuộc trò chuyện (/api/v1/sessions): danh sách, mở, tìm, đổi tên, lưu trữ, xóa
    ├─ Router mô hình (/api/v1/models): các mô hình chọn được
    ├─ Router đính kèm (/api/v1/attachments): tải lên, tải về, bỏ
    ├─ Bộ chạy lượt: lưu câu hỏi, chạy lượt thành tác vụ riêng, lưu câu trả lời
@@ -42,7 +42,7 @@ Bên ngoài: nhà cung cấp mô hình, dịch vụ tìm kiếm, trang web
 | Thành phần | Tầng | Làm gì |
 |---|---|---|
 | Router trò chuyện | API | Xác thực kết nối, kiểm tra từng lệnh, gửi sự kiện; kiểm tra lại tài khoản trước mỗi lượt |
-| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, lưu trữ, khôi phục cuộc trò chuyện; xem các bước phía sau một câu trả lời |
+| Router cuộc trò chuyện | API | Danh sách, tìm kiếm, mở, đổi tên, lưu trữ, khôi phục, xóa cuộc trò chuyện; xem các bước phía sau một câu trả lời |
 | Router mô hình | API | Tên, nhà cung cấp và độ dài ngữ cảnh của các mô hình trong nhóm |
 | Router đính kèm | API | Nhận tệp, trả tệp gốc, bỏ mục chưa gửi |
 | Bộ chạy lượt | Dịch vụ | Bắt đầu, trả lời lại, dừng, chờ người học, theo dõi lượt; gom sự kiện ghi theo đợt; lưu phần đang viết khi dừng hay khi máy chủ tắt |
@@ -132,6 +132,8 @@ Mọi đường cần phiên đăng nhập; cuộc trò chuyện hay mục đín
 | `GET /api/v1/sessions/archived` | không gian học (tùy chọn), phân trang | cuộc trò chuyện đã lưu trữ, mới lưu trữ trước |
 | `POST /api/v1/sessions/{id}/archive` | | đã lưu trữ; lượt chưa xong (kể cả đang chờ người học) thì 409 |
 | `POST /api/v1/sessions/{id}/restore` | | đã khôi phục |
+| `PATCH /api/v1/sessions/{id}` | tên mới (1–100 ký tự, bỏ khoảng trắng hai đầu) | tên đã lưu |
+| `DELETE /api/v1/sessions/{id}` | | đã xóa cùng tin nhắn, lượt, sự kiện; tệp đính kèm không còn câu hỏi hay lộ trình nào dùng thì xóa theo; lượt chưa xong thì 409 |
 | `GET /api/v1/sessions/{id}` | | cuộc trò chuyện, mọi tin nhắn (mọi nhánh), lượt đang chạy; lượt lỗi chưa có câu trả lời gắn vào câu hỏi của nó |
 | `GET /api/v1/sessions/{id}/messages/{message_id}/events` | vị trí bắt đầu | từng trang sự kiện phía sau câu trả lời |
 | `GET /api/v1/models` | | các mô hình của nhóm, đánh dấu mô hình mặc định; không có khóa hay địa chỉ |
@@ -299,7 +301,7 @@ Máy chủ tắt hoặc khởi động lại:
 2. Khi bị ngắt đột ngột, lần khởi động sau đóng mọi lượt chưa xong, để cuộc trò chuyện
    không bị kẹt.
 
-Xem lại và lưu trữ:
+Xem lại, đổi tên, lưu trữ, xóa:
 
 1. Thanh bên hiện các cuộc trò chuyện của không gian học đang mở, hoạt động gần nhất
    trước, mỗi lần 30. Cuộc trò chuyện đang được trả lời có dấu chấm.
@@ -307,6 +309,11 @@ Xem lại và lưu trữ:
    sách tải lại khi quay về trang hoặc nối lại kết nối, để thấy thay đổi ở nơi khác.
 3. Lưu trữ thì cuộc trò chuyện rời danh sách, vẫn mở đọc được nhưng không hỏi tiếp được.
    Trang "Đã lưu trữ" và chính cuộc trò chuyện đó đều có nút khôi phục.
+4. Nút "…" ở mỗi dòng của thanh bên mở menu: Đổi tên (sửa ngay trên dòng, Enter hoặc
+   bấm ra ngoài thì lưu, Esc thì bỏ), Lưu trữ, Xóa cuộc trò chuyện (hỏi xác nhận). Dòng
+   cuộc trò chuyện của lộ trình chỉ có Đổi tên và Xóa. Xóa cuộc trò chuyện đang mở thì về
+   trang chủ, hoặc về trang lộ trình nếu là cuộc trò chuyện của lộ trình.
+5. Trang "Đã lưu trữ" có nút xóa hẳn cạnh nút khôi phục.
 
 ## 6. Quyết định thiết kế
 
@@ -344,8 +351,14 @@ Xem lại và lưu trữ:
   lưu trữ. Việc từ chối lượt mới đặt ở kho, áp dụng cho cả hỏi tiếp và trả lời lại.
 - **Lưu trữ không tính là hoạt động.** Khôi phục xong, cuộc trò chuyện về đúng chỗ theo
   lần hỏi gần nhất, không nhảy lên đầu.
-- **Chỉ có lưu trữ, chưa có xóa hẳn.** Yêu cầu chỉ gồm lưu trữ và khôi phục; kho đã có
-  sẵn thao tác xóa cuộc trò chuyện đã lưu trữ nếu về sau cần.
+- **Xóa bị từ chối khi câu trả lời đang được viết**, như lưu trữ: xóa khóa cùng dòng
+  của cuộc trò chuyện với việc bắt đầu lượt, nên không có lượt nào đang ghi vào một cuộc
+  trò chuyện đã mất. Người học dừng câu trả lời rồi xóa.
+- **Xóa cuộc trò chuyện dọn luôn tệp chỉ nó dùng.** Tệp đính kèm thuộc tài khoản, không
+  thuộc cuộc trò chuyện, nên chỉ xóa tệp không còn câu hỏi nào khác hay nguồn lộ trình nào
+  dùng; để lại thì tệp nằm mãi trong kho lưu tệp mà không ai mở được.
+- **Cuộc trò chuyện của lộ trình đổi tên, xóa được nhưng không lưu trữ.** Chúng luôn nằm
+  dưới tên lộ trình, không có chỗ trong trang "Đã lưu trữ".
 
 ### 6.3. Vòng trả lời và ngôn ngữ
 
@@ -473,8 +486,8 @@ Xem lại và lưu trữ:
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
 | Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
-| Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, nút lưu trữ ở từng dòng, xem thêm |
-| Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, khôi phục |
+| Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, menu "…" ở từng dòng (đổi tên, lưu trữ, xóa), xem thêm |
+| Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, xóa hẳn, khôi phục |
 | Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |
 
 ## 8. Cấu hình và giới hạn

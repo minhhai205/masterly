@@ -5,7 +5,6 @@ The outline itself is designed with the tutor in the path's conversations.
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Literal
 import uuid
 
@@ -25,6 +24,7 @@ from masterly.learning.edits import rename
 from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.learning.naming import provisional_name, suggest_path_name
 from masterly.services.attachments import AttachmentRecord, get_attachment_store
+from masterly.services.attachments.cleanup import discard_unused
 from masterly.services.learning_paths import (
     PathAnswering,
     PathNotFound,
@@ -33,7 +33,6 @@ from masterly.services.learning_paths import (
 )
 from masterly.services.session.store import get_session_store
 
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -313,19 +312,7 @@ async def delete_path(path_id: str):
         for source in record.state.sources
         if source.kind in _OWN_KINDS and source.source_id
     ]
-    await _discard_unused([*own, *attached], record.id)
+    # Kept for the path or its conversations, unless a question elsewhere came
+    # with one too.
+    await discard_unused([*own, *attached])
     return {"deleted": True}
-
-
-async def _discard_unused(ids: list[str], path_id: str) -> None:
-    """Attachments kept for a deleted path or its conversations, unless a question
-    elsewhere came with one too."""
-    attachments = get_attachment_store()
-    sessions = get_session_store()
-    for attachment_id in dict.fromkeys(ids):
-        try:
-            kept = await attachments.get(attachment_id)
-            if kept is not None and not await sessions.uses_attachment(kept.id):
-                await attachments.delete(kept)
-        except Exception:
-            logger.warning("Could not discard attachment %s of path %s", attachment_id, path_id)

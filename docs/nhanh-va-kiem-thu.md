@@ -79,7 +79,8 @@ Kiểm thử:
 7. Bấm "Tài nguyên" → "Đính kèm tệp", chọn ảnh, tệp Word, tệp PDF dài 30–50 trang → mỗi tệp thành chip "Chỉ lượt này"; hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
 8. Đổi mô hình ở ô nhập → câu sau dùng mô hình mới; mở lại cuộc trò chuyện → vẫn giữ mô hình đó.
 9. Lưu trữ một cuộc trò chuyện → biến khỏi thanh bên, có trong "Đã lưu trữ"; khôi phục → quay lại.
-10. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
+10. Bấm "…" ở một dòng → Đổi tên, gõ tên mới, Enter → thanh bên hiện tên mới; Xóa cuộc trò chuyện, xác nhận → biến khỏi thanh bên. Ở "Đã lưu trữ" bấm thùng rác → biến khỏi danh sách.
+11. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
 
 ## F08 – Lập lộ trình
 
