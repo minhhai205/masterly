@@ -262,21 +262,20 @@ export function PathSession({
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label={t("Outline")}
-          className={`hidden shrink-0 overflow-y-auto border-r border-[var(--border)] transition-[width] duration-200 xl:block ${
-            outlineOpen ? "w-[272px] px-5 py-5" : "w-9"
+          className={`hidden shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--card)]/30 transition-[width] duration-200 xl:block ${
+            outlineOpen ? "w-[252px] px-5 pt-5 pb-10" : "w-9"
           }`}
         >
           {outlineOpen ? (
             <>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-[12px] font-semibold">{t("Outline")}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--muted-foreground)]/70">
+                  {t("Outline")}
+                </h2>
                 <div className="flex items-center gap-2">
                   {counts && counts.total > 0 && (
-                    <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">
-                      {t("{{mastered}}/{{total}} knowledge points", {
-                        mastered: counts.mastered,
-                        total: counts.total,
-                      })}
+                    <span className="text-[10.5px] tabular-nums text-[var(--muted-foreground)]/55">
+                      {counts.mastered}/{counts.total}
                     </span>
                   )}
                   <button
@@ -284,24 +283,18 @@ export function PathSession({
                     onClick={toggleOutline}
                     aria-label={t("Hide outline")}
                     title={t("Hide outline")}
-                    className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                    className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted-foreground)]/50 transition-colors hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]"
                   >
                     <ChevronsLeft size={14} />
                   </button>
                 </div>
               </div>
               {path && counts && counts.total > 0 ? (
-                <>
-                  <p className="mb-3 text-[11.5px] leading-4 text-[var(--muted-foreground)]">
-                    {t("The outline is saved as soon as the tutor designs it.")}
-                  </p>
-                  <ModuleOutline
-                    map={path.map}
-                    nextId={path.next.knowledge_point_id}
-                  />
-                </>
+                <div className="mt-5">
+                  <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+                </div>
               ) : (
-                <p className="text-[12px] leading-5 text-[var(--muted-foreground)]">
+                <p className="mt-5 text-[12px] leading-5 text-[var(--muted-foreground)]">
                   {t(
                     "No outline yet. It appears here once the tutor designs it with you.",
                   )}
