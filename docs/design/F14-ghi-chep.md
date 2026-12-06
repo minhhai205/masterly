@@ -18,7 +18,9 @@ Backend (FastAPI)
    ├─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
    ├─ Router cuộc trò chuyện: nhớ ghi chép mở lần cuối cạnh mỗi cuộc
    ├─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
-   └─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở, sửa nó bằng công cụ
+   ├─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở, sửa nó bằng công cụ;
+   │    đọc ghi chép được chọn làm nguồn lộ trình
+   ├─ Tệp đính kèm (F04): bản chép ghi chép gửi kèm câu hỏi
         ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
         └─ Model chat của nhóm
    ▼
@@ -32,6 +34,7 @@ PostgreSQL: notes, workspaces (thư mục ghi chép)
 | Router ghi chép | Liệt kê, tìm, tạo, đọc, sửa, chuyển, xóa ghi chép; tạo, chuyển, đổi tên, xóa thư mục |
 | Kho lưu ghi chép | Mọi đọc ghi giới hạn trong các không gian học của tài khoản; lấy tên hiện và đoạn xem trước từ nội dung; tăng số phiên bản mỗi lần ghi chép đổi |
 | Ghi chép trong lượt trả lời | Đọc ghi chép đang mở cạnh cuộc trò chuyện và các dòng đã chọn vào lời dẫn của gia sư; cho gia sư công cụ sửa ghi chép (thay một đoạn, ghi thêm ở cuối, viết lại cả bản) mà không đè phần người học vừa đổi |
+| Dùng lại ghi chép | Chép ghi chép thành tệp Markdown đính kèm câu hỏi; ghi chép làm nguồn lộ trình được đọc như một tài liệu của lộ trình, theo nội dung lúc đọc |
 | Sửa bằng AI | Lấy tư liệu từ một kho tài liệu hoặc từ web nếu người học chọn, rồi nhờ model viết lại đoạn chọn hoặc cả bản, hay chèn dấu ý chính; trả chữ mới cho trình soạn |
 
 ## 3. Giao tiếp
@@ -51,6 +54,8 @@ Mọi đường cần phiên đăng nhập. Ghi chép, thư mục hay không gia
 | `POST /api/v1/notes/folders/move` | thư mục, thư mục đích | danh sách thư mục; vào chính nó 422 `into_itself`, trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/rename` | thư mục, tên mới | danh sách thư mục; trùng tên 409 `folder_taken` |
 | `POST /api/v1/notes/folders/delete` | thư mục | số ghi chép đã xóa theo |
+| `POST /api/v1/notes/{id}/attachment` | | 201 kèm tệp đính kèm Markdown chép từ ghi chép lúc đó; ghi chép trống 422 `empty` |
+| `POST /api/v1/learning-paths` | thêm loại nguồn `note` (mã ghi chép) | lộ trình; ghi chép không có hoặc của tài khoản khác 422 `note_not_found` |
 | `PUT /api/v1/sessions/{id}/note` | ghi chép (trống là không có) | ghi chép cuộc trò chuyện mở lại lần sau; ghi chép hay cuộc của tài khoản khác 404 |
 | `POST /api/v1/notes/ai/edit-selection` | đoạn chọn, yêu cầu, kiểu sửa (viết lại, rút gọn, mở rộng, không), nguồn (kho tài liệu, web), kho | luồng sự kiện: từng bước tìm, chữ model đang viết, cuối cùng đoạn đã sửa |
 | `POST /api/v1/notes/ai/edit` | cả bản, yêu cầu, kiểu sửa, nguồn, kho | bản đã sửa |
@@ -108,6 +113,18 @@ Hỏi gia sư về ghi chép:
    đang gõ; không đặt được (người học đang sửa chính đoạn đó) thì giữ chữ của người học và báo
    trong ô.
 
+Dùng lại ghi chép:
+
+1. Đính kèm vào câu hỏi: trong bảng Tài nguyên của ô chat, người học mở mục "Ghi chép", tìm và
+   bấm chọn một hay nhiều ghi chép. Chữ đang gõ dở trong ghi chép được lưu trước, rồi một bản chép
+   thành tệp Markdown nằm trên ô chat như tệp đính kèm khác. Bấm lại thì bỏ.
+2. Làm nguồn lộ trình: ở bước Tài liệu khi tạo lộ trình, thẻ "Ghi chép" cho chọn ghi chép (tính
+   chung giới hạn 16 tài liệu). Lộ trình chỉ giữ mã ghi chép.
+3. Mỗi lượt trong cuộc trò chuyện của lộ trình, gia sư thấy ghi chép đó trong danh sách tài liệu
+   của lộ trình và đọc nội dung lúc đó. Ghi chép đã xóa hoặc đang trống thì không có trong danh
+   sách, gia sư báo không đọc được. Xóa lộ trình không xóa ghi chép.
+4. Trang lộ trình hiện ghi chép là một chip; bấm mở ghi chép ở trang Ghi chép.
+
 Sửa đoạn chọn bằng AI:
 
 1. Người học bôi đen trong khung soạn; ô yêu cầu hiện cạnh đoạn chọn. Người học gõ yêu cầu,
@@ -152,6 +169,11 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
   đụng mọi chỗ nên cần ghi chép chưa đổi.
 - **Lưu chữ đang gõ trước khi gửi câu hỏi.** Gia sư đọc ghi chép trên máy chủ; chữ vừa gõ chưa
   tới lượt tự lưu thì gia sư sẽ đọc bản cũ.
+- **Đính kèm là bản chép, nguồn lộ trình là bản đang có.** Câu hỏi đã gửi phải đọc lại được
+  đúng như lúc hỏi, nên đính kèm chép nội dung lúc đó. Lộ trình dùng lâu dài, người học ghi tiếp
+  trong lúc học, nên gia sư đọc bản mới nhất mỗi lượt.
+- **Ghi chép đính kèm đi đường tệp đính kèm.** Gia sư đọc nó như mọi tệp: ngắn thì đi kèm câu
+  hỏi, dài thì đọc từng phần; không cần cách đọc thứ hai.
 - **AI sửa thẳng vào ghi chép, không hỏi chấp nhận.** Kết quả thay luôn chỗ cần sửa và vào
   lịch sử hoàn tác, nên không vừa ý thì hoàn tác một lần; thêm bước chấp nhận chỉ làm chậm việc
   hay gặp nhất.
@@ -171,9 +193,11 @@ chữ thường: 【thuật ngữ】 và 《câu kết luận》.
 | Thanh bên | Mục "Ghi chép" sau "Tài liệu" |
 | Trang Ghi chép, bên trái | Tên trang kèm số ghi chép; nút Thư mục mới, Ghi chép mới; ô tìm (kết quả hiện tên, thư mục, đoạn quanh chỗ khớp); cây thư mục và ghi chép. Rê chuột lên thư mục: ghi chép mới trong thư mục, đổi tên tại chỗ, chuyển đến, xóa (hỏi lại, nêu số ghi chép sẽ mất). Rê lên ghi chép: chuyển đến, xóa (hỏi lại). Kéo thả ghi chép hay thư mục vào thư mục khác hoặc ra ngoài cùng |
 | Trang Ghi chép, bên phải | Chưa chọn thì lời nhắc và nút Ghi chép mới. Đã chọn: tên (bấm bút hoặc bấm đúp để đổi), số từ, số ký tự, "Đang lưu…/Đã lưu"; nút xóa hết nội dung (hỏi lại, hoàn tác được), tải về Markdown. Thanh định dạng: hoàn tác, làm lại, tiêu đề 1–6, đậm, nghiêng, gạch ngang, code, trích dẫn, ba loại danh sách, đường kẻ, bảng, liên kết, ảnh, khối code, khối công thức; nút cuộn theo nhau. Khung soạn và khung xem kéo được độ rộng (bấm đúp về một nửa), thu gọn được từng khung |
-
 | Màn chat, màn học lộ trình | Nút "Ghi chú" ở góc trên bên phải. Ô ghi chú bên phải, kéo mép trái để đổi độ rộng (bấm đúp về mặc định). Đang mở ghi chép: nút mở ghi chép khác, tên (sửa tại chỗ, Enter lưu, Esc bỏ), "Đã lưu" hoặc vòng quay khi đang lưu, nút mở ở trang Ghi chép, nút đóng; hai thẻ Soạn, Xem; Ctrl+Z, Ctrl+Shift+Z hoàn tác, làm lại. Đang chọn: danh sách như bên trái trang Ghi chép, thêm nút quay lại ghi chép đang mở |
 | Hỏi gia sư về ghi chép | Bôi đen trong ô ghi chú: chip "n dòng được chọn · tên" trên ô chat, nút × bỏ chip. Câu hỏi đã gửi có chip đó ở trên. Câu trả lời có dòng bước: "Đang sửa ghi chú…", "Đã sửa ghi chú", "Đã ghi thêm vào ghi chú", "Đã viết lại ghi chú", "Giữ nguyên ghi chú: bạn đã sửa đoạn đó trong lúc chờ", "Không sửa được ghi chú". Ô ghi chú báo khi bản sửa không được giữ |
+| Bảng Tài nguyên của ô chat | Mục "Ghi chép": ô tìm (theo tên và nội dung), danh sách ghi chép mới đổi trước kèm thư mục và đoạn đầu; ghi chép đã chọn có dấu tích. Ghi chép đã chọn thành chip "tên.md" trên ô chat, bấm × để bỏ |
+| Tạo lộ trình, bước Tài liệu | Thẻ "Ghi chép" sau "Tệp", "Kho tài liệu", cùng danh sách và ô tìm như trên; số đã chọn trên thẻ |
+| Trang lộ trình | Ghi chép nguồn là chip, bấm mở ở trang Ghi chép |
 | Sửa bằng AI | Bôi đen trong khung soạn: ô nổi cạnh đoạn chọn (kéo được) có ô yêu cầu, nút gửi, menu Công cụ (kho tài liệu, tìm web), menu kiểu sửa, chọn kho; khi chạy hiện từng bước tìm và chữ đang viết. Nút "Sửa cả bản" ở đầu trình soạn mở hộp: kiểu sửa, yêu cầu, nguồn, kho, nút Áp dụng và nút Đánh dấu ý chính. Kết quả và lỗi báo ở dòng dưới đáy trình soạn |
 
 Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
@@ -199,3 +223,7 @@ Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đư�
 - Sửa bằng AI (model giả): luồng sự kiện có bước tìm, chữ, kết quả; đoạn chọn trống, thiếu
   yêu cầu, ghi chép trống bị từ chối; model lỗi báo `failed`; bỏ khung code bao ngoài; dấu ý
   chính dạng thẻ HTML thì giữ bản cũ; kho của tài khoản khác không cho tư liệu.
+- Đính kèm: bản chép giữ nội dung lúc đính kèm, tên lấy theo ghi chép (dấu `/` đổi thành `-`);
+  ghi chép trống, không có hay của tài khoản khác bị từ chối.
+- Nguồn lộ trình: lưu mã và tên ghi chép; mỗi lượt đọc nội dung mới nhất; ghi chép trống thì
+  không có trong danh sách; xóa lộ trình không xóa ghi chép; ghi chép của tài khoản khác bị từ chối.
