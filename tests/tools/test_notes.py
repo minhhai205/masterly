@@ -97,3 +97,33 @@ def test_a_passage_must_appear_once_and_a_note_must_be_open(needs_db):
         assert await open_note(stranger.id, created.id, None) is None
 
     run(scenario)
+
+
+def test_a_passage_is_deleted_and_the_note_cleared_through_the_tool_call_guard(needs_db):
+    from masterly.runtime.agentic.tool_arg_guard import unsatisfied_required_args
+
+    owner = new_owner()
+    definition = NoteEditTool().get_definition()
+    # An empty text is what deletes: the guard before every tool call lets it through.
+    for call in ({"action": "replace", "old_text": "x", "text": ""}, {"action": "rewrite", "text": ""}):
+        assert unsatisfied_required_args(definition, call) == ([], [])
+
+    async def scenario():
+        store = NoteStore(owner.id)
+        created = await store.create(content=TEXT)
+        note = await open_note(owner.id, created.id, None)
+
+        deleted = await _edit(note, action="replace", old_text="\n\nVí dụ: (x²)' = 2x.", text="")
+        assert deleted.success and "Deleted" in deleted.content
+        assert (await store.get(created.id)).content == "# Đạo hàm\n\nĐạo hàm đo tốc độ thay đổi.\n"
+
+        nothing = await _edit(note, action="append", text=" ")
+        assert not nothing.success
+        forgotten = await _edit(note, action="rewrite")
+        assert not forgotten.success and (await store.get(created.id)).content.startswith("# Đạo hàm")
+
+        cleared = await _edit(note, action="rewrite", text="")
+        assert cleared.success and "Cleared" in cleared.content
+        assert (await store.get(created.id)).content == ""
+
+    run(scenario)
