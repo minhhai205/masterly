@@ -10,19 +10,20 @@ Liên quan đặc tả: UC2.3 – Ghi chép trong lúc học.
 
 ```text
 Web (Next.js)
-   │  REST /api/v1/notes, /api/v1/sessions/{id}/note
+   │  REST /api/v1/notes, /api/v1/sessions/{id}/note, /api/v1/learning-paths
    │  WebSocket /ws: câu hỏi kèm ghi chép đang mở và các dòng đã chọn
    ▼
 Backend (FastAPI)
    ├─ Router ghi chép: ghi chép và thư mục của tài khoản đang đăng nhập
    ├─ Kho lưu ghi chép: đọc, ghi, tìm, chuyển thư mục trong các không gian học của tài khoản
    ├─ Router cuộc trò chuyện: nhớ ghi chép mở lần cuối cạnh mỗi cuộc
-   ├─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
-   ├─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở, sửa nó bằng công cụ;
-   │    đọc ghi chép được chọn làm nguồn lộ trình
+   ├─ Router lộ trình (F08): nhận ghi chép làm nguồn
    ├─ Tệp đính kèm (F04): bản chép ghi chép gửi kèm câu hỏi
-        ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
-        └─ Model chat của nhóm
+   ├─ Sửa bằng AI: sửa đoạn chọn, sửa cả bản, đánh dấu ý chính
+   │    ├─ Tìm trong kho tài liệu (F07) hoặc tìm web, khi người học chọn
+   │    └─ Model chat của nhóm
+   └─ Lượt trả lời (F04, F08): gia sư đọc ghi chép đang mở và ghi chép nguồn của lộ trình,
+        sửa ghi chép đang mở bằng công cụ
    ▼
 PostgreSQL: notes, workspaces (thư mục ghi chép)
 ```
@@ -91,6 +92,19 @@ Thư mục:
    bên trong trong cùng một giao dịch.
 3. Xóa một thư mục thì xóa luôn các thư mục con và ghi chép bên trong.
 
+Sửa đoạn chọn bằng AI:
+
+1. Người học bôi đen trong khung soạn; ô yêu cầu hiện cạnh đoạn chọn. Người học gõ yêu cầu,
+   có thể chọn kiểu sửa và nguồn tư liệu.
+2. Có nguồn thì backend tìm trước (trong kho đã chọn, hoặc trên web) và báo từng bước; nguồn lỗi
+   thì sửa không có tư liệu.
+3. Model viết đoạn mới, chữ hiện dần trong ô. Viết xong, đoạn mới thay đoạn chọn.
+4. Trong lúc chờ mà người học đã sửa ghi chép thì không thay, chỉ báo một dòng. Thay rồi thì
+   hoàn tác đưa về đoạn cũ.
+
+Sửa cả bản và đánh dấu ý chính đi cùng đường, chỉ khác là thay cả nội dung. Dấu ý chính là
+chữ thường: 【thuật ngữ】 và 《câu kết luận》.
+
 Ghi cạnh cuộc trò chuyện:
 
 1. Người học bấm "Ghi chú" ở góc màn chat (cả khi học lộ trình); ô ghi chú mở bên phải.
@@ -124,19 +138,6 @@ Dùng lại ghi chép:
    của lộ trình và đọc nội dung lúc đó. Ghi chép đã xóa hoặc đang trống thì không có trong danh
    sách, gia sư báo không đọc được. Xóa lộ trình không xóa ghi chép.
 4. Trang lộ trình hiện ghi chép là một chip; bấm mở ghi chép ở trang Ghi chép.
-
-Sửa đoạn chọn bằng AI:
-
-1. Người học bôi đen trong khung soạn; ô yêu cầu hiện cạnh đoạn chọn. Người học gõ yêu cầu,
-   có thể chọn kiểu sửa và nguồn tư liệu.
-2. Có nguồn thì backend tìm trước (trong kho đã chọn, hoặc trên web) và báo từng bước; nguồn lỗi
-   thì sửa không có tư liệu.
-3. Model viết đoạn mới, chữ hiện dần trong ô. Viết xong, đoạn mới thay đoạn chọn.
-4. Trong lúc chờ mà người học đã sửa ghi chép thì không thay, chỉ báo một dòng. Thay rồi thì
-   hoàn tác đưa về đoạn cũ.
-
-Sửa cả bản và đánh dấu ý chính đi cùng đường, chỉ khác là thay cả nội dung. Dấu ý chính là
-chữ thường: 【thuật ngữ】 và 《câu kết luận》.
 
 ## 5. Quyết định thiết kế
 
