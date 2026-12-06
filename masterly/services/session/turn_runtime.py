@@ -122,6 +122,8 @@ class _Execution:
     knowledge_bases: list[str] | None = None
     # The learning path as read for this turn.
     path: Any = None
+    # The note open beside the conversation (``OpenNote``), read as the question came.
+    note: Any = None
     #: The question card this message answers (``question_id``, ``text``) or declines.
     card_answer: dict[str, str] | None = None
     card_skip: dict[str, str] | None = None
@@ -246,6 +248,7 @@ class TurnRuntime:
         knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
+        note: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Save the question and start answering it.
 
@@ -296,6 +299,7 @@ class TurnRuntime:
         try:
             choice = await self._choose_model(store, session, model)
             searched = await self._choose_knowledge(store, session, knowledge_bases)
+            opened_note = await _open_note(note)
             question_id = await store.add_message(
                 sid,
                 "user",
@@ -306,6 +310,7 @@ class TurnRuntime:
                     "turn_id": turn["id"],
                     **({"mastery_answer": card_answer} if card_answer else {}),
                     **({"mastery_skip": card_skip} if card_skip else {}),
+                    **_selection_metadata(opened_note),
                 },
                 parent_message_id=parent,
             )
@@ -326,6 +331,7 @@ class TurnRuntime:
             knowledge_bases=searched,
             card_answer=card_answer,
             card_skip=card_skip,
+            note=opened_note,
         )
         return turn
 
@@ -408,6 +414,7 @@ class TurnRuntime:
         *,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
         knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
+        note: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Answer the conversation's last question again.
 
@@ -430,6 +437,7 @@ class TurnRuntime:
         try:
             choice = await self._choose_model(store, session, model)
             searched = await self._choose_knowledge(store, session, knowledge_bases)
+            opened_note = await _open_note(note)
         except Exception:
             await store.transition_turn(
                 turn["id"], "failed", error="The turn could not be started.", retryable=True
@@ -445,6 +453,7 @@ class TurnRuntime:
             choice,
             session,
             knowledge_bases=searched,
+            note=opened_note,
         )
         return turn
 
@@ -473,6 +482,7 @@ class TurnRuntime:
         knowledge_bases: list[str] | None = None,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
+        note: Any = None,
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
@@ -495,6 +505,7 @@ class TurnRuntime:
             knowledge_bases=None if path_id else knowledge_bases,
             card_answer=card_answer if path_id else None,
             card_skip=card_skip if path_id else None,
+            note=note,
         )
         self._executions[execution.turn_id] = execution
         execution.task = asyncio.create_task(self._run(execution), name=f"turn-{turn['id']}")
@@ -619,6 +630,9 @@ class TurnRuntime:
             context.runtime.previous_model_turn = history.previous_model_turn
         await self._put_attachments(execution, context, llm_config.binding)
         await self._put_knowledge(execution, context, llm_config)
+        if execution.note is not None:
+            context.runtime.note = execution.note
+            context.note_manifest = execution.note.manifest()
         await self._settle_card(execution, context)
 
         async for event in run_turn(context):
@@ -1164,5 +1178,22 @@ async def close_turn_runtime() -> None:
         await _runtime.close()
     _runtime = None
 
+
+
+async def _open_note(note: dict[str, Any] | None) -> Any:
+    """The learner's note the question was asked beside, if it is still theirs."""
+    if not note or not note.get("id"):
+        return None
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.chat import open_note
+
+    return await open_note(get_current_user().id, str(note["id"]), note.get("selection"))
+
+
+def _selection_metadata(note: Any) -> dict[str, Any]:
+    """What the question shows of the lines it was asked about."""
+    if note is None or note.selection is None:
+        return {}
+    return {"note_selection": {"note_id": note.id, "name": note.name, "lines": note.selection.lines}}
 
 __all__ = ["TurnRejected", "TurnRuntime", "close_turn_runtime", "get_turn_runtime"]

@@ -42,6 +42,8 @@ class TurnRuntimeContext:
     citations: CitationLedger = field(default_factory=CitationLedger)
     # The knowledge bases the conversation searches (``ChatKnowledge``), if any.
     knowledge: Any = None
+    # The note open beside the conversation (``OpenNote``), if any.
+    note: Any = None
 
 
 @dataclass
@@ -69,6 +71,7 @@ class UnifiedContext:
         memory_context: What is remembered about the learner.
         source_manifest: The attached sources, one line each.
         knowledge_manifest: The chosen knowledge bases and their documents.
+        note_manifest: The note open beside the conversation, and what is selected in it.
         runtime: Private callbacks and provider state.
         interaction: Mutable user/loop interaction state.
         metadata: Serializable extras for this turn.
@@ -84,6 +87,7 @@ class UnifiedContext:
     memory_context: str = ""
     source_manifest: str = ""
     knowledge_manifest: str = ""
+    note_manifest: str = ""
     runtime: TurnRuntimeContext = field(default_factory=TurnRuntimeContext)
     interaction: InteractionState = field(default_factory=InteractionState)
     metadata: dict[str, Any] = field(default_factory=dict)
