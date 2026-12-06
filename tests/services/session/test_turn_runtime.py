@@ -521,7 +521,6 @@ def test_the_chosen_knowledge_bases_are_searched_and_remembered(scripted):
 
     async def scenario(runtime, store):
         mine = KnowledgeStore(str(owner.group_id), owner.id)
-        default = (await mine.list_bases())[0]
         other = await mine.create_base("Giải tích")
         theirs = await KnowledgeStore(str(stranger.group_id), stranger.id).create_base("Lạ")
 
@@ -530,15 +529,15 @@ def test_the_chosen_knowledge_bases_are_searched_and_remembered(scripted):
             await _collect(runtime, turn["id"])
             return turn["session_id"], scripted.seen[-1]
 
-        # Never chosen: the workspace's default base.
+        # Never chosen: no base is searched.
         sid, context = await ask()
-        assert [b.id for b in context.runtime.knowledge.bases] == [default.id]
-        assert '"Tài liệu của tôi": no documents yet' in context.knowledge_manifest
+        assert context.runtime.knowledge is None and context.knowledge_manifest == ""
         assert "knowledge_bases" not in (await store.get_session(sid))["preferences"]
 
         # Chosen: kept for the next questions; another account's base is dropped.
         sid, context = await ask(knowledge_bases=[other.id, theirs.id])
         assert [b.name for b in context.runtime.knowledge.bases] == ["Giải tích"]
+        assert '"Giải tích": no documents yet' in context.knowledge_manifest
         assert (await store.get_session(sid))["preferences"]["knowledge_bases"] == [other.id]
         _, context = await ask(session_id=sid)
         assert [b.name for b in context.runtime.knowledge.bases] == ["Giải tích"]

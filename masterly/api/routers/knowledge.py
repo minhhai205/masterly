@@ -32,7 +32,6 @@ _STATUS = {
     "unsupported": 415,
     "name_taken": 409,
     "folder_taken": 409,
-    "default_base": 409,
     "needs_reprocess": 409,
     "not_failed": 409,
 }
@@ -161,14 +160,6 @@ async def delete_base(base_id: str):
     for document in gone:
         queue.cancel(document.id)
     return {"deleted": True}
-
-
-@router.put("/{base_id}/default")
-async def set_default(base_id: str):
-    base = await _store().set_default(base_id)
-    if base is None:
-        raise HTTPException(status_code=404, detail="Knowledge base not found")
-    return _base_out(base, _current_model())
 
 
 @router.post("/{base_id}/reprocess")

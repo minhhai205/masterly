@@ -1,7 +1,7 @@
 """The knowledge bases a conversation searches.
 
 A conversation keeps the bases the learner chose (``sessions.preferences``);
-a new one starts with the workspace's default base. A learning path's
+a new one searches none until the learner chooses. A learning path's
 conversation searches the bases chosen as the path's sources, some of them for
 one document only. For a turn they become a
 ``ChatKnowledge``: the bases the tools may search, and an inventory of their
@@ -165,13 +165,13 @@ def chosen_ids(preferences: dict[str, Any] | None) -> list[str] | None:
 async def resolve_bases(
     store: KnowledgeStore, workspace_id: str | None, wanted: list[str] | None
 ) -> list[BaseRecord]:
-    """The workspace's bases among *wanted*, in its order; its default base when *wanted* is None."""
+    """The workspace's bases among *wanted*, in its order."""
+    if not wanted:
+        return []
     try:
         bases = await store.list_bases(workspace_id)
     except LookupError:
         return []
-    if wanted is None:
-        return [base for base in bases if base.is_default][:1]
     keep = set(wanted)
     return [base for base in bases if base.id in keep][:MAX_BASES]
 

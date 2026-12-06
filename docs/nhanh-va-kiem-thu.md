@@ -185,7 +185,7 @@ Nhánh `feat/F07-documents` (vào `dev` qua #150):
 
 | Nhánh con | Nội dung |
 |---|---|
-| `--library` (#144) | Kho, kho mặc định, thư mục, tải lên, đọc chữ, cắt đoạn, embedding, thử lại, xóa, xử lý lại khi đổi mô hình embedding |
+| `--library` (#144) | Kho, thư mục, tải lên, đọc chữ, cắt đoạn, embedding, thử lại, xóa, xử lý lại khi đổi mô hình embedding |
 | `--library-ui` (#145) | Trang Tài liệu: danh sách kho, chi tiết kho, cây thư mục, xem trước, tải về, cài đặt kho |
 | `--images` (#146) | Mô tả hình trong tài liệu, chép chữ trang PDF scan và tệp ảnh bằng mô hình chat của nhóm |
 | `--chat-search` (#147) | Chọn kho ở chat, gia sư tìm trong kho, nguồn có trang, hình kèm khi tìm trúng |
@@ -194,7 +194,7 @@ Nhánh `feat/F07-documents` (vào `dev` qua #150):
 
 Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 
-1. Mở "Tài liệu" ở thanh bên → có sẵn kho "Tài liệu của tôi" đánh dấu mặc định.
+1. Tài khoản mới mở "Tài liệu" ở thanh bên → báo chưa có kho nào, có nút tạo kho.
 2. Tạo kho mới bằng một tên → mở ngay kho đó; tạo kho trùng tên → báo tên đã có.
 3. Thẻ "Thêm tài liệu", chọn PDF, Word, Markdown và một tệp sai loại → tệp sai loại hiện lý do, không gửi; các tệp còn lại hiện tiến độ rồi sẵn sàng.
 4. Chọn cả một thư mục có thư mục con → cấu trúc thư mục giữ nguyên trong kho.
@@ -204,8 +204,8 @@ Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 8. Tải lên PDF scan, tệp Word có hình, ảnh PNG → cả ba sẵn sàng; hỏi gia sư về chữ trong ảnh thì tìm ra.
 9. Mô hình chat của nhóm không đọc được ảnh → tài liệu có chữ vẫn sẵn sàng, dưới tên có dòng nhắc ảnh bị bỏ qua.
 10. Đổi mô hình embedding ở trang Mô hình → kho báo cần xử lý lại; bấm xử lý lại → tài liệu xử lý lại rồi sẵn sàng.
-11. Kho mặc định: nút xóa bị khóa; đặt kho khác làm mặc định → kho cũ xóa được, xóa hỏi lại kèm số tài liệu.
-12. Cuộc trò chuyện mới → ô chọn kho cạnh nút đính kèm có sẵn kho mặc định; hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
+11. Xóa kho → hỏi lại kèm số tài liệu rồi kho mất khỏi danh sách.
+12. Cuộc trò chuyện mới → ô chọn kho cạnh nút đính kèm chưa chọn kho nào; chọn một kho rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
 13. Bấm một nguồn tài liệu → mở trang Tài liệu đúng tài liệu, PDF ở đúng trang.
 14. Bỏ chọn kho, tải lại trang → lựa chọn được giữ; không chọn kho nào thì gia sư không tìm trong tài liệu.
 15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.

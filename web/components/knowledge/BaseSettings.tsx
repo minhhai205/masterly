@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RefreshCw, Star, Trash2 } from "lucide-react";
+import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -10,7 +10,6 @@ import {
   documentsRoute,
   embeddingModelName,
   KnowledgeRefused,
-  setDefaultBase,
   type KnowledgeBase,
 } from "@/features/knowledge/api";
 import { formatDate } from "@/lib/datetime";
@@ -26,7 +25,7 @@ interface BaseSettingsProps {
   onChanged: () => Promise<void>;
 }
 
-/** What the base is, and making it the default, processing it again or deleting it. */
+/** What the base is, and processing it again or deleting it. */
 export function BaseSettings({
   base,
   embeddingReady,
@@ -72,31 +71,6 @@ export function BaseSettings({
       </section>
 
       <Card
-        title={t("Default knowledge base")}
-        description={t("The default knowledge base is chosen in advance when you start a conversation.")}
-      >
-        {base.is_default ? (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2.5 py-1 text-[12px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-            <Star className="h-3 w-3" fill="currentColor" />
-            {t("Currently default")}
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void run(async () => {
-              await setDefaultBase(base.id);
-              await onChanged();
-            })}
-            disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-[12px] font-medium hover:bg-[var(--muted)] disabled:opacity-50"
-          >
-            <Star className="h-3 w-3" />
-            {t("Make default")}
-          </button>
-        )}
-      </Card>
-
-      <Card
         title={t("Process again")}
         description={t(
           "Read and index every document again with the group's embedding model. Needed after the model changes.",
@@ -116,11 +90,7 @@ export function BaseSettings({
 
       <Card
         title={t("Delete knowledge base")}
-        description={
-          base.is_default
-            ? t("The default knowledge base cannot be deleted. Make another one the default first.")
-            : t("Deletes the knowledge base with all its documents. This cannot be undone.")
-        }
+        description={t("Deletes the knowledge base with all its documents. This cannot be undone.")}
         danger
       >
         {confirming ? (
@@ -153,7 +123,7 @@ export function BaseSettings({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            disabled={base.is_default || busy}
+            disabled={busy}
             className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-[12px] font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           >
             <Trash2 className="h-3 w-3" />

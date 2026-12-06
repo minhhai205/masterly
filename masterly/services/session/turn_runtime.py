@@ -384,8 +384,7 @@ class TurnRuntime:
     ) -> list[str] | None:
         """The knowledge bases the conversation searches, remembered for its next questions.
 
-        One it never chose searches the workspace's default base; bases since
-        deleted drop out. A learning path's conversation keeps none (None).
+        One it never chose searches none; bases since deleted drop out. A learning path's conversation keeps none (None).
         """
         if session.get("path_id"):
             return None

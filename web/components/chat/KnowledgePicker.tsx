@@ -13,11 +13,10 @@ export const MAX_KNOWLEDGE_BASES = 5;
 const BUTTON =
   "flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)]";
 
-/** The bases a conversation searches: what it chose, else the default one. */
+/** The bases a conversation searches: those it chose that still exist. */
 export function searchedBases(value: string[] | undefined, bases: KnowledgeBase[]): string[] {
   const known = new Set(bases.map((base) => base.id));
-  if (value === undefined) return bases.filter((base) => base.is_default).map((base) => base.id);
-  return value.filter((id) => known.has(id));
+  return (value ?? []).filter((id) => known.has(id));
 }
 
 /**
@@ -28,7 +27,7 @@ export function KnowledgePicker({
   value,
   onChange,
 }: {
-  /** Undefined until the conversation chooses: its default base is on. */
+  /** Undefined until the conversation chooses: none is on. */
   value: string[] | undefined;
   onChange: (bases: string[]) => void;
 }) {
@@ -133,11 +132,6 @@ export function KnowledgePicker({
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate">{base.name}</span>
-                      {base.is_default && (
-                        <span className="shrink-0 rounded-full bg-[var(--muted)] px-1.5 py-px text-[10px] font-medium text-[var(--muted-foreground)]">
-                          {t("Default")}
-                        </span>
-                      )}
                     </span>
                     <span className="block truncate text-xs text-[var(--muted-foreground)]">
                       {base.needs_reprocess

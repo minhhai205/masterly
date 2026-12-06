@@ -236,7 +236,6 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 | id | uuid, PK | |
 | workspace_id | uuid, FK `workspaces` | |
 | name | text | |
-| is_default | bool | Kho mặc định của không gian học; mỗi không gian đúng một kho, không xóa được |
 | embedding_model | text | Mô hình embedding đã dùng cho các đoạn của kho; khác mô hình của nhóm thì phải xử lý lại |
 | folders | jsonb | Danh sách đường dẫn thư mục, để thư mục trống vẫn hiện |
 | created_at | timestamptz | |
@@ -376,6 +375,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | 0002 | F04 | `turns`: thêm trạng thái `queued`, `waiting_input`; thêm `capability`, `failure_code`, `retryable`; mỗi cuộc trò chuyện một lượt chưa xong |
 | 0003 | F07 | `knowledge_bases`: thêm `is_default` (mỗi không gian một kho mặc định), `folders`; `documents`: thêm `stage`, `progress`, `pages`, `updated_at`, tên tệp không trùng trong một thư mục; `chunks`: thêm `term_count` |
 | 0004 | F07 | Thêm `document_images`; `documents`: thêm `notes` |
+| 0005 | F07 | `knowledge_bases`: bỏ `is_default`; các kho từng là mặc định giữ lại như kho thường |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|

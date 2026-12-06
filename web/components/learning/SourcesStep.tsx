@@ -284,6 +284,8 @@ function KnowledgePanel({
         {state === "loading" ? t("Loading…") : t("The list could not be loaded.")}
       </p>
     );
+  if (bases.length === 0)
+    return <p className="text-sm text-[var(--muted-foreground)]">{t("No knowledge bases available")}</p>;
   return (
     <div className="space-y-3">
       <ul className="max-h-[300px] space-y-1.5 overflow-y-auto overscroll-contain pr-1">
@@ -322,11 +324,6 @@ function KnowledgePanel({
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm">{base.name}</span>
-                      {base.is_default && (
-                        <span className="shrink-0 rounded-full bg-[var(--muted)] px-1.5 py-px text-[10px] font-medium text-[var(--muted-foreground)]">
-                          {t("Default")}
-                        </span>
-                      )}
                     </span>
                     <span className="block truncate text-xs text-[var(--muted-foreground)]">
                       {base.needs_reprocess

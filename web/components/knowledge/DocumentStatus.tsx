@@ -35,7 +35,6 @@ const NOTES: Record<string, string> = {
 const REFUSALS: Record<string, string> = {
   bad_folder: "That folder name cannot be used.",
   bad_name: "Enter a name of at most 100 characters.",
-  default_base: "The default knowledge base cannot be deleted.",
   embedding_not_set: "No embedding model is set for your group.",
   empty: "The file is empty.",
   folder_taken: "A folder with this name is already there.",

@@ -266,19 +266,10 @@ class KnowledgeBase(Base):
     """A learner's collection of documents in one workspace."""
 
     __tablename__ = "knowledge_bases"
-    __table_args__ = (
-        Index(
-            "uq_knowledge_bases_workspace_default",
-            "workspace_id",
-            unique=True,
-            postgresql_where=text("is_default"),
-        ),
-    )
 
     id: Mapped[uuid.UUID] = _id()
     workspace_id: Mapped[uuid.UUID] = _fk("workspaces.id")
     name: Mapped[str] = mapped_column(Text)
-    is_default: Mapped[bool] = mapped_column(server_default=text("false"))
     # The embedding model its chunks were embedded with; "" before the first.
     embedding_model: Mapped[str] = mapped_column(Text, server_default="")
     # Folder paths ("a", "a/b"), kept so that an empty folder still shows.

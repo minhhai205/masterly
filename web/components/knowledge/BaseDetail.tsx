@@ -9,7 +9,6 @@ import {
   Loader2,
   RefreshCw,
   Settings as SettingsIcon,
-  Star,
   Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -135,12 +134,6 @@ export function BaseDetail({
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-[19px] font-semibold tracking-tight">{base.name}</h1>
-          {base.is_default && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-              <Star className="h-3 w-3" fill="currentColor" />
-              {t("Default")}
-            </span>
-          )}
           <BaseBadge base={base} />
         </div>
         <p className="mt-1 text-[12px] text-[var(--muted-foreground)]">

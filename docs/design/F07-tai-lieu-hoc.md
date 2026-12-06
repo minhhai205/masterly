@@ -47,13 +47,10 @@ Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 | Kho của lượt | Các kho một lượt được tìm: kho chọn ở cuộc trò chuyện, hoặc kho làm nguồn của lộ trình kèm tài liệu được chọn; lập bản kê cho lời dẫn |
 | Router kho tài liệu | Các thao tác của người học; mỗi từ chối có mã lỗi để trang dịch |
 
-## 3. Kho và kho mặc định
+## 3. Kho
 
-- Kho thuộc một không gian học. Mỗi không gian có sẵn một kho mặc định, tạo lần đầu người học
-  mở danh sách kho, tên theo ngôn ngữ của tài khoản ("Tài liệu của tôi"). Có sẵn kho thì người
-  học tải tài liệu lên được ngay, không phải tạo kho trước.
-- Kho mặc định không xóa được; người học đặt kho khác làm mặc định thì kho cũ xóa được. Mỗi
-  không gian luôn đúng một kho mặc định.
+- Kho thuộc một không gian học, do người học tự tạo; không gian mới chưa có kho nào. Không có
+  kho mặc định: gia sư chỉ tìm trong kho người học đã chọn, nên không có kho nào được chọn hộ.
 - Tên kho không trùng trong một không gian (không phân biệt hoa thường).
 - Xóa kho xóa mọi tài liệu, đoạn và tệp gốc của kho, và dừng các tài liệu đang xử lý.
 
@@ -185,13 +182,12 @@ Chọn kho:
 
 - Ô chọn kho nằm ở khung soạn tin, cạnh nút đính kèm, chọn được nhiều kho hoặc không kho nào.
   Tối đa năm kho: mỗi kho gia sư tìm riêng và bản kê trong lời dẫn dài thêm theo số kho. Cuộc
-  trò chuyện mới có sẵn kho mặc định của không gian học, nên người học tải tài liệu lên rồi hỏi
-  ngay được, không phải nhớ bật.
+  trò chuyện mới chưa chọn kho nào.
 - Mỗi kho trong ô chọn ghi số tài liệu sẵn sàng, hoặc "Cần xử lý lại", "Chưa có tài liệu", để
   người học biết kho nào gia sư thật sự tìm được; cuối ô có lối sang trang Tài liệu.
 - Lựa chọn lưu theo cuộc trò chuyện và giữ cho các câu hỏi sau, như mô hình đã chọn: kho là
   phạm vi của cả cuộc trò chuyện, không phải thứ đính kèm cho một câu hỏi.
-- Cuộc trò chuyện chưa từng chọn thì dùng kho mặc định. Kho bị xóa thì tự rời khỏi lựa chọn;
+- Cuộc trò chuyện chưa từng chọn thì không tìm trong kho nào. Kho bị xóa thì tự rời khỏi lựa chọn;
   kho của tài khoản khác không bao giờ được nhận.
 - Cuộc trò chuyện của lộ trình không có ô này: nó tìm trong các kho chọn làm nguồn của lộ
   trình (mục 10).
@@ -272,9 +268,8 @@ Trong cuộc trò chuyện của lộ trình:
 
 ## 11. Trang Tài liệu
 
-Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, kho mặc định có dấu sao,
-số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
-kho. Tạo kho chỉ cần tên, tạo xong mở ngay kho đó để thêm tài liệu. Nhóm chưa có mô hình
+Mục "Tài liệu" ở thanh bên mở danh sách kho của không gian học: tên, số tài liệu, số đang xử lý hay lỗi, và kho cần xử lý lại. Có ô tìm theo tên khi nhiều hơn sáu
+kho. Chưa có kho nào thì trang nói vậy, kèm nút tạo kho. Tạo kho chỉ cần tên, tạo xong mở ngay kho đó để thêm tài liệu. Nhóm chưa có mô hình
 embedding thì trang báo trước, để người học biết vì sao tài liệu chưa dùng được.
 
 Một kho có ba thẻ:
@@ -283,7 +278,7 @@ Một kho có ba thẻ:
 |---|---|
 | Tệp | Cây thư mục và tài liệu bên trái, bản xem trước bên phải |
 | Thêm tài liệu | Chọn hoặc kéo thả tệp, hoặc chọn cả thư mục; chọn thư mục đích; tải lên |
-| Cài đặt | Tổng quan (số tài liệu, mô hình embedding, số thư mục, ngày tạo); đặt làm mặc định; xử lý lại; xóa kho |
+| Cài đặt | Tổng quan (số tài liệu, mô hình embedding, số thư mục, ngày tạo); xử lý lại; xóa kho |
 
 - Mỗi tài liệu hiện trạng thái của riêng nó: đang chờ, đang đọc, đang đọc ảnh, đang chia đoạn,
   đang lập chỉ mục kèm phần trăm, hoặc lỗi kèm lý do bằng lời và nút thử lại. Tài liệu sẵn sàng
@@ -308,8 +303,7 @@ Một kho có ba thẻ:
   được.
 - Đổi mô hình embedding: đầu trang kho báo gia sư chưa tìm được trong kho cho đến khi xử lý lại,
   kèm nút xử lý lại ngay đó.
-- Nút xóa của kho mặc định bị khóa; trang nói phải đặt kho khác làm mặc định trước. Xóa
-  kho cần xác nhận, nói rõ số tài liệu sẽ mất.
+- Xóa kho cần xác nhận, nói rõ số tài liệu sẽ mất.
 - Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
   xóa trên mỗi dòng luôn hiện vì không có di chuột.
 
@@ -317,8 +311,7 @@ Một kho có ba thẻ:
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
-- Kiểm thử kho lưu: mỗi không gian một kho mặc định kể cả khi mở cùng lúc; tạo, đặt mặc định,
-  xóa kho; tài khoản khác không thấy gì; thay tệp trùng tên; chuyển tài liệu, thư mục; thử lại.
+- Kiểm thử kho lưu: không gian mới chưa có kho; tạo, xếp theo tên, xóa kho; tài khoản khác không thấy gì; thay tệp trùng tên; chuyển tài liệu, thư mục; thử lại.
 - Kiểm thử xử lý (mô hình embedding giả): tài liệu sẵn sàng với đoạn nhớ trang; các lỗi có mã;
   tài liệu bị xóa giữa chừng; xử lý lại với mô hình mới.
 - Kiểm thử API: tải lên nhiều tệp kèm tệp bị từ chối, xem trước, tải về, thử lại, xóa, thư mục,
@@ -327,8 +320,8 @@ Một kho có ba thẻ:
   giây, 46–110 đoạn, mỗi đoạn có trang.
 - Thử trên trình duyệt với mô hình embedding giả: tạo kho, tải lên ba tệp kèm hai tệp bị bỏ qua,
   tiến độ rồi sẵn sàng; xem trước PDF, văn bản, Markdown; tạo thư mục lồng nhau, chuyển tài liệu
-  và thư mục qua menu; tệp hỏng báo lỗi, thử lại, xóa; đổi mô hình embedding rồi xử lý lại; đặt
-  mặc định, xóa kho; nền sáng, nền tối, tiếng Anh, màn hình điện thoại. Kéo thả chưa thử được tự
+  và thư mục qua menu; tệp hỏng báo lỗi, thử lại, xóa; đổi mô hình embedding rồi xử lý lại;
+  xóa kho; nền sáng, nền tối, tiếng Anh, màn hình điện thoại. Kéo thả chưa thử được tự
   động.
 - Kiểm thử lấy ảnh: hình PDF lấy một lần, bỏ biểu tượng nhỏ và ảnh lặp; trang có ảnh không chữ vẽ
   thành trang scan, trang trắng thì không; giới hạn trang scan được đếm; hình Word theo thứ tự
@@ -346,9 +339,9 @@ Một kho có ba thẻ:
 - Kiểm thử công cụ: đoạn đánh số kèm trang, số cũ được giữ; tên kho sai thì nêu các kho đã chọn;
   ảnh chỉ gửi cho mô hình đọc được ảnh, tối đa hai; liệt kê và lọc tài liệu; bản kê trong lời
   dẫn; ảnh chèn sau lô kết quả công cụ mà không vào lịch sử.
-- Kiểm thử lượt chat: cuộc mới dùng kho mặc định; chọn kho thì nhớ cho câu sau; kho của tài khoản
+- Kiểm thử lượt chat: cuộc mới không tìm trong kho nào; chọn kho thì nhớ cho câu sau; kho của tài khoản
   khác bị bỏ; không chọn kho thì không có công cụ; kho bị xóa tự rời.
-- Thử trên trình duyệt với mô hình giả: ô chọn kho có sẵn kho mặc định; gia sư tìm, bước tìm và
+- Thử trên trình duyệt với mô hình giả: chọn kho trong ô chọn; gia sư tìm, bước tìm và
   nguồn hiện tên tệp, trang; bấm nguồn mở đúng PDF ở đúng trang; bỏ chọn kho được nhớ sau khi
   tải lại; nền tối, tiếng Anh, điện thoại. Chưa thử với mô hình thật (gia sư có tự tìm và dẫn
   số đúng chỗ không), chưa thử gửi hình cho mô hình đọc được ảnh.

@@ -69,13 +69,12 @@ def test_upload_process_preview_and_delete(app, needs_db, embedding):
     with TestClient(app) as client:
         _login(client, owner.email, "owner-pass")
         listed = client.get(URL).json()
-        assert listed["embedding_ready"] and len(listed["bases"]) == 1
-        default = listed["bases"][0]
-        assert default["is_default"] and not default["needs_reprocess"]
+        assert listed["embedding_ready"] and listed["bases"] == []
 
         made = client.post(URL, json={"name": "Giải tích"})
         assert made.status_code == 201
         base_id = made.json()["id"]
+        assert not client.get(URL).json()["bases"][0]["needs_reprocess"]
         assert client.post(URL, json={"name": "giải tích"}).json()["detail"] == "name_taken"
 
         sent = client.post(
@@ -118,16 +117,15 @@ def test_upload_process_preview_and_delete(app, needs_db, embedding):
         folders = client.post(f"{URL}/{base_id}/folders/move", json={"path": "Chương 2", "into": "Chương 1"})
         assert folders.json()["folders"] == ["Chương 1", "Chương 1/Chương 2"]
 
-        assert client.put(f"{URL}/{base_id}/default").json()["is_default"]
-        assert client.delete(f"{URL}/{base_id}").json()["detail"] == "default_base"
-        assert client.delete(f"{URL}/{default['id']}").json() == {"deleted": True}
+        assert client.delete(f"{URL}/{base_id}").json() == {"deleted": True}
+        assert client.get(URL).json()["bases"] == []
 
 
 def test_a_picked_folder_keeps_its_structure(app, needs_db, embedding):
     owner = new_owner()
     with TestClient(app) as client:
         _login(client, owner.email, "owner-pass")
-        base_id = client.get(URL).json()["bases"][0]["id"]
+        base_id = client.post(URL, json={"name": "Giải tích"}).json()["id"]
         sent = client.post(
             f"{URL}/{base_id}/documents",
             data={"folder": "Môn", "paths": ["Bài 1/a.txt", "b.txt"]},
@@ -141,7 +139,7 @@ def test_a_changed_embedding_model_asks_for_reprocessing(app, needs_db, embeddin
     owner = new_owner()
     with TestClient(app) as client:
         _login(client, owner.email, "owner-pass")
-        base_id = client.get(URL).json()["bases"][0]["id"]
+        base_id = client.post(URL, json={"name": "Giải tích"}).json()["id"]
         files = [("files", ("a.txt", b"some text", "text/plain"))]
         client.post(f"{URL}/{base_id}/documents", files=files)
         _settled(client, base_id)
@@ -192,7 +190,7 @@ def test_an_image_is_read_by_the_chat_model_and_shown_in_the_page(
     owner = new_owner()
     with TestClient(app) as client:
         _login(client, owner.email, "owner-pass")
-        base_id = client.get(URL).json()["bases"][0]["id"]
+        base_id = client.post(URL, json={"name": "Giải tích"}).json()["id"]
         sent = client.post(
             f"{URL}/{base_id}/documents",
             files=[("files", ("so-do.png", picture(300, 200, fmt="PNG"), "image/png"))],
