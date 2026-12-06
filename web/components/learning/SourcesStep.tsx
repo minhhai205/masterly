@@ -7,12 +7,14 @@ import {
   ChevronDown,
   FileText,
   Library,
+  NotebookPen,
   Upload,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { PendingAttachments } from "@/components/chat/Attachments";
+import { NotePicker } from "@/components/notes/NotePicker";
 import { DOCUMENT_FILES } from "@/features/chat/attachments";
 import type { PendingAttachment } from "@/features/chat/useAttachments";
 import {
@@ -24,8 +26,8 @@ import {
 } from "@/features/knowledge/api";
 import type { SourceChoice } from "@/features/learning/api";
 
-type Tab = "files" | "knowledge";
-const TABS: Tab[] = ["files", "knowledge"];
+type Tab = "files" | "knowledge" | "notes";
+const TABS: Tab[] = ["files", "knowledge", "notes"];
 
 /** A knowledge base chosen whole, or one document in it; keyed by `knowledgeKey`. */
 export type KnowledgeChoice = SourceChoice & { kind: "knowledge_base" };
@@ -41,6 +43,9 @@ interface SourcesStepProps {
   onRemoveFile: (key: string) => void;
   knowledge: Map<string, KnowledgeChoice>;
   onToggleKnowledge: (choice: KnowledgeChoice) => void;
+  /** The notes chosen: their names by id. */
+  notes: Map<string, string>;
+  onToggleNote: (id: string, name: string) => void;
   /** Whether one more source can be chosen. */
   room: boolean;
   limit: number;
@@ -71,9 +76,15 @@ export function SourcesStep(props: SourcesStepProps) {
       icon: Library,
       count: props.knowledge.size,
     },
+    {
+      key: "notes",
+      label: t("Notes"),
+      icon: NotebookPen,
+      count: props.notes.size,
+    },
   ];
   const [tab, setTab] = useState<Tab>("files");
-  const chosen = props.files.length + props.knowledge.size;
+  const chosen = props.files.length + props.knowledge.size + props.notes.size;
 
   return (
     <div className="space-y-4">
@@ -135,6 +146,14 @@ export function SourcesStep(props: SourcesStepProps) {
       >
         {tab === "files" ? (
           <FilesPanel {...props} />
+        ) : tab === "notes" ? (
+          <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+            <NotePicker
+              chosen={(id) => props.notes.has(id)}
+              full={!props.room}
+              onToggle={(note, name) => props.onToggleNote(note.id, name)}
+            />
+          </div>
         ) : (
           <KnowledgePanel
             chosen={props.knowledge}

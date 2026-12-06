@@ -959,5 +959,7 @@
   "Stopped editing your note": "Đã dừng sửa ghi chú",
   "You were writing in that part, so the tutor's change was not kept.": "Bạn đang viết ở đoạn đó nên bản sửa của gia sư không được giữ.",
   "{{count}} line selected · {{name}}": "{{count}} dòng được chọn · {{name}}",
-  "{{count}} lines selected · {{name}}": "{{count}} dòng được chọn · {{name}}"
+  "{{count}} lines selected · {{name}}": "{{count}} dòng được chọn · {{name}}",
+  "The note is empty.": "Ghi chép đang trống.",
+  "The note no longer exists.": "Ghi chép không còn nữa."
 }

@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { flushNote } from "@/features/notes/useNoteText";
 import {
   AttachmentRefused,
+  attachNote,
   discardAttachment,
   MAX_ATTACHMENTS,
   uploadFile,
@@ -18,6 +20,8 @@ export interface PendingAttachment {
   state: "uploading" | "ready" | "failed";
   error?: string;
   attachment?: Attachment;
+  /** The note it is a copy of, when it is one. */
+  noteId?: string;
 }
 
 /** What is being attached, at most *limit* of them. */
@@ -40,13 +44,14 @@ export function useAttachments(limit = MAX_ATTACHMENTS) {
       name: string,
       kind: Attachment["kind"],
       send: (signal: AbortSignal) => Promise<Attachment>,
+      noteId?: string,
     ) => {
       const key = `a${(count.current += 1)}`;
       const abort = new AbortController();
       aborts.current.set(key, abort);
       const patch = (change: Partial<PendingAttachment>) =>
         setItems((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
-      setItems((list) => [...list, { key, name, kind, state: "uploading" }]);
+      setItems((list) => [...list, { key, name, kind, state: "uploading", noteId }]);
       send(abort.signal)
         .then((attachment) => {
           // Removed while on its way: nobody will send it any more.
@@ -75,6 +80,26 @@ export function useAttachments(limit = MAX_ATTACHMENTS) {
           uploadFile(file, signal),
         );
       }
+    },
+    [add, limit],
+  );
+
+  /** A copy of note *id* as it is now, what is typed in it saved first. */
+  const addNote = useCallback(
+    (id: string, name: string) => {
+      if (current.current.length >= limit) {
+        setFull(true);
+        return;
+      }
+      add(
+        name,
+        "document",
+        async (signal) => {
+          await flushNote(id);
+          return attachNote(id, signal);
+        },
+        id,
+      );
     },
     [add, limit],
   );
@@ -116,5 +141,5 @@ export function useAttachments(limit = MAX_ATTACHMENTS) {
     );
   }, []);
 
-  return { items, full, addFiles, remove, discardAll, clear, restore };
+  return { items, full, addFiles, addNote, remove, discardAll, clear, restore };
 }
