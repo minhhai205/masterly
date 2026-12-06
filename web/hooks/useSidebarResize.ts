@@ -9,23 +9,33 @@ import {
 } from "react";
 import { browserStorage } from "@/shared/storage";
 
-const WIDTH_KEY = "masterly.sidebar.width";
-const MIN_WIDTH = 220;
-const MAX_WIDTH = 480;
-const DEFAULT_WIDTH = 220;
-
-function clampWidth(width: number, max: number) {
-  return Math.round(Math.max(MIN_WIDTH, Math.min(max, width)));
+/** A side panel's bounds and where its width is kept. */
+export interface PanelWidth {
+  key: string;
+  min: number;
+  max: number;
+  initial: number;
 }
 
+const SIDEBAR: PanelWidth = {
+  key: "masterly.sidebar.width",
+  min: 220,
+  max: 480,
+  initial: 220,
+};
+
 /**
- * The sidebar's width, dragged at its edge and kept in the browser.
+ * A side panel's width (the app sidebar unless *panel* says otherwise),
+ * dragged at its edge and kept in the browser.
  *
  * Arrow keys move the edge too (Shift for larger steps), Home and End go to
  * the narrowest and widest, and a double click goes back to the default. At
  * most 45% of the window, so the page keeps room.
  */
-export function useSidebarResize(disabled: boolean) {
+export function useSidebarResize(disabled: boolean, panel: PanelWidth = SIDEBAR) {
+  const { key: WIDTH_KEY, min: MIN_WIDTH, max: MAX_WIDTH, initial: DEFAULT_WIDTH } = panel;
+  const clampWidth = (next: number, max: number) =>
+    Math.round(Math.max(MIN_WIDTH, Math.min(max, next)));
   const [preferredWidth, setPreferredWidth] = useState(DEFAULT_WIDTH);
   const [max, setMax] = useState(MAX_WIDTH);
   const [resizing, setResizing] = useState(false);
@@ -53,6 +63,8 @@ export function useSidebarResize(disabled: boolean) {
     updateBounds();
     window.addEventListener("resize", updateBounds);
     return () => window.removeEventListener("resize", updateBounds);
+    // A panel's bounds are fixed for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
