@@ -267,8 +267,12 @@ AI hỏi lại:
 1. Mô hình chỉ hỏi khi có điều thật sự do người học quyết định và làm câu trả lời khác
    hẳn; mọi điều cần hỏi gộp vào một thẻ.
 2. Thẻ hiện dần khi mô hình viết và chưa bấm được. Viết xong, lượt sang `waiting_input`.
-3. Người học bấm lựa chọn (một hoặc nhiều), tự viết, trả lời bằng ô nhập, hoặc để AI tự
-   quyết. Tải lại trang hay mở ở nơi khác vẫn trả lời được.
+3. Thẻ hiện từng câu một; nhiều câu thì có hàng nút số ở trên (câu đã trả lời có dấu ✓) và
+   nút "Câu trước", "Câu tiếp". Lựa chọn là danh sách đánh số, bấm hoặc gõ phím số để chọn
+   (một hoặc nhiều); dòng cuối "Ý khác…" mở ô tự viết. Chọn xong một câu chỉ nhận một ý thì
+   thẻ sang câu chưa trả lời. "Bỏ qua" bỏ câu đang xem; ở câu cuối thì gửi luôn, câu chưa trả
+   lời gửi là bỏ qua. Người học cũng có thể trả lời bằng ô nhập. Tải lại trang hay mở ở nơi
+   khác vẫn trả lời được.
 4. Backend kiểm tra lại tài khoản, nhận câu trả lời đầu tiên, đưa lượt về `running`. Câu
    trả lời thành kết quả của công cụ và mô hình viết tiếp trong cùng câu trả lời.
 5. Câu trả lời gửi lần hai, hoặc cho lượt đã dừng, bị từ chối và người học được báo.
@@ -415,8 +419,11 @@ Xem lại và lưu trữ:
   thử lại được, và AI hỏi lại từ đầu.
 - **Chỉ nhận câu trả lời đầu tiên.** Cùng một thẻ có thể mở ở hai nơi; nhận cả hai thì
   mô hình đọc hai ý trái nhau.
-- **Thẻ luôn có chỗ tự viết và nút để AI tự quyết.** Lựa chọn do mô hình đoán trước, có
-  thể không có ý của người học, và người học không bắt buộc phải trả lời.
+- **Thẻ có chỗ tự viết và nút bỏ qua từng câu.** Lựa chọn do mô hình đoán trước, có thể
+  không có ý của người học, và người học không bắt buộc phải trả lời câu nào.
+- **Mỗi lần một câu, lựa chọn là danh sách đánh số.** Xếp mọi câu và ô lựa chọn liền nhau
+  trông như một tờ đơn phải điền; một câu với vài dòng đánh số thì đọc như một câu hỏi, và
+  số trên mỗi dòng là phím để chọn.
 
 ### 6.6. Đính kèm
 
