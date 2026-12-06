@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 
 import { useModalDialog } from "@/hooks/useModalDialog";
@@ -17,6 +17,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   returnFocusRef,
+  children,
 }: {
   title: string;
   description: string;
@@ -28,6 +29,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
+  /** Shown above the description, such as what is about to go. */
+  children?: ReactNode;
 }) {
   const dialogRef = useModalDialog(onClose, busy, returnFocusRef);
   return (
@@ -55,6 +58,7 @@ export function ConfirmDialog({
             <h2 id="confirm-dialog-title" className="text-base font-semibold">
               {title}
             </h2>
+            {children}
             <p id="confirm-dialog-description" className="mt-1.5 text-sm leading-6 text-[var(--muted-foreground)]">
               {description}
             </p>
