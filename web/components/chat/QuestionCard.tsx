@@ -12,19 +12,6 @@ const MAX_ANSWER = 2000;
 const SHELL =
   "my-3 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_14px_rgba(0,0,0,0.04)]";
 
-/** Bring the rest of a card that is partly in view into view, its top at most at the top. */
-function showWhole(card: HTMLElement) {
-  const scroller = card.closest("[data-chat-scroller]");
-  if (!scroller) return;
-  const view = scroller.getBoundingClientRect();
-  const box = card.getBoundingClientRect();
-  if (box.top < view.top || box.top >= view.bottom || box.bottom <= view.bottom) return;
-  scroller.scrollBy({
-    top: Math.min(box.bottom - view.bottom, box.top - view.top),
-    behavior: "smooth",
-  });
-}
-
 /** The card while it waits for the learner. */
 export interface CardActions {
   sending: boolean;
@@ -171,12 +158,6 @@ function OpenCard({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [locked, active, pick]);
 
-  const shell = useRef<HTMLDivElement>(null);
-  const open = Boolean(actions) && !writing;
-  useEffect(() => {
-    if (open && shell.current) showWhole(shell.current);
-  }, [open]);
-
   const refused = Boolean(actions?.refused);
   const status = writing
     ? t("Writing the question…")
@@ -187,7 +168,7 @@ function OpenCard({
         : null;
 
   return (
-    <div ref={shell} className={`${SHELL} px-3.5 py-3`}>
+    <div className={`${SHELL} px-3.5 py-3`}>
       {(card.intro || total === 0) && (
         <div className="text-[12.5px] leading-snug text-[var(--muted-foreground)]">
           {card.intro || t("Please answer to continue.")}
