@@ -47,14 +47,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { ConfirmDialog } from "@/components/learning/ConfirmDialog";
 import { listBases, type KnowledgeBase } from "@/features/knowledge/api";
 import { autoMark, editSelection, editWholeNote } from "@/features/notes/ai";
-import {
-  announceNotesChanged,
-  downloadMarkdown,
-  getNote,
-  NoteRefused,
-  updateNote,
-  type Note,
-} from "@/features/notes/api";
+import { downloadMarkdown, NoteRefused, type Note } from "@/features/notes/api";
 import {
   clampPanelRatio,
   countWords,
@@ -65,6 +58,7 @@ import {
   saveSplitRatio,
   saveSyncScroll,
 } from "@/features/notes/editor-state";
+import { undoKeys, useNoteText } from "@/features/notes/useNoteText";
 import Tooltip from "@/shared/ui/Tooltip";
 import { SelectionPopover, WholeNoteDialog, type EditTrace, type SelectionRequest } from "./NoteAi";
 
@@ -77,10 +71,6 @@ interface Selected {
 }
 
 const POPOVER_WIDTH = 360;
-
-const AUTOSAVE_MS = 1500;
-const UNDO_GROUP_MS = 400;
-const UNDO_LIMIT = 50;
 
 type ToolbarItem =
   | { id: string; icon: LucideIcon; title: string; snippet?: string }
@@ -120,7 +110,7 @@ const TOOLBAR: ToolbarItem[] = [
 interface NoteEditorProps {
   noteId: string;
   /** The note as saved, after each save or rename. */
-  onSaved: (note: Note) => void;
+  onSaved?: (note: Note) => void;
   /** The note is gone: deleted elsewhere. */
   onGone: () => void;
 }
@@ -128,17 +118,11 @@ interface NoteEditorProps {
 /** One note: Markdown on the left, its preview on the right; saved as it is typed. */
 export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   const { t } = useTranslation();
-  const [note, setNote] = useState<Note | null>(null);
-  const [markdown, setMarkdown] = useState("");
-  const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [savedText, setSavedText] = useState("");
+  const text = useNoteText(noteId, { onSaved, onGone });
+  const { note, markdown, loadError, error, setError, saving } = text;
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
   const [editorCollapsed, setEditorCollapsed] = useState(false);
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
   const [ratio, setRatio] = useState(0.5);
@@ -163,14 +147,6 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
-  // Saving reads these: the latest typed text, what the server holds, its revision.
-  const markdownRef = useRef("");
-  const savedRef = useRef("");
-  const revisionRef = useRef(0);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const savingRef = useRef<Promise<void> | null>(null);
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingUndoRef = useRef<string | null>(null);
   const scrollSourceRef = useRef<"editor" | "preview" | null>(null);
   const scrollReleaseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorYCacheRef = useRef<{ signature: string; ys: Map<number, number> } | null>(null);
@@ -179,215 +155,26 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   const showEditor = !editorCollapsed;
   const showPreview = !previewCollapsed;
 
-  // --- loading and saving ---------------------------------------------------
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const loaded = await getNote(noteId);
-        if (cancelled) return;
-        const content = loaded.content ?? "";
-        markdownRef.current = content;
-        savedRef.current = content;
-        revisionRef.current = loaded.revision;
-        setSavedText(content);
-        setNote(loaded);
-        setMarkdown(content);
-        setUndoStack([]);
-        setRedoStack([]);
-        setLoadError("");
-      } catch (exc) {
-        if (cancelled) return;
-        if (exc instanceof NoteRefused && exc.code === "not_found") onGone();
-        else setLoadError(t("Could not open this note."));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [noteId, onGone, t]);
-
-  /** Send what is typed and not yet saved; *closing* lets it finish as the page goes. */
-  const save = useCallback(
-    async (closing = false) => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      await savingRef.current;
-      const content = markdownRef.current;
-      if (content === savedRef.current) return;
-      const work = (async () => {
-        if (!closing) setSaving(true);
-        try {
-          const saved = await updateNote(noteId, { content, revision: revisionRef.current }, closing);
-          savedRef.current = content;
-          revisionRef.current = saved.revision;
-          if (closing) return;
-          setSavedText(content);
-          setNote(saved);
-          setError("");
-          onSaved(saved);
-          announceNotesChanged();
-        } catch (exc) {
-          if (closing) return;
-          if (exc instanceof NoteRefused && exc.code === "changed") {
-            // Written elsewhere meanwhile: show that version rather than overwrite it.
-            const fresh = await getNote(noteId).catch(() => null);
-            if (fresh) {
-              const text = fresh.content ?? "";
-              markdownRef.current = text;
-              savedRef.current = text;
-              revisionRef.current = fresh.revision;
-              setSavedText(text);
-              setNote(fresh);
-              setMarkdown(text);
-              onSaved(fresh);
-            }
-            setError(t("This note was changed elsewhere; its latest version is shown."));
-          } else if (exc instanceof NoteRefused && exc.code === "not_found") {
-            onGone();
-          } else {
-            setError(
-              exc instanceof NoteRefused && exc.code === "too_long"
-                ? t("This note is too long to save.")
-                : t("Could not save the note. It will be tried again as you type."),
-            );
-          }
-        } finally {
-          if (!closing) setSaving(false);
-        }
-      })();
-      savingRef.current = work;
-      await work;
-      if (savingRef.current === work) savingRef.current = null;
-    },
-    [noteId, onGone, onSaved, t],
-  );
-
-  // Save a moment after typing stops.
-  useEffect(() => {
-    if (!note || markdown === savedRef.current) return;
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => void save(), AUTOSAVE_MS);
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, [markdown, note, save]);
-
-  // Leaving the note, or closing the page, saves what is left at once.
-  useEffect(() => {
-    const onHide = () => void save(true);
-    window.addEventListener("pagehide", onHide);
-    return () => {
-      window.removeEventListener("pagehide", onHide);
-      void save(true);
-    };
-  }, [save]);
-
   // --- title ------------------------------------------------------------------
 
-  const commitTitle = async () => {
+  const commitTitle = () => {
     setEditingTitle(false);
-    const next = titleDraft.trim();
-    if (!note || next === note.title) return;
-    try {
-      const saved = await updateNote(noteId, { title: next });
-      revisionRef.current = saved.revision;
-      setNote(saved);
-      setError("");
-      onSaved(saved);
-      announceNotesChanged();
-    } catch (exc) {
-      setError(
-        exc instanceof NoteRefused && exc.code === "title_too_long"
-          ? t("The name is too long.")
-          : t("Could not rename the note."),
-      );
-    }
+    void text.rename(titleDraft);
   };
 
   // --- typing and undo --------------------------------------------------------
 
-  const setContent = (value: string) => {
-    markdownRef.current = value;
-    setMarkdown(value);
-  };
-
-  const pushUndo = useCallback((previous: string) => {
-    setUndoStack((stack) => [...stack.slice(-UNDO_LIMIT), previous]);
-    setRedoStack([]);
-  }, []);
-
-  const commitPendingUndo = () => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = null;
-    const snapshot = pendingUndoRef.current;
-    pendingUndoRef.current = null;
-    if (snapshot !== null && snapshot !== markdownRef.current) pushUndo(snapshot);
-  };
-
-  const onType = (value: string) => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    if (pendingUndoRef.current === null) pendingUndoRef.current = markdownRef.current;
-    const snapshot = pendingUndoRef.current;
-    undoTimerRef.current = setTimeout(() => {
-      pendingUndoRef.current = null;
-      undoTimerRef.current = null;
-      if (snapshot !== value) pushUndo(snapshot);
-    }, UNDO_GROUP_MS);
-    setContent(value);
-  };
-
-  const undo = () => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = null;
-    const pending = pendingUndoRef.current;
-    pendingUndoRef.current = null;
-    if (pending !== null && pending !== markdownRef.current) {
-      setRedoStack((stack) => [...stack, markdownRef.current]);
-      setContent(pending);
-      return;
-    }
-    const previous = undoStack[undoStack.length - 1];
-    if (previous === undefined) return;
-    setRedoStack((stack) => [...stack, markdownRef.current]);
-    setUndoStack((stack) => stack.slice(0, -1));
-    setContent(previous);
-  };
-
-  const redo = () => {
-    const next = redoStack[redoStack.length - 1];
-    if (next === undefined) return;
-    setUndoStack((stack) => [...stack, markdownRef.current]);
-    setRedoStack((stack) => stack.slice(0, -1));
-    setContent(next);
-  };
-
-  const onEditorKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if ((key === "z" && event.shiftKey) || key === "y") {
-      event.preventDefault();
-      redo();
-    } else if (key === "z") {
-      event.preventDefault();
-      undo();
-    }
-  };
+  const onEditorKey = (event: KeyboardEvent<HTMLTextAreaElement>) => undoKeys(event, text);
 
   const insertSnippet = (snippet: string) => {
-    commitPendingUndo();
-    const current = markdownRef.current;
-    pushUndo(current);
+    const current = text.current();
     const textarea = textareaRef.current;
     if (!textarea) {
-      setContent(`${current}\n${snippet}`);
+      text.replace(`${current}\n${snippet}`);
       return;
     }
     const { selectionStart: start, selectionEnd: end } = textarea;
-    setContent(`${current.slice(0, start)}${snippet}${current.slice(end)}`);
+    text.replace(`${current.slice(0, start)}${snippet}${current.slice(end)}`);
     requestAnimationFrame(() => {
       textarea.focus();
       textarea.setSelectionRange(start + snippet.length, start + snippet.length);
@@ -396,10 +183,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
 
   const clear = () => {
     setConfirmClear(false);
-    if (!markdownRef.current) return;
-    commitPendingUndo();
-    pushUndo(markdownRef.current);
-    setContent("");
+    if (text.current()) text.replace("");
   };
 
   // --- split pane -------------------------------------------------------------
@@ -680,13 +464,11 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
 
   /** Put *replacement* where the AI read from, unless the note changed meanwhile. */
   const applyAi = (snapshot: string, next: string, done: string): boolean => {
-    if (markdownRef.current !== snapshot) {
+    if (text.current() !== snapshot) {
       setError(t("The note changed while the AI was editing. Select the text again and retry."));
       return false;
     }
-    commitPendingUndo();
-    pushUndo(snapshot);
-    setContent(next);
+    text.replace(next);
     setError("");
     setStatus(done);
     return true;
@@ -751,7 +533,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
       setError(t("Enter an instruction first."));
       return;
     }
-    const snapshot = markdownRef.current;
+    const snapshot = text.current();
     setAiBusy(true);
     setError("");
     setStatus("");
@@ -774,7 +556,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
   };
 
   const runMark = async () => {
-    const snapshot = markdownRef.current;
+    const snapshot = text.current();
     if (!snapshot.trim()) {
       setError(t("Write something before marking key ideas."));
       return;
@@ -876,7 +658,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
               <Loader2 size={10} className="animate-spin" />
               {t("Saving…")}
             </span>
-          ) : markdown === savedText ? (
+          ) : text.saved ? (
             <span className="hidden shrink-0 text-[10px] text-[var(--muted-foreground)]/60 sm:inline">{t("Saved")}</span>
           ) : null}
         </div>
@@ -927,7 +709,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
                 type="button"
                 aria-label={t(item.title)}
                 onClick={() =>
-                  item.id === "undo" ? undo() : item.id === "redo" ? redo() : insertSnippet(item.snippet ?? "")
+                  item.id === "undo" ? text.undo() : item.id === "redo" ? text.redo() : insertSnippet(item.snippet ?? "")
                 }
                 className="shrink-0 rounded-md p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/55 hover:text-[var(--foreground)] active:scale-[0.97]"
               >
@@ -983,7 +765,7 @@ export function NoteEditor({ noteId, onSaved, onGone }: NoteEditorProps) {
             <textarea
               ref={textareaRef}
               value={markdown}
-              onChange={(event) => onType(event.target.value)}
+              onChange={(event) => text.type(event.target.value)}
               onKeyDown={onEditorKey}
               onSelect={updateSelection}
               onMouseUp={updateSelection}

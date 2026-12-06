@@ -11,7 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NEW, useChat } from "@/features/chat/ChatProvider";
@@ -29,6 +29,7 @@ import { useAttachments } from "@/features/chat/useAttachments";
 import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { useChatAutoScroll } from "@/hooks/useChatAutoScroll";
+import { ChatNotes, useNotesOpen } from "@/components/notes/ChatNotes";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
@@ -80,6 +81,7 @@ export function ChatView({
   const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
   const content = useRef<HTMLDivElement>(null);
+  const [notesOpen, setNotesOpen] = useNotesOpen();
 
   useEffect(() => {
     if (sessionId) open(sessionId);
@@ -370,6 +372,34 @@ export function ChatView({
     </div>
   );
 
+  // The note beside the conversation, and the button that opens it.
+  const realId = sessionId ?? createdId;
+  const withNotes = (screen: ReactNode) => (
+    <div className="flex h-full min-h-0">
+      <div className="relative min-w-0 flex-1">
+        {screen}
+        {!notesOpen && (
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            className="absolute right-3 top-3 z-10 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12.5px] font-medium text-[var(--muted-foreground)] shadow-sm transition-colors hover:text-[var(--foreground)]"
+          >
+            <NotebookPen size={14} strokeWidth={1.8} />
+            {t("Note")}
+          </button>
+        )}
+      </div>
+      {notesOpen && (
+        <ChatNotes
+          sessionId={realId}
+          noteId={conversation?.noteId ?? null}
+          onOpen={(noteId) => chat.setNote(id, noteId)}
+          onClose={() => setNotesOpen(false)}
+        />
+      )}
+    </div>
+  );
+
   if (load === "not_found" || load === "error") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -396,7 +426,7 @@ export function ChatView({
   }
 
   if (!sessionId && path.length === 0) {
-    return (
+    return withNotes(
       <div className="flex h-full flex-col items-center justify-center px-4 pb-[12vh] sm:px-6">
         <div className="w-full max-w-2xl">
           {empty ?? (
@@ -406,7 +436,7 @@ export function ChatView({
           )}
           {composer}
         </div>
-      </div>
+      </div>,
     );
   }
 
@@ -437,7 +467,7 @@ export function ChatView({
       />
     );
 
-  return (
+  return withNotes(
     <QuestionCardsContext.Provider value={questionCards}>
       <div className="flex h-full flex-col">
         <div className="relative min-h-0 flex-1">
@@ -482,6 +512,6 @@ export function ChatView({
         </div>
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
       </div>
-    </QuestionCardsContext.Provider>
+    </QuestionCardsContext.Provider>,
   );
 }

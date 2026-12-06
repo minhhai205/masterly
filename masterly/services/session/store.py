@@ -22,6 +22,7 @@ import uuid
 from sqlalchemy import Select, and_, delete, exists, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from masterly.db import get_session_factory
 from masterly.db.models import LearningPath, Message, Session, Turn, TurnEvent, Workspace
@@ -456,9 +457,12 @@ class ChatStore:
         )
 
     async def update_session_preferences(
-        self, session_id: str, preferences: dict[str, Any]
+        self, session_id: str, preferences: dict[str, Any], *, touch: bool = True
     ) -> bool:
-        """Merge ``preferences`` into the stored ones; the workspace is not one of them."""
+        """Merge ``preferences`` into the stored ones; the workspace is not one of them.
+
+        ``touch=False`` leaves the conversation where it is in the history.
+        """
         incoming = {k: v for k, v in (preferences or {}).items() if k != "workspace_id"}
         async with self._db() as db:
             sid = await self._session_id(db, session_id)
@@ -467,7 +471,11 @@ class ChatStore:
             session = await db.get(Session, sid, with_for_update=True)
             assert session is not None
             session.preferences = {**(session.preferences or {}), **incoming}
-            session.updated_at = _now()
+            if touch:
+                session.updated_at = _now()
+            else:
+                # Written back as it was, so the column's own update time stays out.
+                flag_modified(session, "updated_at")
         return True
 
     async def archive_session(self, session_id: str) -> bool:

@@ -21,6 +21,12 @@ from masterly.services.session.store import ActiveTurnConflict, get_session_stor
 router = APIRouter()
 
 
+class OpenNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_id: str | None = Field(default=None, max_length=64)
+
+
 class RenameSession(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -188,6 +194,21 @@ async def rename_session(session_id: str, body: RenameSession):
     if not await store.update_session_title(session_id, title):
         raise HTTPException(status_code=404, detail="Session not found")
     return {"title": title}
+
+
+@router.put("/{session_id}/note")
+async def remember_note(session_id: str, body: OpenNote):
+    """The note last opened beside the conversation, opened again with it."""
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.store import NoteStore
+
+    if body.note_id and await NoteStore(get_current_user().id).get(body.note_id) is None:
+        raise HTTPException(status_code=404, detail="Note not found")
+    if not await get_session_store().update_session_preferences(
+        session_id, {"note_id": body.note_id}, touch=False
+    ):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"note_id": body.note_id}
 
 
 @router.delete("/{session_id}")

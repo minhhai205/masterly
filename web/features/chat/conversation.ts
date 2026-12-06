@@ -68,6 +68,8 @@ export interface Conversation {
   pathId?: string | null;
   /** On a path: what the conversation is doing (outline, study, review). */
   learningMode?: string;
+  /** The note open beside it, opened again with it. */
+  noteId?: string | null;
 }
 
 const ROOT = "root";

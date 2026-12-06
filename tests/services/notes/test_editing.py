@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from masterly.db.engine import dispose_engine
 from masterly.services.notes import editing
 from masterly.services.notes.editing import readable_marks, selection_prompt, strip_fence
 from tests.conftest import new_owner
@@ -30,6 +31,18 @@ def test_the_prompt_asks_for_the_mode_or_the_instruction_in_the_text_language():
     assert "User request: thêm ví dụ" in asked and "ngữ cảnh" in asked
 
 
+def run(work):
+    """Run one async step on its own loop, with a fresh app engine."""
+
+    async def main():
+        try:
+            return await work
+        finally:
+            await dispose_engine()
+
+    return asyncio.run(main())
+
+
 def test_no_reference_comes_from_a_base_that_is_missing_or_not_the_learners(needs_db, monkeypatch):
     from pathlib import Path
 
@@ -44,12 +57,12 @@ def test_no_reference_comes_from_a_base_that_is_missing_or_not_the_learners(need
         group_id=str(owner.group_id),
         scope=UserScope(kind="user", user_id=str(owner.id), root=Path("/tmp/masterly-notes")),
     )
-    assert asyncio.run(editing.gather_context(user, "knowledge", "q", None)) == ""
+    assert run(editing.gather_context(user, "knowledge", "q", None)) == ""
     missing = "00000000-0000-0000-0000-000000000000"
-    assert asyncio.run(editing.gather_context(user, "knowledge", "q", missing)) == ""
+    assert run(editing.gather_context(user, "knowledge", "q", missing)) == ""
 
     class Off:
         provider = "none"
 
     monkeypatch.setattr(editing, "resolve_search_runtime_config", lambda: Off())
-    assert asyncio.run(editing.gather_context(user, "web", "q", None)) == ""
+    assert run(editing.gather_context(user, "web", "q", None)) == ""
