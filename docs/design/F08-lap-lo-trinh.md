@@ -15,7 +15,7 @@ Web (Next.js)
    ▼
 Backend (FastAPI)
    ├─ Router lộ trình: danh sách, tạo kèm nguồn, mở, đổi tên, xóa
-   ├─ Kho đính kèm (F04): tệp tải lên, bản sao cuộc trò chuyện cũ, mục lục tệp dài
+   ├─ Kho đính kèm (F04): tệp tải lên, mục lục tệp dài
    ├─ Bộ chạy lượt: cuộc trò chuyện của lộ trình do gia sư trả lời;
    │     nguồn của lộ trình đứng đầu bảng đính kèm của mỗi lượt;
    │     mỗi lộ trình một lượt tại một thời điểm
@@ -39,7 +39,7 @@ PostgreSQL: learning_paths, sessions (path_id, preferences.learning_mode), turns
 | Thành phần | Loại | Việc |
 |---|---|---|
 | Router lộ trình | API | Danh sách, tạo từ mục tiêu và nguồn, mở, đổi tên, xóa (kèm các cuộc trò chuyện và nguồn chỉ lộ trình dùng) |
-| Nguồn của lộ trình | Dịch vụ | Tệp tải lên và bản sao cuộc trò chuyện cũ, giữ trong kho đính kèm; mỗi lượt của gia sư có chúng ở đầu bảng đính kèm, đọc bằng công cụ đọc đính kèm. Kho tài liệu chọn làm nguồn thì gia sư tìm trong kho (F07) |
+| Nguồn của lộ trình | Dịch vụ | Tệp tải lên, giữ trong kho đính kèm; mỗi lượt của gia sư có chúng ở đầu bảng đính kèm, đọc bằng công cụ đọc đính kèm. Kho tài liệu chọn làm nguồn thì gia sư tìm trong kho (F07) |
 | Đặt tên lộ trình | Dịch vụ | Một lời gọi ngắn tới mô hình cho việc nền; lỗi hay quá 8 giây thì lấy vế đầu của mục tiêu |
 | Kho lộ trình | Dịch vụ | Đọc, ghi trạng thái lộ trình trong một giao dịch có khóa dòng; chỉ trong không gian học của tài khoản |
 | Luật lộ trình | Lõi | Điểm đã nắm vững chưa, bước tiếp theo, tóm tắt dàn ý kèm trạng thái từng điểm |
@@ -62,7 +62,7 @@ còn lại nằm trong `state`:
 | `name` | Tên hiển thị; trống thì lấy tên phần đầu tiên, rồi vế đầu của mục tiêu |
 | `emoji` | Biểu tượng của lộ trình |
 | `learner_profile` | Đã biết gì, muốn tới đâu, thời gian có, cách học ưa thích, ghi chú; trống nghĩa là chưa hỏi |
-| `sources` | Nguồn của lộ trình theo thứ tự chọn: mục tiêu (luôn đứng đầu), tệp tải lên, kho tài liệu (cả kho hay một tài liệu trong kho), cuộc trò chuyện cũ; mỗi nguồn có mã, tên và mã đính kèm hay mã kho chứa nội dung. Chừa sẵn ghi chép |
+| `sources` | Nguồn của lộ trình theo thứ tự chọn: mục tiêu (luôn đứng đầu), tệp tải lên, kho tài liệu (cả kho hay một tài liệu trong kho); mỗi nguồn có mã, tên và mã đính kèm hay mã kho chứa nội dung. Chừa sẵn ghi chép |
 | `modules` | Các phần theo thứ tự; mỗi phần có tên, câu "học xong làm được gì" và các điểm kiến thức |
 | `mastery_levels` | Độ chính xác có trọng số theo thời gian của mỗi điểm đã được hỏi |
 | `qualitative_mastery` | Điểm kiểm bằng tự giải thích: đạt hay chưa |
@@ -219,11 +219,12 @@ Nguồn:
 - **Nguồn của lộ trình là đính kèm có sẵn từ đầu.** Cách đọc, mục lục tệp dài và cách báo
   phần chưa đọc dùng chung với F04, nên gia sư đọc tài liệu đúng như chat đọc tệp đính kèm.
   Gia sư đọc phần cần cho từng quyết định, không đọc hết trước.
-- **Cuộc trò chuyện cũ được sao chép lúc tạo,** như khi đính kèm vào câu hỏi: dàn ý dựng từ
-  những gì người học đã thấy, không đổi theo khi cuộc trò chuyện đó được hỏi tiếp.
-- **Tệp tải lên khi tạo và bản sao cuộc trò chuyện thuộc riêng lộ trình,** nên xóa lộ trình
-  thì xóa theo; để lại thì chúng thành dữ liệu không ai thấy và không ai dọn. Cuộc trò chuyện
-  gốc không bị đụng. Kho và tài liệu chọn từ kho (F07) ở lại kho.
+- **Không lập lộ trình từ cuộc trò chuyện cũ.** Người học chọn bỏ: tài liệu của lộ trình là
+  tệp và kho tài liệu. Lộ trình tạo từ trước có bản sao cuộc trò chuyện thì vẫn đọc được bản
+  sao đó, hiện như một tệp.
+- **Tệp tải lên khi tạo thuộc riêng lộ trình,** nên xóa lộ trình thì xóa theo; để lại thì
+  chúng thành dữ liệu không ai thấy và không ai dọn. Kho và tài liệu chọn từ kho (F07) ở lại
+  kho.
 - **Xóa lộ trình xóa luôn các cuộc trò chuyện của nó,** cùng tệp đính kèm chỉ chúng dùng.
   Chúng là buổi lập dàn ý, học, ôn của chính lộ trình đó; để lại thì thành những cuộc trò
   chuyện lẻ không gắn với gì. Hộp xác nhận nói số cuộc trò chuyện sẽ mất. Đang có cuộc được
@@ -256,7 +257,7 @@ Giao diện:
 |---|---|
 | Thanh bên | Mục "Lộ trình"; trong "Cuộc trò chuyện", mỗi lộ trình có cuộc trò chuyện là một nhóm (biểu tượng, tên dẫn tới trang lộ trình, nút thu gọn được nhớ lại), hiện 5 cuộc rồi "Xem thêm"; dưới các nhóm là cuộc trò chuyện thường |
 | Danh sách lộ trình | Thẻ từng lộ trình: hình lộ trình (dấu hoàn thành khi xong), tên, mục tiêu, vòng tiến độ, lần đổi gần nhất, số phần, số điểm đã nắm vững trên tổng, số cuộc trò chuyện; nút "Lộ trình mới"; màn trống mời tạo lộ trình đầu tiên |
-| Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được), thẻ "Kho tài liệu" (F07: cả kho hay mở kho chọn từng tài liệu) và thẻ "Cuộc trò chuyện" (tìm, đánh dấu nhiều cuộc), số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
+| Tạo lộ trình | Hộp thoại hai bước. Mục tiêu: mục tiêu (tối đa 2.000 ký tự) và biểu tượng. Tài liệu: thẻ "Tệp" (tải lên hay kéo thả, mỗi tệp hiện lúc đang đọc, lỗi kèm lý do, bỏ được), thẻ "Kho tài liệu" (F07: cả kho hay mở kho chọn từng tài liệu); số đã chọn, tối đa 16; nút "Lập dàn ý cùng gia sư" chờ tệp đọc xong. Đóng hộp thoại thì tệp đã tải bị bỏ. Tạo xong chuyển thẳng vào cuộc trò chuyện mới của lộ trình và tự gửi câu mở đầu "Hãy dùng tài liệu tôi đã chọn và cùng tôi lập dàn ý cho mục tiêu này." |
 | Cuộc trò chuyện của lộ trình | Đầu màn: nút về trang lộ trình, biểu tượng, tên, nhãn chế độ (F09). Giữa: trò chuyện như F04; ở chế độ Lập dàn ý, đầu cột tin nhắn có ô ghi "Chưa dạy gì ở đây — chế độ này thống nhất bạn sẽ học những gì.", cuộn theo tin nhắn; các bước của gia sư hiện thành dòng (đã đọc lộ trình, đã ghi lại điều bạn kể, đã dựng dàn ý, đã sửa một phần dàn ý). Bên trái (màn rộng từ 1280 px): đầu cột là chữ "Dàn ý" nhỏ, số điểm đã nắm vững trên tổng và nút thu gọn; dưới là dàn ý với trạng thái từng điểm, tên phần và tên điểm hiện đủ (xuống dòng, không cắt), điểm đang học tô nền, cập nhật sau mỗi câu trả lời, thu gọn thành một dải hẹp và nhớ lại lần sau; màn hẹp hơn nhường chỗ cho trò chuyện |
 | Trang lộ trình | Tên (đổi tên ngay tại chỗ; để trống là dùng tên gia sư đặt), mục tiêu, tối đa 5 nguồn (bấm nguồn là kho thì mở kho đó), tiến độ; "Tiếp theo" với điểm kế tiếp và lý do (F11); chưa có dàn ý thì nút "Lập dàn ý cùng gia sư" (mở cuộc trò chuyện gần nhất, chưa có thì mở cuộc mới và tự gửi câu mở đầu), có rồi thì nút học tiếp (F09); dàn ý mỗi phần một thẻ với câu "học xong làm được gì", mỗi điểm một dòng có trạng thái và nhãn "Tiếp theo", bấm điểm mở chi tiết kèm loại điểm, xem dạng Bảng (F11); kế hoạch ôn dưới dàn ý (F10); "Về bạn" (hồ sơ, chỉ xem); các cuộc trò chuyện của lộ trình, kèm câu cuối và nút mở cuộc mới; nút học lại từ đầu (F11) và xóa lộ trình ở đầu trang, cả hai hỏi lại, xóa thì nêu số cuộc trò chuyện bị xóa theo. Màn rộng vừa một màn hình, dàn ý cuộn bên trong; điện thoại thì nút học tiếp nằm cố định ở đáy |
 | Lộ trình đang bận | Câu hỏi bị từ chối trả lại ô nhập, kèm báo "Một cuộc trò chuyện khác của lộ trình này đang được trả lời" và liên kết mở cuộc trò chuyện đó |

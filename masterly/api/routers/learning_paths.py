@@ -24,8 +24,7 @@ from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETEN
 from masterly.learning.edits import rename
 from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.learning.naming import provisional_name, suggest_path_name
-from masterly.services.attachments import AttachmentError, AttachmentRecord, get_attachment_store
-from masterly.services.attachments.conversation import ConversationNotFound, copy_conversation
+from masterly.services.attachments import AttachmentRecord, get_attachment_store
 from masterly.services.learning_paths import (
     PathAnswering,
     PathNotFound,
@@ -38,17 +37,17 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Kept by the path alone: an upload made for it, a copy of a conversation.
+# Kept by the path alone: an upload made for it, or a copy of a conversation.
 _OWN_KINDS = (TopicSourceKind.FILE, TopicSourceKind.CHAT)
 
 
 class SourceChoice(BaseModel):
-    """A file uploaded for the path (its attachment id), a past conversation, or
-    a knowledge base (its id), whole or one ``document`` in it."""
+    """A file uploaded for the path (its attachment id), or a knowledge base
+    (its id), whole or one ``document`` in it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["file", "chat", "knowledge_base"]
+    kind: Literal["file", "knowledge_base"]
     id: str = Field(min_length=1, max_length=64)
     document: str = Field(default="", max_length=64)
 
@@ -118,57 +117,40 @@ async def list_paths():
 
 
 async def _kept_sources(choices: list[SourceChoice]) -> list[TopicSource]:
-    """The path's sources in the order chosen; a conversation is copied as it reads now.
+    """The path's sources in the order chosen.
 
     A knowledge base is kept by reference: the tutor searches it as it is then.
     A document of a base also chosen whole adds nothing. Refuses with 422 and a
-    code in ``detail``, leaving no copy behind.
+    code in ``detail``.
     """
     store = get_attachment_store()
     sources: list[TopicSource] = []
-    copies: list[AttachmentRecord] = []
     whole = {choice.id for choice in choices if choice.kind == "knowledge_base" and not choice.document}
-    try:
-        for choice in choices:
-            if choice.kind == "knowledge_base":
-                if choice.document and choice.id in whole:
-                    continue
-                source = await _knowledge_source(choice)
-            elif choice.kind == "file":
-                record = await store.get(choice.id)
-                if record is None:
-                    raise HTTPException(status_code=422, detail="attachment_not_found")
-                if record.kind != "document":
-                    raise HTTPException(status_code=422, detail="not_a_document")
-                source = _attachment_source(record)
-            else:
-                try:
-                    record = await copy_conversation(choice.id)
-                except ConversationNotFound as exc:
-                    raise HTTPException(status_code=422, detail="conversation_not_found") from exc
-                except AttachmentError as exc:
-                    raise HTTPException(status_code=422, detail=exc.code) from exc
-                copies.append(record)
-                source = _attachment_source(record)
-            key = (source.kind, source.source_id, source.metadata.get("document_id"))
-            if all((item.kind, item.source_id, item.metadata.get("document_id")) != key for item in sources):
-                source.position = len(sources) + 1
-                sources.append(source)
-    except Exception:
-        for copy in copies:
-            await store.delete(copy)
-        raise
+    for choice in choices:
+        if choice.kind == "knowledge_base":
+            if choice.document and choice.id in whole:
+                continue
+            source = await _knowledge_source(choice)
+        else:
+            record = await store.get(choice.id)
+            if record is None:
+                raise HTTPException(status_code=422, detail="attachment_not_found")
+            if record.kind != "document":
+                raise HTTPException(status_code=422, detail="not_a_document")
+            source = _attachment_source(record)
+        key = (source.kind, source.source_id, source.metadata.get("document_id"))
+        if all((item.kind, item.source_id, item.metadata.get("document_id")) != key for item in sources):
+            source.position = len(sources) + 1
+            sources.append(source)
     return sources
 
 
 def _attachment_source(record: AttachmentRecord) -> TopicSource:
-    chat = record.kind == "conversation"
     return TopicSource(
         id=f"source_{uuid.uuid4().hex}",
-        kind=TopicSourceKind.CHAT if chat else TopicSourceKind.FILE,
+        kind=TopicSourceKind.FILE,
         source_id=record.id,
         label=record.name,
-        metadata={"session_id": record.session_id} if chat else {},
     )
 
 

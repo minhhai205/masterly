@@ -216,12 +216,9 @@ export async function getPoint(pathId: string, pointId: string): Promise<PointRe
   return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
 }
 
-/**
- * A file uploaded for the path, a past conversation (copied as it reads now),
- * or a knowledge base: whole, or one `document` in it.
- */
+/** A file uploaded for the path, or a knowledge base: whole, or one `document` in it. */
 export interface SourceChoice {
-  kind: "file" | "chat" | "knowledge_base";
+  kind: "file" | "knowledge_base";
   id: string;
   document?: string;
   /** Shown while choosing; not sent. */
