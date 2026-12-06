@@ -18,6 +18,7 @@ interface StoredMessage {
     orphaned_failed_turn?: { error: string; failure_code: string; retryable: boolean };
     mastery_answer?: { question_id: string; text: string };
     mastery_skip?: { question_id: string };
+    note_selection?: { note_id: string; name: string; lines: number };
   };
 }
 
@@ -77,6 +78,14 @@ function toMessage(stored: StoredMessage): ChatMessage {
     sources: stored.metadata?.sources ?? [],
     attachments: stored.attachments ?? [],
     model: stored.metadata?.model,
+    ...(stored.metadata?.note_selection
+      ? {
+          noteSelection: {
+            name: stored.metadata.note_selection.name,
+            lines: stored.metadata.note_selection.lines,
+          },
+        }
+      : {}),
   };
 }
 

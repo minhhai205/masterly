@@ -948,5 +948,16 @@
   "Open another note": "Mở ghi chép khác",
   "Open on the Notes page": "Mở ở trang Ghi chép",
   "Resize the note panel": "Kéo để đổi độ rộng ô ghi chú",
-  "Write": "Soạn"
+  "Write": "Soạn",
+  "Added to your note": "Đã ghi thêm vào ghi chú",
+  "Could not change your note": "Không sửa được ghi chú",
+  "Do not send the selected lines": "Bỏ các dòng đã chọn",
+  "Edited your note": "Đã sửa ghi chú",
+  "Editing your note…": "Đang sửa ghi chú…",
+  "Left your note as it is: you changed that part meanwhile": "Giữ nguyên ghi chú: bạn đã sửa đoạn đó trong lúc chờ",
+  "Rewrote your note": "Đã viết lại ghi chú",
+  "Stopped editing your note": "Đã dừng sửa ghi chú",
+  "You were writing in that part, so the tutor's change was not kept.": "Bạn đang viết ở đoạn đó nên bản sửa của gia sư không được giữ.",
+  "{{count}} line selected · {{name}}": "{{count}} dòng được chọn · {{name}}",
+  "{{count}} lines selected · {{name}}": "{{count}} dòng được chọn · {{name}}"
 }

@@ -593,3 +593,49 @@ async def test_stop_turns_stops_only_the_named_turns_and_waits_for_them():
     assert not other.answering.cancelled()
     other.answering.cancel()
     await other.task
+
+
+def test_the_open_note_and_its_selection_reach_the_answer(scripted):
+    from masterly.services.notes.store import NoteStore
+
+    owner = new_owner()
+    stranger = new_owner()
+
+    async def answer(context):
+        yield _content("ok")
+        yield _done()
+
+    async def scenario(runtime, store):
+        note = await NoteStore(owner.id).create(content="# Giới hạn\n\nDòng hai.\nDòng ba.\n")
+        theirs = await NoteStore(stranger.id).create(content="bí mật")
+
+        async def ask(question="Q", **kwargs):
+            turn = await runtime.start_turn(question, **kwargs)
+            await _collect(runtime, turn["id"])
+            return turn["session_id"], scripted.seen[-1]
+
+        # No note: no note tool, no note in the prompt.
+        sid, context = await ask()
+        assert context.runtime.note is None and context.note_manifest == ""
+
+        selected = {"text": "Dòng hai.\nDòng ba.", "first_line": 3, "last_line": 4}
+        sid, context = await ask(note={"id": note.id, "selection": selected})
+        assert context.runtime.note.id == note.id
+        assert "Dòng hai." in context.note_manifest and "lines 3–4" in context.note_manifest
+        question = (await store.get_messages(sid))[0]
+        assert question["metadata"]["note_selection"] == {
+            "note_id": note.id,
+            "name": "Giới hạn",
+            "lines": 2,
+        }
+
+        # Open without a selection; asked again with it; another account's note is not read.
+        _, context = await ask(session_id=sid, note={"id": note.id})
+        assert context.runtime.note is not None and "selected" not in context.note_manifest
+        regenerated = await runtime.regenerate(sid, note={"id": note.id})
+        await _collect(runtime, regenerated["id"])
+        assert scripted.seen[-1].runtime.note.id == note.id
+        _, context = await ask(note={"id": theirs.id})
+        assert context.runtime.note is None and "bí mật" not in context.note_manifest
+
+    scripted(scenario, answer, account=owner)

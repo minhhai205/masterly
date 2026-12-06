@@ -26,8 +26,16 @@ export interface ChatMessage {
   attachments?: Attachment[];
   /** On a question: the question card it answered or declined. */
   card?: CardMessage;
+  /** On a question: the lines of the open note it was asked about. */
+  noteSelection?: NoteSelectionShown;
   /** On an answer: the model that wrote it. */
   model?: string;
+}
+
+/** The lines of a note a question was asked about. */
+export interface NoteSelectionShown {
+  name: string;
+  lines: number;
 }
 
 /** A message sent from a question card. */
@@ -162,12 +170,21 @@ export function addQuestion(
   id: number,
   attachments: Attachment[] = [],
   card?: CardMessage,
+  noteSelection?: NoteSelectionShown,
 ): Conversation {
   return {
     ...conversation,
     messages: [
       ...conversation.messages,
-      { id, role: "user", content, parentId, attachments, ...(card ? { card } : {}) },
+      {
+        id,
+        role: "user",
+        content,
+        parentId,
+        attachments,
+        ...(card ? { card } : {}),
+        ...(noteSelection ? { noteSelection } : {}),
+      },
     ],
     selected: { ...conversation.selected, [key(parentId)]: id },
   };

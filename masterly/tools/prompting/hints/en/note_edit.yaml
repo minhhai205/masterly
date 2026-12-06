@@ -1,0 +1,4 @@
+short_description: "Change the learner's open note: replace a passage, add at the end, or rewrite it."
+when_to_use: "The learner asks you to write, fix, shorten, expand, add or rewrite something in their note. Do not call it to answer a question about the note: answer in the conversation. With a selection, replace exactly the selected text unless they ask for more."
+input_format: "{\"action\": \"replace\", \"old_text\": \"copied exactly from the note\", \"text\": \"new Markdown\"} or {\"action\": \"append\", \"text\": \"...\"} or {\"action\": \"rewrite\", \"text\": \"the whole note\"}"
+guideline: "Keep the note's language and Markdown style. After a change, say in one short line what you changed; do not repeat the whole text. When the tool says the learner changed that part meanwhile, do not try again: tell them and give the new text in your answer."

@@ -8,6 +8,7 @@ import {
   Library,
   ListTree,
   Loader2,
+  NotebookPen,
   TriangleAlert,
 } from "lucide-react";
 import type { TFunction } from "i18next";
@@ -123,6 +124,18 @@ function stepLabel(step: ToolStep, page: string, t: TFunction): string {
     const [running, done, failed, stopped] = tutor;
     return t({ running, done, failed, stopped }[step.state]);
   }
+  if (step.tool === "note_edit") {
+    if (step.state === "running") return t("Editing your note…");
+    if (step.state === "stopped") return t("Stopped editing your note");
+    if (step.state === "failed") {
+      return step.note?.status === "changed"
+        ? t("Left your note as it is: you changed that part meanwhile")
+        : t("Could not change your note");
+    }
+    if (step.note?.action === "append") return t("Added to your note");
+    if (step.note?.action === "rewrite") return t("Rewrote your note");
+    return t("Edited your note");
+  }
   if (step.tool === "read_attachment") {
     const name = step.attachment ?? "";
     if (step.state === "failed") return t("Could not read the attachment");
@@ -161,6 +174,7 @@ function StepRow({ step }: { step: ToolStep }) {
   const searching = step.tool === "web_search" || step.tool === "knowledge_search";
   const reading = !searching;
   const knowledge = step.tool.startsWith("knowledge_");
+  const noting = step.tool === "note_edit";
   const tutor = TUTOR_TOOLS.has(step.tool);
   const page = step.sources[0]?.title || siteOf(step.input);
   const label = stepLabel(step, page, t);
@@ -169,8 +183,10 @@ function StepRow({ step }: { step: ToolStep }) {
       ? Loader2
       : step.state === "failed"
         ? TriangleAlert
-        : tutor
-          ? ListTree
+        : noting
+          ? NotebookPen
+          : tutor
+            ? ListTree
           : knowledge
             ? Library
             : reading

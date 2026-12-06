@@ -141,6 +141,32 @@ export function downloadMarkdown(title: string, content: string, fallback: strin
   URL.revokeObjectURL(url);
 }
 
+/** The note open beside a conversation, sent with a question: the answer reads it. */
+export interface NoteRef {
+  id: string;
+  /** Lines selected in it, numbered from 1. */
+  selection?: { text: string; first_line: number; last_line: number };
+}
+
+/** A change the tutor made, or was refused, in the open note. */
+export interface NoteEdit {
+  id: string;
+  name: string;
+  action: "replace" | "append" | "rewrite";
+  status: "edited" | "changed" | "not_found" | "ambiguous" | "too_long" | "gone";
+  revision: number;
+  /** When it was made: what the tutor replaced, and with what. */
+  old_text?: string;
+  text?: string;
+}
+
+/** The tutor changed a note: an editor showing it takes the change in. */
+export const NOTE_EDITED = "masterly:note-edited";
+
+export function announceNoteEdited(edit: NoteEdit): void {
+  window.dispatchEvent(new CustomEvent<NoteEdit>(NOTE_EDITED, { detail: edit }));
+}
+
 /** Notes changed: open lists read them again. */
 export const NOTES_CHANGED = "masterly:notes-changed";
 
