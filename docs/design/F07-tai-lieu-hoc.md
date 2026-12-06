@@ -181,7 +181,7 @@ tìm ở kho nào, như với tìm web, rồi dẫn nguồn bằng số.
 Chọn kho:
 
 - Chọn kho ở mục "Kho tài liệu" trong bảng Tài nguyên của khung soạn tin: danh sách kho có ô
-  tìm, bấm để bật tắt từng kho, nút đặt lại bỏ hết. Mục chỉ hiện khi không gian học có kho.
+  tìm, bấm để bật tắt từng kho. Mục chỉ hiện khi không gian học có kho.
   Chọn được nhiều kho hoặc không kho nào; tối đa năm kho: mỗi kho gia sư tìm riêng và bản kê
   trong lời dẫn dài thêm theo số kho. Cuộc trò chuyện mới chưa chọn kho nào.
 - Kho đã chọn hiện thành chip có dấu ghim trên ô nhập, bỏ được ngay ở chip.

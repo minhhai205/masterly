@@ -23,8 +23,6 @@ export interface ComposerResourceItem {
   count: number;
   summary?: string;
   node: ReactNode;
-  onClear?: () => void;
-  resetLabel?: string;
 }
 
 /**
@@ -230,21 +228,7 @@ export function ComposerResources({
             </div>
             <div ref={bodyRef} className="min-h-0 overflow-y-auto overscroll-contain">
               {current ? (
-                <div key={current.key}>
-                  {current.onClear && (
-                    <div className="flex items-center justify-between gap-2 bg-[var(--muted)]/30 px-3 py-2 text-xs text-[var(--muted-foreground)]">
-                      <span>{current.summary}</span>
-                      <button
-                        type="button"
-                        onClick={current.onClear}
-                        className="rounded-md px-2 py-1 hover:bg-[var(--muted)]"
-                      >
-                        {current.resetLabel || t("Reset")}
-                      </button>
-                    </div>
-                  )}
-                  {current.node}
-                </div>
+                <div key={current.key}>{current.node}</div>
               ) : (
                 <>
                   <div className="flex items-center gap-2 px-3 py-2">

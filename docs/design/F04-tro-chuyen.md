@@ -466,7 +466,7 @@ Xem lại và lưu trữ:
 | Cuộc trò chuyện | Câu hỏi bên phải, câu trả lời bên trái; câu trả lời hiện dần đều và màn bám đáy theo chữ mới, kéo lên thì màn đứng yên; nút mũi tên đưa xuống cuối và bám tiếp |
 | Ô nhập | Enter để gửi, Shift+Enter xuống dòng, không gửi nhầm khi đang gõ dấu tiếng Việt; nút gửi thành nút dừng khi đang trả lời; AI đang hỏi thì gõ vào ô nhập là trả lời thẻ |
 | Chọn mô hình | Nút ở hàng dưới ô nhập, hiện biểu tượng nhà cung cấp và tên mô hình; mở ra các mô hình kèm nhà cung cấp, độ dài ngữ cảnh, nhãn mặc định; không tải được danh sách thì thành nút tải lại |
-| Tài nguyên | Nút "Tài nguyên" (biểu tượng, chữ hiện khi rê chuột hoặc mở) mở bảng có ô tìm loại tài nguyên; mục "Tài liệu tham khảo" gồm "Đính kèm tệp" và "Kho tài liệu" (mở bảng chọn kho có ô tìm, nút đặt lại); kéo thả hoặc dán tệp; trên ô nhập là chip từng mục: tệp ghi "Chỉ lượt này", lúc tải có vòng quay, lỗi kèm lý do; kho có dấu ghim vì giữ cho các câu sau; câu hỏi đã gửi hiện ảnh và tên tệp |
+| Tài nguyên | Nút "Tài nguyên" (biểu tượng, chữ hiện khi rê chuột hoặc mở) mở bảng có ô tìm loại tài nguyên; mục "Tài liệu tham khảo" gồm "Đính kèm tệp" và "Kho tài liệu" (mở bảng chọn kho có ô tìm); kéo thả hoặc dán tệp; trên ô nhập là chip từng mục: tệp ghi "Chỉ lượt này", lúc tải có vòng quay, lỗi kèm lý do; kho có dấu ghim vì giữ cho các câu sau; câu hỏi đã gửi hiện ảnh và tên tệp |
 | Câu hỏi | Sao chép, sửa rồi gửi lại, chuyển giữa các bản |
 | Câu trả lời | Sao chép, trả lời lại (câu cuối), chuyển giữa các bản; tên mô hình đã trả lời; báo khi đã bị dừng |
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
