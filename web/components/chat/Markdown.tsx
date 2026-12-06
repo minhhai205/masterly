@@ -180,3 +180,30 @@ export const Markdown = memo(function Markdown({
     </div>
   );
 });
+
+const WITHOUT_COPY: Components = {
+  ...COMPONENTS,
+  pre: ({ children }) => (
+    <pre className="my-4 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--secondary)] p-4 text-[13px] leading-relaxed">
+      {children}
+    </pre>
+  ),
+};
+
+/**
+ * Model text inside a control, such as an answer option: code blocks have no
+ * copy button, since a button cannot sit inside another.
+ */
+export const ControlMarkdown = memo(function ControlMarkdown({ text }: { text: string }) {
+  return (
+    <div className="min-w-0 break-words text-[15px] leading-7 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
+        components={WITHOUT_COPY}
+      >
+        {normalizeMath(text)}
+      </ReactMarkdown>
+    </div>
+  );
+});
