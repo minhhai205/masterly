@@ -950,5 +950,8 @@
   "{{count}} line selected · {{name}}": "{{count}} dòng được chọn · {{name}}",
   "{{count}} lines selected · {{name}}": "{{count}} dòng được chọn · {{name}}",
   "The note is empty.": "Ghi chép đang trống.",
-  "The note no longer exists.": "Ghi chép không còn nữa."
+  "The note no longer exists.": "Ghi chép không còn nữa.",
+  "Collapse the note list": "Thu gọn danh sách ghi chép",
+  "Expand the note list": "Mở danh sách ghi chép",
+  "Resize the note list": "Đổi độ rộng danh sách ghi chép"
 }
