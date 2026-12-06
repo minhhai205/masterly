@@ -75,8 +75,24 @@ Thư mục:
 - **Số phiên bản cho mỗi ghi chép.** Ghi chép được viết từ hai nơi (trang Ghi chép, ô ghi chú
   cạnh chat) và cả gia sư; số phiên bản cho biết ghi chép đã đổi từ lúc đọc mà không phải so
   cả nội dung.
+- **Trang Ghi chép là mục riêng ở thanh bên, cạnh Tài liệu.** Tài liệu là thứ người học đưa vào
+  cho gia sư tìm; ghi chép là thứ người học tự viết, nên tách hai chỗ cho khỏi lẫn.
+- **Gõ là tự lưu, không có nút Lưu hay bản nháp.** Lưu sau 1,5 giây ngừng gõ, và lưu ngay khi
+  rời ghi chép hoặc đóng trang; người học không phải nhớ bấm lưu, cũng không có hai bản khác nhau.
+- **Ghi chép đổi ở nơi khác thì hiện bản mới, không ghi đè.** Trình soạn gửi kèm phiên bản đã
+  đọc; bị từ chối thì tải bản mới nhất và báo một dòng.
 - **Tìm bằng so khớp chữ, không theo nghĩa.** Người học tìm lại ghi chép của mình theo chữ đã
   viết; ghi chép đổi liên tục khi gõ, tính embedding mỗi lần lưu là tốn mà không cần.
+
+## 6. Giao diện
+
+| Màn | Gồm |
+|---|---|
+| Thanh bên | Mục "Ghi chép" sau "Tài liệu" |
+| Trang Ghi chép, bên trái | Tên trang kèm số ghi chép; nút Thư mục mới, Ghi chép mới; ô tìm (kết quả hiện tên, thư mục, đoạn quanh chỗ khớp); cây thư mục và ghi chép. Rê chuột lên thư mục: ghi chép mới trong thư mục, đổi tên tại chỗ, chuyển đến, xóa (hỏi lại, nêu số ghi chép sẽ mất). Rê lên ghi chép: chuyển đến, xóa (hỏi lại). Kéo thả ghi chép hay thư mục vào thư mục khác hoặc ra ngoài cùng |
+| Trang Ghi chép, bên phải | Chưa chọn thì lời nhắc và nút Ghi chép mới. Đã chọn: tên (bấm bút hoặc bấm đúp để đổi), số từ, số ký tự, "Đang lưu…/Đã lưu"; nút xóa hết nội dung (hỏi lại, hoàn tác được), tải về Markdown. Thanh định dạng: hoàn tác, làm lại, tiêu đề 1–6, đậm, nghiêng, gạch ngang, code, trích dẫn, ba loại danh sách, đường kẻ, bảng, liên kết, ảnh, khối code, khối công thức; nút cuộn theo nhau. Khung soạn và khung xem kéo được độ rộng (bấm đúp về một nửa), thu gọn được từng khung |
+
+Ghi chép mở nằm trên địa chỉ trang, nên tải lại hay gửi đường dẫn vẫn mở đúng ghi chép đó.
 
 ## 7. Kiểm thử
 

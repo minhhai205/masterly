@@ -1,9 +1,9 @@
 "use client";
 
-import { memo, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, memo, useState, type ReactElement, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -115,21 +115,65 @@ const COMPONENTS: Components = {
     ),
 };
 
-/** Model output. Raw HTML in it is shown as text, never rendered. */
+interface HastNode {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  position?: { start: { line: number } };
+  children?: HastNode[];
+}
+
+/** Marks each element with the source line it starts on, as `data-source-line`. */
+function rehypeSourceLines() {
+  const mark = (node: HastNode) => {
+    if (node.type === "element" && node.position) {
+      node.properties = { ...node.properties, dataSourceLine: node.position.start.line };
+    }
+    node.children?.forEach(mark);
+  };
+  return (tree: HastNode) => mark(tree);
+}
+
+/** The same components, keeping the source line on the element each renders. */
+const LINE_COMPONENTS: Components = Object.fromEntries(
+  Object.entries(COMPONENTS).map(([tag, render]) => {
+    const Render = render as (props: Record<string, unknown>) => ReactNode;
+    const WithLine = (props: Record<string, unknown>) => {
+      const element = Render(props);
+      const line = (props.node as HastNode | undefined)?.properties?.dataSourceLine;
+      return isValidElement(element) && line !== undefined
+        ? cloneElement(element as ReactElement<Record<string, unknown>>, {
+            "data-source-line": line,
+          })
+        : element;
+    };
+    WithLine.displayName = `Line(${tag})`;
+    return [tag, WithLine];
+  }),
+) as Components;
+
+type Plugins = NonNullable<Options["rehypePlugins"]>;
+const KATEX: Plugins = [[rehypeKatex, { throwOnError: false, strict: false }]];
+const KATEX_LINES: Plugins = [...KATEX, rehypeSourceLines as Plugins[number]];
+
+/** Model output or a learner's note. Raw HTML in it is shown as text, never rendered. */
 export const Markdown = memo(function Markdown({
   text,
   sources = NO_SOURCES,
+  sourceLines = false,
 }: {
   text: string;
   /** Pages the text may cite as `[number]`. */
   sources?: SourceMap;
+  /** Mark elements with their source line, for an editor to scroll alongside. */
+  sourceLines?: boolean;
 }) {
   return (
     <div className="min-w-0 break-words text-[15px] leading-7 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, [remarkCitations, sources]]}
-        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
-        components={COMPONENTS}
+        rehypePlugins={sourceLines ? KATEX_LINES : KATEX}
+        components={sourceLines ? LINE_COMPONENTS : COMPONENTS}
       >
         {normalizeMath(text)}
       </ReactMarkdown>
