@@ -155,6 +155,8 @@ class _Connection:
             chosen["model"] = command.model.model_dump() if command.model else None
         if command.chooses_knowledge:
             chosen["knowledge_bases"] = list(command.knowledge_bases)
+        if command.note is not None:
+            chosen["note"] = command.note.model_dump()
         try:
             if isinstance(command, StartTurn):
                 turn = await self.turns.start_turn(

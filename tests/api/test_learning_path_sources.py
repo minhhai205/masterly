@@ -204,3 +204,60 @@ def test_knowledge_sources_that_are_not_mine_are_refused(client, given):  # noqa
     _login(client, new_owner())
     refused = client.post(URL, json={"goal": "x", "sources": [{"kind": "knowledge_base", "id": mine}]})
     assert (refused.status_code, refused.json()["detail"]) == (422, "knowledge_base_not_found")
+
+
+@pytest.fixture
+def read(monkeypatch):
+    """What each turn listed, and what it read of its first material."""
+    turns: list[tuple[str, str]] = []
+
+    async def name(_goal, **_kwargs):
+        return ""
+
+    async def turn(context):
+        from masterly.core.stream import StreamEvent, StreamEventType
+
+        shelf = context.runtime.attachments
+        text = (await shelf.read("at-1"))[1] if shelf is not None else ""
+        turns.append((context.source_manifest or "", text))
+        yield StreamEvent(type=StreamEventType.CONTENT, content="Hello")
+        yield StreamEvent(type=StreamEventType.DONE, metadata={"status": "completed"})
+
+    monkeypatch.setattr(learning_paths, "suggest_path_name", name)
+    monkeypatch.setattr(orchestrator, "run_turn", turn)
+    return turns
+
+
+def test_a_note_is_read_as_it_is_at_each_turn(client, read):  # noqa: F811
+    _login(client, new_owner())
+    note = client.post("/api/v1/notes", json={"content": "# Giới hạn\nlim x→0"}).json()
+    made = client.post(URL, json={"goal": "Học giải tích", "sources": [{"kind": "note", "id": note["id"]}]})
+    assert made.status_code == 201
+    source = made.json()["sources"][1]
+    assert (source["kind"], source["source_id"], source["label"]) == ("note", note["id"], "Giới hạn")
+    path_id = made.json()["id"]
+
+    _ask(client, path_id=path_id)
+    manifest, text = read[-1]
+    assert "at-1: Giới hạn.md (md, 18 characters)" in manifest
+    assert text.startswith("# Giới hạn\nlim x→0")
+
+    client.patch(f"/api/v1/notes/{note['id']}", json={"content": "# Giới hạn\nđã sửa"})
+    _ask(client, path_id=path_id)
+    assert read[-1][1].startswith("# Giới hạn\nđã sửa")
+
+    # An emptied note has nothing to read; the path keeps it and the note survives the path.
+    client.patch(f"/api/v1/notes/{note['id']}", json={"content": " "})
+    _ask(client, path_id=path_id)
+    assert "Giới hạn" not in read[-1][0]
+    client.delete(f"{URL}/{path_id}")
+    assert client.get(f"/api/v1/notes/{note['id']}").status_code == 200
+
+
+def test_a_note_that_is_not_mine_is_refused(client, read):  # noqa: F811
+    _login(client, new_owner())
+    note = client.post("/api/v1/notes", json={"content": "riêng"}).json()
+    _login(client, new_owner())
+    for note_id in (note["id"], "nope"):
+        refused = client.post(URL, json={"goal": "x", "sources": [{"kind": "note", "id": note_id}]})
+        assert (refused.status_code, refused.json()["detail"]) == (422, "note_not_found")

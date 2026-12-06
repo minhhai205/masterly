@@ -9,13 +9,14 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, Database, FileText, ImageIcon, Paperclip, Square } from "lucide-react";
+import { ArrowUp, Database, FileText, ImageIcon, NotebookPen, Paperclip, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ACCEPTED_FILES, attachmentUrl, MAX_ATTACHMENTS } from "@/features/chat/attachments";
 import type { ModelChoice } from "@/features/chat/models";
 import type { useAttachments } from "@/features/chat/useAttachments";
 import { listBases, type KnowledgeBase } from "@/features/knowledge/api";
+import { NotePicker } from "@/components/notes/NotePicker";
 import { useAttachmentProblem } from "./Attachments";
 import { AttachFilesRow, ComposerResources, type ComposerResourceItem } from "./ComposerResources";
 import { KnowledgeSelector } from "./KnowledgeSelector";
@@ -128,13 +129,36 @@ export function Composer({
     });
   }
 
+  // A note picked again is taken off: the copy made of it goes.
+  const notesAttached = attachments.items.filter((item) => item.noteId);
+  resourceItems.push({
+    key: "notes",
+    summary: notesAttached.length
+      ? t("{{count}} selected", { count: notesAttached.length })
+      : undefined,
+    label: t("Notes"),
+    icon: NotebookPen,
+    count: notesAttached.length,
+    node: (
+      <NotePicker
+        chosen={(id) => notesAttached.some((item) => item.noteId === id)}
+        full={attachments.items.length >= MAX_ATTACHMENTS}
+        onToggle={(note, name) => {
+          const attached = notesAttached.find((item) => item.noteId === note.id);
+          if (attached) attachments.remove(attached.key);
+          else attachments.addNote(note.id, name);
+        }}
+      />
+    ),
+  });
+
   const selected: SelectedResource[] = attaching
     ? [
         ...attachments.items.map(
           (item): SelectedResource => ({
             key: `file-${item.key}`,
-            icon: item.kind === "image" ? ImageIcon : FileText,
-            kind: t("Attach files"),
+            icon: item.noteId ? NotebookPen : item.kind === "image" ? ImageIcon : FileText,
+            kind: item.noteId ? t("Notes") : t("Attach files"),
             label: item.name,
             thumbnailUrl:
               item.kind === "image" && item.attachment ? attachmentUrl(item.attachment.id) : undefined,

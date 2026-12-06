@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Pencil, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, NotebookPen, Pencil, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChatMessage, Failure } from "@/features/chat/conversation";
@@ -159,6 +159,7 @@ export function Question({
 
   return (
     <div className="group flex flex-col items-end">
+      {message.noteSelection && <NoteSelectionChip selection={message.noteSelection} />}
       {Boolean(message.attachments?.length) && (
         <SentAttachments attachments={message.attachments ?? []} />
       )}
@@ -276,5 +277,29 @@ export function LiveAnswer({
         {cardActions ? t("Waiting for your answer") : text ? t("Writing…") : t("Thinking…")}
       </p>
     </div>
+  );
+}
+
+/** The lines of a note a question was asked about. */
+export function NoteSelectionChip({
+  selection,
+  className = "mb-1.5",
+}: {
+  selection: { name: string; lines: number };
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={`inline-flex max-w-[85%] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-[12px] text-[var(--muted-foreground)] ${className}`}
+    >
+      <NotebookPen size={12} className="shrink-0" />
+      <span className="truncate">
+        {t(selection.lines === 1 ? "{{count}} line selected · {{name}}" : "{{count}} lines selected · {{name}}", {
+          count: selection.lines,
+          name: selection.name,
+        })}
+      </span>
+    </span>
   );
 }

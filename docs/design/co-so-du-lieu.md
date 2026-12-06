@@ -119,6 +119,7 @@ trình duyệt.
 | name | text | |
 | is_default | bool | Không gian mặc định, tạo cùng tài khoản |
 | archived_at | timestamptz | Đã lưu trữ |
+| note_folders | jsonb | Đường dẫn thư mục ghi chép, để thư mục trống vẫn hiện |
 | created_at | timestamptz | |
 
 `memories`: bộ nhớ người học, dùng chung cho mọi không gian.
@@ -297,8 +298,10 @@ theo mã băm để xử lý lại không gửi lại ảnh đã đọc.
 | id | uuid, PK | |
 | workspace_id | uuid, FK `workspaces` | |
 | session_id | uuid, FK `sessions`, có thể trống | Cuộc trò chuyện đang mở khi ghi |
-| title | text | |
+| folder | text | Đường dẫn thư mục (`a/b`), trống là ngoài cùng |
+| title | text | Tên người học đặt; trống thì hiện dòng đầu của nội dung |
 | content | text | Markdown |
+| revision | int | Tăng mỗi lần đổi tên hoặc nội dung, để biết ghi chép đã đổi từ lúc đọc |
 | created_at, updated_at | timestamptz | |
 
 ## 4. Lưu tệp
@@ -376,6 +379,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | 0003 | F07 | `knowledge_bases`: thêm `is_default` (mỗi không gian một kho mặc định), `folders`; `documents`: thêm `stage`, `progress`, `pages`, `updated_at`, tên tệp không trùng trong một thư mục; `chunks`: thêm `term_count` |
 | 0004 | F07 | Thêm `document_images`; `documents`: thêm `notes` |
 | 0005 | F07 | `knowledge_bases`: bỏ `is_default`; các kho từng là mặc định giữ lại như kho thường |
+| 0006 | F14 | `notes`: thêm `folder`, `revision`; `workspaces`: thêm `note_folders` |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|
@@ -390,7 +394,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
 | F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |
 | F11 Theo dõi tiến độ lộ trình | `learning_paths`, `assessments` (học lại từ đầu) | |
-| F14 Ghi chép trong lúc học | `notes` | |
+| F14 Ghi chép trong lúc học | `notes`, `workspaces` (thư mục ghi chép) | |
 
 ## 7. Chạy cơ sở dữ liệu khi phát triển
 

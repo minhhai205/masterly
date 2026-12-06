@@ -78,6 +78,24 @@ export async function uploadFile(file: File, signal: AbortSignal): Promise<Attac
   return readRecord(await apiFetch(apiUrl(BASE), { method: "POST", body: form, signal }));
 }
 
+/** A copy of note *noteId* as a Markdown file. */
+export async function attachNote(noteId: string, signal: AbortSignal): Promise<Attachment> {
+  const response = await apiFetch(
+    apiUrl(`/api/v1/notes/${encodeURIComponent(noteId)}/attachment`),
+    { method: "POST", signal },
+  );
+  if (response.status === 404) throw new AttachmentRefused("note_gone");
+  try {
+    return await readRecord(response);
+  } catch (error) {
+    // Said of the note, not of a file.
+    if (error instanceof AttachmentRefused && error.code === "empty") {
+      throw new AttachmentRefused("note_empty");
+    }
+    throw error;
+  }
+}
+
 /** Drop what was never sent; the server keeps anything a question uses. */
 export function discardAttachment(id: string): void {
   void apiFetch(attachmentUrl(id), { method: "DELETE" }).catch(() => undefined);

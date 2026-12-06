@@ -335,7 +335,7 @@ Bảng 2.10. Luồng cơ bản của UC2.3
 Luồng thay thế:
 
 - Luồng thay thế 1 (Nhờ AI ghi lại hoặc tóm tắt): tại bước 3, người học nhờ AI ghi lại một ý hoặc tóm tắt một phần nội dung vừa trao đổi. AI viết ngắn gọn, rồi thêm vào ghi chép.
-- Luồng thay thế 2 (Nhờ AI chỉnh sửa ghi chép): tại bước 3, người học chọn một đoạn và nêu cách sửa, hoặc nhờ AI bổ sung, sắp xếp lại, đánh dấu ý chính trong cả ghi chép. AI đề xuất bản sửa; người học đồng ý thì bản sửa được áp dụng.
+- Luồng thay thế 2 (Nhờ AI chỉnh sửa ghi chép): tại bước 3, người học chọn một đoạn và nêu cách sửa, hoặc nhờ AI bổ sung, sắp xếp lại cả ghi chép. AI sửa thẳng vào ghi chép; người học không vừa ý thì hoàn tác để lấy lại bản trước.
 - Luồng thay thế 3 (Xem lại sổ ghi chép): tại bước 1, người học mở sổ ghi chép để xem, tìm, đổi tên, xóa hoặc tải ghi chép.
 
 Tiền điều kiện: Người học đã đăng nhập.

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { rememberNote, type NoteRef } from "@/features/notes/api";
 import { randomUuid } from "@/lib/random-uuid";
 import type { Attachment } from "./attachments";
 import { ConversationNotFound, loadConversation } from "./api";
@@ -25,6 +26,7 @@ import {
   type CardMessage,
   type ChatMessage,
   type Conversation,
+  type NoteSelectionShown,
 } from "./conversation";
 import type { ModelChoice } from "./models";
 import { deleteConversation, renameConversation, setArchived } from "./history-api";
@@ -101,6 +103,10 @@ interface ChatContextValue {
   setKnowledge: (id: string, bases: string[]) => void;
   /** What a conversation on a path is doing, as saved or as a new one opens. */
   setLearningMode: (id: string, mode: string) => void;
+  /** The note open beside a conversation; kept with it once it exists. */
+  setNote: (id: string, noteId: string | null) => void;
+  /** What of the open note goes with the next questions; null while none is open. */
+  attachNote: (id: string, note: NoteRef | null, shown?: NoteSelectionShown) => void;
   stop: (id: string) => void;
   /** Answer the card the conversation waits on. */
   reply: (id: string, reply: CardReply) => boolean;
@@ -262,6 +268,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         conversation = applyEvent({ ...conversation, id }, message);
         if (isNew(key)) {
+          // A note opened before the conversation existed stays with it.
+          if (conversation.noteId) void rememberNote(id, conversation.noteId).catch(() => {});
           update(key, null);
           setLoads((current) => ({ ...current, [id]: "ready" }));
           setCreated((current) => ({ ...current, [key]: id }));
@@ -329,6 +337,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // What of the open note each conversation sends: kept out of state, read as it asks.
+  const notes = useRef<Record<string, { note: NoteRef; shown?: NoteSelectionShown } | null>>({});
+  const attachNote = useCallback(
+    (id: string, note: NoteRef | null, shown?: NoteSelectionShown) => {
+      notes.current[id] = note ? { note, shown } : null;
+    },
+    [],
+  );
+
   const ask = useCallback(
     (
       id: string,
@@ -350,6 +367,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         attachments: attachments.map((attachment) => attachment.id),
         model: conversation.model,
         ...chosenKnowledge(conversation),
+        ...(notes.current[id] ? { note: notes.current[id].note } : {}),
         ...(card?.answer !== undefined
           ? { mastery_answer: { question_id: card.questionId, text: card.answer } }
           : card
@@ -369,7 +387,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       pending.current[id] = { temporaryId, content, attachments };
       dismissRefusal(id);
       const asked = { ...conversation, modelReset: false };
-      update(id, addQuestion(asked, content, parentId, temporaryId, attachments, card));
+      update(
+        id,
+        addQuestion(asked, content, parentId, temporaryId, attachments, card, notes.current[id]?.shown),
+      );
       return true;
     },
     [dismissRefusal, update],
@@ -385,6 +406,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         session_id: id,
         model,
         ...chosenKnowledge(conversation),
+        ...(notes.current[id] ? { note: notes.current[id].note } : {}),
       }) ?? false
     );
   }, []);
@@ -410,6 +432,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       if (conversation.learningMode === learningMode) return;
       update(id, { ...conversation, learningMode });
+    },
+    [update],
+  );
+
+  const setNote = useCallback(
+    (id: string, noteId: string | null) => {
+      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
+      if ((conversation.noteId ?? null) === noteId) return;
+      update(id, { ...conversation, noteId });
+      if (!isNew(id)) void rememberNote(id, noteId).catch(() => {});
     },
     [update],
   );
@@ -531,6 +563,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setModel,
       setKnowledge,
       setLearningMode,
+      setNote,
+      attachNote,
       stop,
       reply,
       select,
@@ -554,6 +588,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setModel,
       setKnowledge,
       setLearningMode,
+      setNote,
+      attachNote,
       stop,
       reply,
       select,
