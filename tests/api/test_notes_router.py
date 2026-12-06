@@ -171,6 +171,29 @@ def test_notes_of_another_account_are_out_of_reach(app, needs_db):
         assert client.post(URL, json={"session_id": session_id}).status_code == 422
 
 
+def test_a_conversation_remembers_its_note_without_moving_in_the_history(app, needs_db):
+    owner = new_owner()
+    learner = new_learner(owner.group_id)
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        session_id = _conversation(owner.id)
+        before = client.get(f"/api/v1/sessions/{session_id}").json()["updated_at"]
+        note = client.post(URL, json={"content": "ghi", "session_id": session_id}).json()
+        remember = f"/api/v1/sessions/{session_id}/note"
+        assert client.put(remember, json={"note_id": note["id"]}).json() == {"note_id": note["id"]}
+        session = client.get(f"/api/v1/sessions/{session_id}").json()
+        assert session["preferences"]["note_id"] == note["id"]
+        assert session["updated_at"] == before
+        assert client.put(remember, json={"note_id": None}).status_code == 200
+        assert client.get(f"/api/v1/sessions/{session_id}").json()["preferences"]["note_id"] is None
+        assert client.put(remember, json={"note_id": "nope"}).status_code == 404
+    with TestClient(app) as client:
+        _login(client, learner.email, "learner-pass")
+        other = _conversation(learner.id)
+        assert client.put(f"/api/v1/sessions/{other}/note", json={"note_id": note["id"]}).status_code == 404
+        assert client.put(remember, json={"note_id": None}).status_code == 404
+
+
 @pytest.fixture
 def fake_model(monkeypatch):
     """The model answers with what each test sets; it records the prompts it got."""
