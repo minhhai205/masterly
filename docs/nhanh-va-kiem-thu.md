@@ -234,3 +234,39 @@ Kiểm thử (đăng nhập bằng tài khoản chủ nhóm):
 7. Gõ một phần tên hoặc email vào ô tìm → chỉ còn tài khoản khớp, có số "x trên y"; gõ chữ không khớp → báo không có tài khoản nào khớp, có nút xóa ô tìm.
 8. Bấm xóa một người học → hộp xác nhận nêu tên, vai trò, ngày tham gia; xác nhận → tài khoản mất khỏi bảng.
 9. Đăng nhập bằng tài khoản vừa bị xóa → báo sai email hoặc mật khẩu.
+
+## F14 – Ghi chép trong lúc học
+
+Nhánh `feat/F14-notes` (vào `dev` qua #173):
+
+| Nhánh con | Nội dung |
+|---|---|
+| `--store` (#160) | Bảng ghi chép và thư mục; API tạo, sửa, tìm, chuyển, xóa |
+| `--notes-page` (#161) | Mục Ghi chép ở thanh bên; trang Ghi chép có cây thư mục và trình soạn |
+| `--ai-edit` (#162) | AI sửa đoạn chọn ở trang Ghi chép |
+| `--chat-panel` (#163) | Ô ghi chú cạnh màn chat và màn học lộ trình, mở ghi chép cũ |
+| `--chat-tools` (#164) | Chip dòng đã chọn; gia sư đọc và sửa ghi chú đang mở; hoàn tác |
+| `--reuse` (#165) | Đính kèm ghi chép vào câu hỏi; ghi chép làm nguồn lộ trình |
+| `--design-note` (#166) | Rà ghi chú thiết kế |
+
+Kiểm thử (nhóm đã cấu hình mô hình chat):
+
+1. Thanh bên có mục "Ghi chép" sau "Tài liệu"; bấm → trang Ghi chép, chưa có ghi chép thì có lời nhắc và nút Ghi chép mới.
+2. Bấm Ghi chép mới, gõ "# Đạo hàm" và vài dòng → danh sách hiện tên "Đạo hàm", góc trên chuyển "Đang lưu…" rồi "Đã lưu"; tải lại trang → chữ còn nguyên.
+3. Bấm bút cạnh tên, đặt tên khác → danh sách đổi theo.
+4. Thư mục mới "Toán/Giải tích" → cây có hai cấp; kéo ghi chép vào "Giải tích" → ghi chép nằm trong đó.
+5. Rê chuột lên thư mục → hiện bốn nút, dòng không xê dịch; xóa thư mục → hộp hỏi lại nêu số ghi chép sẽ mất.
+6. Gõ một chữ có trong nội dung vào ô tìm → hiện ghi chép kèm đoạn quanh chỗ khớp.
+7. Kéo mép phải danh sách → rộng ra; bấm thu gọn → còn dải hẹp có nút mở lại, Ghi chép mới, Tìm; tải lại → vẫn thu gọn.
+8. Bôi đen một đoạn, gõ "viết ngắn lại" rồi gửi → chữ hiện dần, đoạn được thay; Ctrl+Z → về đoạn cũ.
+9. Tải về → tệp `.md` đúng nội dung.
+10. Mở một cuộc trò chuyện, bấm "Ghi chú" ở góc trên bên phải → ô bên phải hiện cây thư mục; chọn ghi chép vừa viết → mở ra, có thẻ Soạn, Xem.
+11. Chuyển sang cuộc trò chuyện khác rồi quay lại → ô vẫn mở, giữ độ rộng, đúng ghi chép đã mở ở cuộc đó.
+12. Bôi đen hai dòng trong ô ghi chú → trên ô chat hiện chip "2 dòng được chọn · tên"; hỏi "giải thích đoạn này" → gia sư trả lời, ghi chú không đổi.
+13. Nhờ "thêm một ví dụ vào cuối ghi chú" → câu trả lời có dòng "Đã ghi thêm vào ghi chú", ô ghi chú có chữ mới; Ctrl+Z → chữ mới mất.
+14. Nhờ xóa một mục trong ghi chú → mục đó mất; Ctrl+Z → lấy lại.
+15. Đóng ô ghi chú rồi hỏi về ghi chú → gia sư không đọc được ghi chú.
+16. "Tài nguyên" → "Ghi chép", chọn một ghi chép → chip "tên.md" trên ô chat; gửi câu hỏi về nội dung → gia sư trả lời đúng.
+17. Tạo lộ trình, bước Tài liệu, thẻ "Ghi chép" → chọn một ghi chép; tạo xong trang lộ trình có chip ghi chép, bấm → mở ghi chép đó ở trang Ghi chép.
+18. Trong cuộc trò chuyện của lộ trình, sửa ghi chép nguồn rồi hỏi về phần vừa sửa → gia sư đọc được bản mới.
+19. Xóa lộ trình → ghi chép vẫn còn ở trang Ghi chép.
