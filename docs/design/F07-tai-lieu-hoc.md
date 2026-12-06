@@ -180,16 +180,16 @@ tìm ở kho nào, như với tìm web, rồi dẫn nguồn bằng số.
 
 Chọn kho:
 
-- Ô chọn kho nằm ở khung soạn tin, cạnh nút đính kèm, chọn được nhiều kho hoặc không kho nào.
-  Tối đa năm kho: mỗi kho gia sư tìm riêng và bản kê trong lời dẫn dài thêm theo số kho. Cuộc
-  trò chuyện mới chưa chọn kho nào.
-- Mỗi kho trong ô chọn ghi số tài liệu sẵn sàng, hoặc "Cần xử lý lại", "Chưa có tài liệu", để
-  người học biết kho nào gia sư thật sự tìm được; cuối ô có lối sang trang Tài liệu.
+- Chọn kho ở mục "Kho tài liệu" trong bảng Tài nguyên của khung soạn tin: danh sách kho có ô
+  tìm, bấm để bật tắt từng kho, nút đặt lại bỏ hết. Mục chỉ hiện khi không gian học có kho.
+  Chọn được nhiều kho hoặc không kho nào; tối đa năm kho: mỗi kho gia sư tìm riêng và bản kê
+  trong lời dẫn dài thêm theo số kho. Cuộc trò chuyện mới chưa chọn kho nào.
+- Kho đã chọn hiện thành chip có dấu ghim trên ô nhập, bỏ được ngay ở chip.
 - Lựa chọn lưu theo cuộc trò chuyện và giữ cho các câu hỏi sau, như mô hình đã chọn: kho là
   phạm vi của cả cuộc trò chuyện, không phải thứ đính kèm cho một câu hỏi.
 - Cuộc trò chuyện chưa từng chọn thì không tìm trong kho nào. Kho bị xóa thì tự rời khỏi lựa chọn;
   kho của tài khoản khác không bao giờ được nhận.
-- Cuộc trò chuyện của lộ trình không có ô này: nó tìm trong các kho chọn làm nguồn của lộ
+- Cuộc trò chuyện của lộ trình không có mục này: nó tìm trong các kho chọn làm nguồn của lộ
   trình (mục 10).
 
 Gia sư biết gì về kho đã chọn:

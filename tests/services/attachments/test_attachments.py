@@ -8,7 +8,12 @@ import zipfile
 
 import pytest
 
-from masterly.services.attachments import AttachmentError, AttachmentShelf, AttachmentStore
+from masterly.services.attachments import (
+    AttachmentError,
+    AttachmentRecord,
+    AttachmentShelf,
+    AttachmentStore,
+)
 from masterly.services.attachments import outline as outline_module
 from masterly.services.attachments import store as store_module
 from masterly.services.attachments.shelf import INLINE_CHARS, MAX_IMAGES, READ_CHARS
@@ -164,11 +169,13 @@ def test_short_text_goes_along_whole_and_long_text_is_read_in_parts(store):
         short = await store.add_file("short.txt", b"all of it")
         pages = "".join(f"--- Page {n} ---\nContent of page {n}. " + "x" * 3000 + "\n" for n in range(1, 11))
         long = await store.add_file("long.txt", pages.encode())
-        talk = await store.add_conversation("s1", "Old talk", "User: hi\n\nAssistant: hello")
+        # A copy of a conversation kept from before: text only, still read.
+        talk = AttachmentRecord(id="c" * 32, kind="conversation", name="Old talk", chars=28)
+        await store._save(talk, None, "User: hi\n\nAssistant: hello")
         shelf = AttachmentShelf(store, [short, long, talk, short])
         listed = shelf.manifest()
         assert listed.count("short.txt") == 1 and "at-2: long.txt" in listed
-        assert "at-3: Old talk (a past conversation" in listed
+        assert "at-3: Old talk (text, 28 characters)" in listed
 
         text = await shelf.question_text([short, long])
         assert "all of it" in text and "Its opening only" in text and len(text) < INLINE_CHARS

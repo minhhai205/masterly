@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AttachmentRefused,
-  attachConversation,
   discardAttachment,
   MAX_ATTACHMENTS,
   uploadFile,
@@ -80,15 +79,6 @@ export function useAttachments(limit = MAX_ATTACHMENTS) {
     [add, limit],
   );
 
-  const addConversation = useCallback(
-    (id: string, title: string) => {
-      setFull(current.current.length >= limit);
-      if (current.current.length >= limit) return;
-      add(title, "conversation", (signal) => attachConversation(id, signal));
-    },
-    [add, limit],
-  );
-
   const remove = useCallback((key: string) => {
     aborts.current.get(key)?.abort();
     const item = current.current.find((candidate) => candidate.key === key);
@@ -126,5 +116,5 @@ export function useAttachments(limit = MAX_ATTACHMENTS) {
     );
   }, []);
 
-  return { items, full, addFiles, addConversation, remove, discardAll, clear, restore };
+  return { items, full, addFiles, remove, discardAll, clear, restore };
 }

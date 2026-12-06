@@ -353,7 +353,6 @@ export function ChatView({
         onChange={setDraft}
         onSend={send}
         onStop={() => chat.stop(id)}
-        conversationId={id}
         model={conversation?.model ?? null}
         onModel={(model) => chat.setModel(id, model)}
         knowledge={conversation?.knowledgeBases}

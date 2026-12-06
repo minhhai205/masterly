@@ -76,7 +76,7 @@ Kiểm thử:
 4. Hỏi tin tức mới → có bước tìm web, số trích dẫn bấm mở được trang gốc.
 5. Hỏi một câu mơ hồ → AI hỏi lại bằng thẻ; chọn đáp án → AI trả lời tiếp.
 6. Hỏi bằng tiếng Anh khi giao diện tiếng Việt → trả lời bằng tiếng Anh.
-7. Đính kèm ảnh, tệp Word, tệp PDF dài 30–50 trang, một cuộc trò chuyện cũ → hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
+7. Bấm "Tài nguyên" → "Đính kèm tệp", chọn ảnh, tệp Word, tệp PDF dài 30–50 trang → mỗi tệp thành chip "Chỉ lượt này"; hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
 8. Đổi mô hình ở ô nhập → câu sau dùng mô hình mới; mở lại cuộc trò chuyện → vẫn giữ mô hình đó.
 9. Lưu trữ một cuộc trò chuyện → biến khỏi thanh bên, có trong "Đã lưu trữ"; khôi phục → quay lại.
 10. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
@@ -96,7 +96,7 @@ Nhánh `feat/F08-learning-path` (vào `dev` qua #123):
 
 Kiểm thử:
 
-1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài và chọn một cuộc trò chuyện cũ
+1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài
    → tự mở cuộc trò chuyện và gửi câu mở đầu; lộ trình có tên ngắn do AI đặt.
 2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, muốn được dạy theo kiểu nào)
    → trả lời xong, mục "Về bạn" ở trang lộ trình có nội dung đó.
@@ -205,7 +205,7 @@ Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 9. Mô hình chat của nhóm không đọc được ảnh → tài liệu có chữ vẫn sẵn sàng, dưới tên có dòng nhắc ảnh bị bỏ qua.
 10. Đổi mô hình embedding ở trang Mô hình → kho báo cần xử lý lại; bấm xử lý lại → tài liệu xử lý lại rồi sẵn sàng.
 11. Xóa kho → hỏi lại kèm số tài liệu rồi kho mất khỏi danh sách.
-12. Cuộc trò chuyện mới → ô chọn kho cạnh nút đính kèm chưa chọn kho nào; chọn một kho rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
+12. Cuộc trò chuyện mới → "Tài nguyên" → "Kho tài liệu" ghi "Mặc định", chưa chọn kho nào; chọn một kho (thành chip có ghim trên ô nhập) rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
 13. Bấm một nguồn tài liệu → mở trang Tài liệu đúng tài liệu, PDF ở đúng trang.
 14. Bỏ chọn kho, tải lại trang → lựa chọn được giữ; không chọn kho nào thì gia sư không tìm trong tài liệu.
 15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.

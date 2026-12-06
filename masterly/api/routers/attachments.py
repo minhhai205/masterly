@@ -1,26 +1,18 @@
-"""Attach files and past conversations to a question."""
+"""Attach files to a question."""
 
 from __future__ import annotations
 
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.services.attachments import AttachmentError, get_attachment_store
-from masterly.services.attachments.conversation import ConversationNotFound, copy_conversation
 from masterly.services.attachments.store import max_upload_bytes
 from masterly.services.session.store import get_session_store
 
 router = APIRouter()
 
 _STATUS = {"too_large": 413, "image_too_large": 413, "unsupported": 415}
-
-
-class AttachConversation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: str = Field(min_length=1, max_length=64)
 
 
 def _refused(exc: AttachmentError) -> HTTPException:
@@ -33,18 +25,6 @@ async def upload(file: UploadFile = File(...)):
     data = await file.read(max_upload_bytes() + 1)
     try:
         record = await get_attachment_store().add_file(file.filename or "", data)
-    except AttachmentError as exc:
-        raise _refused(exc) from exc
-    return record.to_dict()
-
-
-@router.post("/conversation", status_code=201)
-async def attach_conversation(body: AttachConversation):
-    """Keep a copy of one of the account's conversations, as it reads now."""
-    try:
-        record = await copy_conversation(body.session_id)
-    except ConversationNotFound as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
     except AttachmentError as exc:
         raise _refused(exc) from exc
     return record.to_dict()

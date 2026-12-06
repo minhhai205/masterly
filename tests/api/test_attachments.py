@@ -51,13 +51,7 @@ def test_a_question_keeps_its_attachments(client):  # noqa: F811
     assert client.delete(f"{URL}/{mine['id']}").status_code == 409
     assert client.delete(f"{URL}/{unused['id']}").status_code == 200
 
-    copy = client.post(f"{URL}/conversation", json={"session_id": sid})
-    assert copy.status_code == 201 and copy.json()["session_id"] == sid
-    assert copy.json()["kind"] == "conversation"
-    assert client.get(f"{URL}/{copy.json()['id']}").status_code == 404  # nothing to download
-
     _login(client, new_owner())
-    assert client.post(f"{URL}/conversation", json={"session_id": sid}).status_code == 404
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "start_turn", "content": "x", "attachments": [mine["id"]], **V})
         assert ws.receive_json()["error_code"] == "attachment_not_found"
