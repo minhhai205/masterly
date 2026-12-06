@@ -85,7 +85,7 @@ Xóa người học:
 | Màn | Gồm |
 |---|---|
 | Thanh bên | Mục "Quản lý tài khoản" giữa Hồ sơ và Đăng xuất, chỉ chủ nhóm thấy |
-| Quản lý tài khoản | Trang riêng không có thanh bên, nút Quay lại; Thêm tài khoản, Làm mới; ô tìm theo tên hoặc email kèm số tài khoản ("1 trên 2" khi đang tìm); bảng tài khoản (ảnh đại diện, tên và email, vai trò, ngày tham gia, nút xóa); dòng của chính mình ghi "(bạn)", nút xóa mờ đi; chưa có người học thì một dòng nhắc |
+| Quản lý tài khoản | Trang riêng không có thanh bên, nút Quay lại; Thêm tài khoản; ô tìm theo tên hoặc email kèm số tài khoản ("1 trên 2" khi đang tìm); bảng tài khoản (ảnh đại diện, tên và email, vai trò, ngày tham gia, nút xóa); dòng của chính mình ghi "(bạn)", nút xóa mờ đi; chưa có người học thì một dòng nhắc |
 | Thêm tài khoản | Hộp nhập email và mật khẩu; báo ngay khi trống, mật khẩu ngắn, email sai dạng, email đã có |
 | Xóa tài khoản | Hộp xác nhận nêu tài khoản (tên, vai trò, ngày tham gia) và những gì sẽ mất |
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Search, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { UserAvatar } from "@/components/UserAvatar";
@@ -103,15 +103,6 @@ export default function UsersPage() {
               >
                 <UserPlus size={14} />
                 {t("Add user")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void load()}
-                disabled={loading}
-                className={`${actionClass} text-[var(--muted-foreground)] hover:text-[var(--foreground)]`}
-              >
-                <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-                {t("Refresh")}
               </button>
             </div>
           </div>
