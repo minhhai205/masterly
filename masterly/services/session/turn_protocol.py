@@ -21,6 +21,7 @@ MAX_ATTACHMENTS = 10
 # Knowledge bases one conversation searches at once.
 MAX_KNOWLEDGE_BASES = 5
 _UUID = "^[0-9a-fA-F-]{32,36}$"
+MAX_NOTE_SELECTION_CHARS = 20_000
 
 
 class _Command(BaseModel):
@@ -38,6 +39,25 @@ class ModelChoice(BaseModel):
     model_id: str = Field(min_length=1, max_length=200)
 
 
+class NoteSelectionRef(BaseModel):
+    """Lines selected in the open note: their text and where they are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=MAX_NOTE_SELECTION_CHARS)
+    first_line: int = Field(ge=1)
+    last_line: int = Field(ge=1)
+
+
+class NoteRef(BaseModel):
+    """The note open beside the conversation as the question is asked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=_UUID)
+    selection: NoteSelectionRef | None = None
+
+
 class _Asks(_Command):
     # The model to answer with, from now on: null is the group's default, and
     # left out is whatever the conversation already uses.
@@ -47,6 +67,9 @@ class _Asks(_Command):
     knowledge_bases: list[Annotated[str, Field(pattern=_UUID)]] = Field(
         default_factory=list, max_length=MAX_KNOWLEDGE_BASES
     )
+
+    # The note open beside the conversation: the answer reads it and may change it.
+    note: NoteRef | None = None
 
     @property
     def chooses_model(self) -> bool:

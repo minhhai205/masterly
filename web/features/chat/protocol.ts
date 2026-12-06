@@ -1,5 +1,6 @@
 /** Messages exchanged with the backend on `/ws`. */
 
+import type { NoteEdit, NoteRef } from "@/features/notes/api";
 import type { ModelChoice } from "./models";
 
 export const PROTOCOL_VERSION = "1.0";
@@ -23,12 +24,15 @@ export type Command =
       /** The question card this message answers, or declines. */
       mastery_answer?: { question_id: string; text: string };
       mastery_skip?: { question_id: string };
+      /** The note open beside the conversation. */
+      note?: NoteRef;
     }
   | {
       type: "regenerate";
       session_id: string;
       model: ModelChoice | null;
       knowledge_bases?: string[];
+      note?: NoteRef;
     }
   | { type: "subscribe_turn"; turn_id: string; after_seq: number }
   | { type: "cancel_turn"; turn_id: string; command_id: string }
@@ -78,6 +82,8 @@ export interface EventMetadata {
     mastery_question?: MasteryQuestion;
     mastery_grade?: { result?: GradeResult };
     mastery_skip_question?: { skipped?: boolean; question_id?: string };
+    /** On `note_edit`: the change to the open note, or why it was not made. */
+    note?: NoteEdit;
   };
   /** A card still being written, under the call it will be dispatched as. */
   ask_user_draft?: AskCard;

@@ -45,6 +45,7 @@ from masterly.runtime.agentic.tool_dispatch import (
 )
 from masterly.runtime.registry.tool_registry import get_tool_registry
 from masterly.tools.knowledge import KNOWLEDGE_SEARCH, KNOWLEDGE_TOOLS
+from masterly.tools.notes import NOTE_EDIT
 from masterly.tools.read_attachment import READ_ATTACHMENT
 from masterly.tools.web_search import CITING_TOOLS
 from masterly.runtime.stream_bus import StreamBus
@@ -493,6 +494,8 @@ class AgenticLoopPipeline:
             names = [name for name in names if name != READ_ATTACHMENT]
         if context.runtime.knowledge is None:
             names = [name for name in names if name not in KNOWLEDGE_TOOLS]
+        if context.runtime.note is None:
+            names = [name for name in names if name != NOTE_EDIT]
         owned = self._capability_owned_tools(context)
         all_owned = set(capability_tool_names())
         names = [name for name in names if name not in all_owned]
@@ -851,6 +854,8 @@ class AgenticLoopPipeline:
             kwargs["_knowledge"] = context.runtime.knowledge
         if tool_name == READ_ATTACHMENT:
             kwargs["_attachments"] = context.runtime.attachments
+        if tool_name == NOTE_EDIT:
+            kwargs["_note"] = context.runtime.note
         for cap in self._active_loop_capabilities(context):
             kwargs = cap.augment_kwargs(tool_name, kwargs, context)
         return kwargs

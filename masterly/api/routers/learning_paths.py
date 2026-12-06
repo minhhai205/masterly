@@ -41,12 +41,12 @@ _OWN_KINDS = (TopicSourceKind.FILE, TopicSourceKind.CHAT)
 
 
 class SourceChoice(BaseModel):
-    """A file uploaded for the path (its attachment id), or a knowledge base
-    (its id), whole or one ``document`` in it."""
+    """A file uploaded for the path (its attachment id), a knowledge base
+    (its id), whole or one ``document`` in it, or one of the learner's notes."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["file", "knowledge_base"]
+    kind: Literal["file", "knowledge_base", "note"]
     id: str = Field(min_length=1, max_length=64)
     document: str = Field(default="", max_length=64)
 
@@ -118,8 +118,8 @@ async def list_paths():
 async def _kept_sources(choices: list[SourceChoice]) -> list[TopicSource]:
     """The path's sources in the order chosen.
 
-    A knowledge base is kept by reference: the tutor searches it as it is then.
-    A document of a base also chosen whole adds nothing. Refuses with 422 and a
+    A knowledge base or a note is kept by reference: the tutor reads it as it
+    is then. A document of a base also chosen whole adds nothing. Refuses with 422 and a
     code in ``detail``.
     """
     store = get_attachment_store()
@@ -130,6 +130,8 @@ async def _kept_sources(choices: list[SourceChoice]) -> list[TopicSource]:
             if choice.document and choice.id in whole:
                 continue
             source = await _knowledge_source(choice)
+        elif choice.kind == "note":
+            source = await _note_source(choice)
         else:
             record = await store.get(choice.id)
             if record is None:
@@ -177,6 +179,23 @@ async def _knowledge_source(choice: SourceChoice) -> TopicSource:
         source_id=base.id,
         label=label,
         metadata=metadata,
+    )
+
+
+async def _note_source(choice: SourceChoice) -> TopicSource:
+    """One of the learner's notes."""
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.chat import note_name
+    from masterly.services.notes.store import NoteStore
+
+    note = await NoteStore(get_current_user().id).get(choice.id)
+    if note is None:
+        raise HTTPException(status_code=422, detail="note_not_found")
+    return TopicSource(
+        id=f"source_{uuid.uuid4().hex}",
+        kind=TopicSourceKind.NOTE,
+        source_id=note.id,
+        label=note_name(note.title, note.heading),
     )
 
 

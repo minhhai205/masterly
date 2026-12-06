@@ -122,6 +122,8 @@ class _Execution:
     knowledge_bases: list[str] | None = None
     # The learning path as read for this turn.
     path: Any = None
+    # The note open beside the conversation (``OpenNote``), read as the question came.
+    note: Any = None
     #: The question card this message answers (``question_id``, ``text``) or declines.
     card_answer: dict[str, str] | None = None
     card_skip: dict[str, str] | None = None
@@ -192,21 +194,56 @@ async def _read_path(execution: _Execution) -> Any:
     return execution.path
 
 
-async def _path_sources(execution: _Execution) -> list[AttachmentRecord]:
-    """The materials chosen for the conversation's learning path, those still kept."""
+async def _path_sources(execution: _Execution) -> tuple[list[AttachmentRecord], dict[str, str]]:
+    """The materials chosen for the conversation's learning path, those still
+    kept, and the text of its notes as they read now."""
     from masterly.learning.models import TopicSourceKind
 
     record = await _read_path(execution)
     if record is None:
-        return []
+        return [], {}
     found: list[AttachmentRecord] = []
+    texts: dict[str, str] = {}
     for source in sorted(record.state.sources, key=lambda item: item.position):
-        if source.kind not in (TopicSourceKind.FILE, TopicSourceKind.CHAT) or not source.source_id:
+        if not source.source_id:
             continue
-        kept = await execution.attachment_store.get(source.source_id)
-        if kept is not None:
-            found.append(kept)
-    return found
+        if source.kind == TopicSourceKind.NOTE:
+            note = await _path_note(source.source_id)
+            if note is not None:
+                found.append(note[0])
+                texts[note[0].id] = note[1]
+        elif source.kind in (TopicSourceKind.FILE, TopicSourceKind.CHAT):
+            kept = await execution.attachment_store.get(source.source_id)
+            if kept is not None:
+                found.append(kept)
+    return found, texts
+
+
+async def _path_note(note_id: str) -> tuple[AttachmentRecord, str] | None:
+    """A note chosen for the path, read like a Markdown file; None once it is
+    gone or empty."""
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.chat import note_name
+    from masterly.services.notes.store import NoteStore
+
+    try:
+        note = await NoteStore(get_current_user().id).get(note_id)
+    except Exception:
+        logger.warning("Could not read note %s of a learning path", note_id)
+        return None
+    text = (note.content or "") if note is not None else ""
+    if note is None or not text.strip():
+        return None
+    record = AttachmentRecord(
+        id=note.id,
+        kind="document",
+        name=f"{note_name(note.title, note.heading)}.md",
+        mime="text/markdown",
+        ext="md",
+        size=len(text.encode()),
+        chars=len(text),
+    )
+    return record, text
 
 
 def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
@@ -246,6 +283,7 @@ class TurnRuntime:
         knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
+        note: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Save the question and start answering it.
 
@@ -296,6 +334,7 @@ class TurnRuntime:
         try:
             choice = await self._choose_model(store, session, model)
             searched = await self._choose_knowledge(store, session, knowledge_bases)
+            opened_note = await _open_note(note)
             question_id = await store.add_message(
                 sid,
                 "user",
@@ -306,6 +345,7 @@ class TurnRuntime:
                     "turn_id": turn["id"],
                     **({"mastery_answer": card_answer} if card_answer else {}),
                     **({"mastery_skip": card_skip} if card_skip else {}),
+                    **_selection_metadata(opened_note),
                 },
                 parent_message_id=parent,
             )
@@ -326,6 +366,7 @@ class TurnRuntime:
             knowledge_bases=searched,
             card_answer=card_answer,
             card_skip=card_skip,
+            note=opened_note,
         )
         return turn
 
@@ -408,6 +449,7 @@ class TurnRuntime:
         *,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
         knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
+        note: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Answer the conversation's last question again.
 
@@ -430,6 +472,7 @@ class TurnRuntime:
         try:
             choice = await self._choose_model(store, session, model)
             searched = await self._choose_knowledge(store, session, knowledge_bases)
+            opened_note = await _open_note(note)
         except Exception:
             await store.transition_turn(
                 turn["id"], "failed", error="The turn could not be started.", retryable=True
@@ -445,6 +488,7 @@ class TurnRuntime:
             choice,
             session,
             knowledge_bases=searched,
+            note=opened_note,
         )
         return turn
 
@@ -473,6 +517,7 @@ class TurnRuntime:
         knowledge_bases: list[str] | None = None,
         card_answer: dict[str, str] | None = None,
         card_skip: dict[str, str] | None = None,
+        note: Any = None,
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
@@ -495,6 +540,7 @@ class TurnRuntime:
             knowledge_bases=None if path_id else knowledge_bases,
             card_answer=card_answer if path_id else None,
             card_skip=card_skip if path_id else None,
+            note=note,
         )
         self._executions[execution.turn_id] = execution
         execution.task = asyncio.create_task(self._run(execution), name=f"turn-{turn['id']}")
@@ -619,6 +665,9 @@ class TurnRuntime:
             context.runtime.previous_model_turn = history.previous_model_turn
         await self._put_attachments(execution, context, llm_config.binding)
         await self._put_knowledge(execution, context, llm_config)
+        if execution.note is not None:
+            context.runtime.note = execution.note
+            context.note_manifest = execution.note.manifest()
         await self._settle_card(execution, context)
 
         async for event in run_turn(context):
@@ -782,10 +831,12 @@ class TurnRuntime:
                 execution.session_id, execution.parent_id
             )
         records = [*_records(earlier), *execution.attachments]
-        path_sources = await _path_sources(execution)
+        path_sources, path_texts = await _path_sources(execution)
         if not records and not path_sources:
             return
-        shelf = AttachmentShelf(execution.attachment_store, records, path_sources=path_sources)
+        shelf = AttachmentShelf(
+            execution.attachment_store, records, path_sources=path_sources, texts=path_texts
+        )
         context.runtime.attachments = shelf
         context.source_manifest = shelf.manifest()
         text = await shelf.question_text(execution.attachments)
@@ -1164,5 +1215,22 @@ async def close_turn_runtime() -> None:
         await _runtime.close()
     _runtime = None
 
+
+
+async def _open_note(note: dict[str, Any] | None) -> Any:
+    """The learner's note the question was asked beside, if it is still theirs."""
+    if not note or not note.get("id"):
+        return None
+    from masterly.multi_user.context import get_current_user
+    from masterly.services.notes.chat import open_note
+
+    return await open_note(get_current_user().id, str(note["id"]), note.get("selection"))
+
+
+def _selection_metadata(note: Any) -> dict[str, Any]:
+    """What the question shows of the lines it was asked about."""
+    if note is None or note.selection is None:
+        return {}
+    return {"note_selection": {"note_id": note.id, "name": note.name, "lines": note.selection.lines}}
 
 __all__ = ["TurnRejected", "TurnRuntime", "close_turn_runtime", "get_turn_runtime"]

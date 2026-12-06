@@ -30,6 +30,7 @@ RUNTIME_BLOCK_NAMES = frozenset(
         "memory",
         "sources",
         "knowledge",
+        "note",
         "tools",
     }
 )
@@ -105,6 +106,8 @@ class LoopPromptAssembler:
             blocks.append(PromptBlock("sources", context.source_manifest))
         if context.knowledge_manifest:
             blocks.append(PromptBlock("knowledge", context.knowledge_manifest))
+        if context.note_manifest:
+            blocks.append(PromptBlock("note", context.note_manifest))
         # Volatile content deliberately gets NO system block: the KB seed
         # rides in the trailing user message, so the system prompt stays
         # byte-stable for the whole turn (every loop round shares one prefix).

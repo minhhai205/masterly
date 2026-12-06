@@ -107,7 +107,7 @@ export interface LearnerProfile {
 export interface PathSource {
   id: string;
   kind: string;
-  /** A knowledge base's id, for one of kind `knowledge_base`. */
+  /** What it refers to: an attachment, a knowledge base or a note, by its id. */
   source_id: string;
   label: string;
   available: boolean;
@@ -218,7 +218,7 @@ export async function getPoint(pathId: string, pointId: string): Promise<PointRe
 
 /** A file uploaded for the path, or a knowledge base: whole, or one `document` in it. */
 export interface SourceChoice {
-  kind: "file" | "knowledge_base";
+  kind: "file" | "knowledge_base" | "note";
   id: string;
   document?: string;
   /** Shown while choosing; not sent. */

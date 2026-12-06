@@ -125,6 +125,8 @@ export function useAttachmentProblem(): (code: string | undefined) => string {
   const { t } = useTranslation();
   const reasons: Record<string, string> = {
     empty: t("The file is empty."),
+    note_empty: t("The note is empty."),
+    note_gone: t("The note no longer exists."),
     too_large: t("Larger than {{n}} MB.", { n: MAX_FILE_MB }),
     image_too_large: t("The image is too large."),
     unsupported: t("This kind of file is not supported."),

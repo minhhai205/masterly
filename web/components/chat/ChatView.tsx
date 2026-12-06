@@ -11,7 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, NotebookPen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NEW, useChat } from "@/features/chat/ChatProvider";
@@ -29,8 +29,11 @@ import { useAttachments } from "@/features/chat/useAttachments";
 import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
 import { useChatAutoScroll } from "@/hooks/useChatAutoScroll";
+import { ChatNotes, useNotesOpen, type NoteLines } from "@/components/notes/ChatNotes";
+import { announceNoteEdited, announceNotesChanged } from "@/features/notes/api";
+import { flushNote } from "@/features/notes/useNoteText";
 import { Composer } from "./Composer";
-import { Answer, LiveAnswer, Question } from "./MessageItem";
+import { Answer, LiveAnswer, NoteSelectionChip, Question } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
 
 /** The longest answer to a card the server takes. */
@@ -80,6 +83,8 @@ export function ChatView({
   const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
   const content = useRef<HTMLDivElement>(null);
+  const [notesOpen, setNotesOpen] = useNotesOpen();
+  const [noteLines, setNoteLines] = useState<NoteLines | null>(null);
 
   useEffect(() => {
     if (sessionId) open(sessionId);
@@ -102,15 +107,6 @@ export function ChatView({
   useEffect(() => {
     if (connection === "signed_out") router.replace("/login");
   }, [connection, router]);
-
-  useEffect(() => {
-    if (!conversation?.title || conversation.title === "New conversation") return;
-    const previous = document.title;
-    document.title = `${conversation.title} · Masterly`;
-    return () => {
-      document.title = previous;
-    };
-  }, [conversation?.title]);
 
   // A refused question goes back to the composer, unless something new is there.
   const [seenRefusal, setSeenRefusal] = useState(refusal);
@@ -226,6 +222,41 @@ export function ChatView({
     if (before && !turnId) onAnswered?.();
   }, [turnId, onAnswered]);
 
+  // The open note goes with each question, with the lines selected in it.
+  const { attachNote } = chat;
+  const noteId = notesOpen ? (conversation?.noteId ?? null) : null;
+  const lines = noteLines && noteLines.noteId === noteId ? noteLines : null;
+  useEffect(() => {
+    attachNote(
+      id,
+      noteId
+        ? {
+            id: noteId,
+            ...(lines
+              ? { selection: { text: lines.text, first_line: lines.firstLine, last_line: lines.lastLine } }
+              : {}),
+          }
+        : null,
+      lines ? { name: lines.name, lines: lines.lastLine - lines.firstLine + 1 } : undefined,
+    );
+  }, [attachNote, id, noteId, lines]);
+  useEffect(() => () => attachNote(id, null), [attachNote, id]);
+
+  // What the tutor changed in a note reaches the editor showing it, once.
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    for (const step of steps ?? []) {
+      if (step.tool !== "note_edit" || !step.note || step.state === "running") continue;
+      const key = `${turnId}:${step.id}`;
+      if (announced.current.has(key)) continue;
+      announced.current.add(key);
+      if (step.note.status === "edited") {
+        announceNoteEdited(step.note);
+        announceNotesChanged();
+      }
+    }
+  }, [steps, turnId]);
+
   const asked = Boolean(turn && !turn.stopping && openCard(turn.steps));
   const cardActions =
     turn && asked
@@ -263,9 +294,11 @@ export function ChatView({
     };
   }, [path, steps, busy, offline, conversation?.archived, chat, id, t, follow]);
 
-  const send = () => {
+  const send = async () => {
     const content = draft.trim();
     if (!content) return;
+    // The tutor reads the note as saved: what was just typed in it goes first.
+    if (noteId) await flushNote(noteId);
     if (asked) {
       if (chat.reply(id, { answers: [], text: content.slice(0, MAX_REPLY) })) {
         setDraft("");
@@ -277,6 +310,7 @@ export function ChatView({
     if (chat.ask(id, content, sent)) {
       setDraft("");
       attachments.clear();
+      setNoteLines(null);
       follow();
     }
   };
@@ -348,10 +382,26 @@ export function ChatView({
           {t("Connection lost. Reconnecting…")}
         </p>
       )}
+      {lines && (
+        <div className="mb-2 flex items-center gap-1">
+          <NoteSelectionChip
+            selection={{ name: lines.name, lines: lines.lastLine - lines.firstLine + 1 }}
+            className=""
+          />
+          <button
+            type="button"
+            onClick={() => setNoteLines(null)}
+            aria-label={t("Do not send the selected lines")}
+            className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       <Composer
         value={draft}
         onChange={setDraft}
-        onSend={send}
+        onSend={() => void send()}
         onStop={() => chat.stop(id)}
         model={conversation?.model ?? null}
         onModel={(model) => chat.setModel(id, model)}
@@ -367,6 +417,36 @@ export function ChatView({
         stopping={turn?.stopping ?? false}
         disabled={offline || (busy && !asked) || turn?.reply === "sending" || load !== "ready"}
       />
+    </div>
+  );
+
+  // The note beside the conversation, and the button that opens it.
+  const realId = sessionId ?? createdId;
+  const withNotes = (screen: ReactNode) => (
+    <div className="flex h-full min-h-0">
+      <div className="relative min-w-0 flex-1">
+        {screen}
+        {!notesOpen && (
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            className="absolute right-3 top-3 z-10 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12.5px] font-medium text-[var(--muted-foreground)] shadow-sm transition-colors hover:text-[var(--foreground)]"
+          >
+            <NotebookPen size={14} strokeWidth={1.8} />
+            {t("Note")}
+          </button>
+        )}
+      </div>
+      {notesOpen && (
+        <ChatNotes
+          sessionId={realId}
+          // Unknown until the conversation is read: the panel waits rather than showing the list.
+          noteId={load === "ready" ? (conversation?.noteId ?? null) : undefined}
+          onOpen={(noteId) => chat.setNote(id, noteId)}
+          onClose={() => setNotesOpen(false)}
+          onSelection={setNoteLines}
+        />
+      )}
     </div>
   );
 
@@ -396,7 +476,7 @@ export function ChatView({
   }
 
   if (!sessionId && path.length === 0) {
-    return (
+    return withNotes(
       <div className="flex h-full flex-col items-center justify-center px-4 pb-[12vh] sm:px-6">
         <div className="w-full max-w-2xl">
           {empty ?? (
@@ -406,7 +486,7 @@ export function ChatView({
           )}
           {composer}
         </div>
-      </div>
+      </div>,
     );
   }
 
@@ -437,7 +517,7 @@ export function ChatView({
       />
     );
 
-  return (
+  return withNotes(
     <QuestionCardsContext.Provider value={questionCards}>
       <div className="flex h-full flex-col">
         <div className="relative min-h-0 flex-1">
@@ -482,6 +562,6 @@ export function ChatView({
         </div>
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">{composer}</div>
       </div>
-    </QuestionCardsContext.Provider>
+    </QuestionCardsContext.Provider>,
   );
 }

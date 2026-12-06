@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  NotebookPen,
   PencilRuler,
   RotateCcw,
   Trash2,
@@ -30,6 +31,7 @@ import {
   setRecallTarget,
 } from "@/features/learning/api";
 import { baseRoute } from "@/features/knowledge/api";
+import { noteRoute } from "@/features/notes/api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PathOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
 import { PathBoard } from "./PathBoard";
@@ -240,6 +242,20 @@ export function PathPage({ pathId }: { pathId: string }) {
                 {materials.map((source) => {
                   const chip =
                     "inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[10px] text-[var(--muted-foreground)]";
+                  // A note is read as it reads now: open it.
+                  if (source.kind === "note")
+                    return (
+                      <Link
+                        key={source.id}
+                        href={noteRoute(source.source_id)}
+                        prefetch={false}
+                        title={source.label}
+                        className={`${chip} hover:text-[var(--foreground)]`}
+                      >
+                        <NotebookPen size={12} className="shrink-0" />
+                        <span className="truncate">{source.label}</span>
+                      </Link>
+                    );
                   if (source.kind !== "knowledge_base")
                     return (
                       <span key={source.id} title={source.label} className={chip}>

@@ -172,6 +172,7 @@ from masterly.api.routers import (  # noqa: E402
     learning_paths,
     model_settings,
     models,
+    notes,
     sessions,
     settings,
 )
@@ -213,6 +214,7 @@ app.include_router(
     tags=["knowledge-bases"],
     dependencies=_auth,
 )
+app.include_router(notes.router, prefix="/api/v1/notes", tags=["notes"], dependencies=_auth)
 app.include_router(chat_ws.router)
 
 

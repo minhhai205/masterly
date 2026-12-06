@@ -127,6 +127,8 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(Text)
     is_default: Mapped[bool] = mapped_column(server_default=text("false"))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Folder paths of the notes ("a", "a/b"), kept so that an empty folder still shows.
+    note_folders: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = _created()
 
 
@@ -356,12 +358,18 @@ class Chunk(Base):
 
 
 class Note(Base):
+    """A learner's Markdown note; ``title`` is "" until the learner names it."""
+
     __tablename__ = "notes"
 
     id: Mapped[uuid.UUID] = _id()
     workspace_id: Mapped[uuid.UUID] = _fk("workspaces.id")
     session_id: Mapped[uuid.UUID | None] = _fk("sessions.id", ondelete="SET NULL", nullable=True)
+    folder: Mapped[str] = mapped_column(Text, server_default="")
     title: Mapped[str] = mapped_column(Text, server_default="")
     content: Mapped[str] = mapped_column(Text, server_default="")
+    # Goes up with every change of title or content, so a writer can tell the
+    # note changed since it read it.
+    revision: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()

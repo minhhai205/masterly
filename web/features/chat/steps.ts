@@ -1,3 +1,4 @@
+import type { NoteEdit } from "@/features/notes/api";
 import type { AskCard, GradeResult, MasteryQuestion, Source, TurnEvent } from "./protocol";
 
 /** A tool the answer used, shown where in the answer it was called. */
@@ -26,6 +27,8 @@ export interface ToolStep {
   grade?: GradeResult;
   /** On `mastery_skip_question`: the question set aside. */
   skipped?: string;
+  /** On `note_edit`: the change to the open note, or why it was not made. */
+  note?: NoteEdit;
 }
 
 /** What the learner answered: each question, or everything in one text. */
@@ -41,6 +44,8 @@ const INPUT_OF: Record<string, string> = {
   read_attachment: "source",
   knowledge_search: "query",
   knowledge_files: "pattern",
+  // What it did to the open note comes with its result.
+  note_edit: "",
   [ASK]: "intro",
   // The tutor's tools on a learning path; what they read or change is the path.
   mastery_status: "",
@@ -155,6 +160,7 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
             skipped: metadata.tool_metadata?.mastery_skip_question?.skipped
               ? metadata.tool_metadata.mastery_skip_question.question_id
               : undefined,
+            note: metadata.tool_metadata?.note,
           }
         : step,
     );
