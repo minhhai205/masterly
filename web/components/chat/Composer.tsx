@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,16 +9,18 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Database, FileText, ImageIcon, Paperclip, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { MAX_ATTACHMENTS } from "@/features/chat/attachments";
+import { ACCEPTED_FILES, attachmentUrl, MAX_ATTACHMENTS } from "@/features/chat/attachments";
 import type { ModelChoice } from "@/features/chat/models";
 import type { useAttachments } from "@/features/chat/useAttachments";
-import { AttachMenu } from "./AttachMenu";
-import { KnowledgePicker } from "./KnowledgePicker";
+import { listBases, type KnowledgeBase } from "@/features/knowledge/api";
+import { useAttachmentProblem } from "./Attachments";
+import { AttachFilesRow, ComposerResources, type ComposerResourceItem } from "./ComposerResources";
+import { KnowledgeSelector } from "./KnowledgeSelector";
 import { ModelPicker } from "./ModelPicker";
-import { PendingAttachments } from "./Attachments";
+import { SelectedResources, type SelectedResource } from "./SelectedResources";
 
 const MAX_HEIGHT = 220;
 
@@ -26,7 +29,6 @@ interface ComposerProps {
   onChange: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
-  conversationId: string;
   attachments: ReturnType<typeof useAttachments>;
   model: ModelChoice | null;
   onModel: (model: ModelChoice | null) => void;
@@ -46,7 +48,6 @@ export function Composer({
   onChange,
   onSend,
   onStop,
-  conversationId,
   attachments,
   model,
   onModel,
@@ -59,7 +60,12 @@ export function Composer({
 }: ComposerProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const resourcesTrigger = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const problem = useAttachmentProblem();
   // An answer to a card is words only.
   const attaching = !replying;
   // Nothing goes without a file the learner can still see in the composer.
@@ -83,6 +89,73 @@ export function Composer({
     event.preventDefault();
     attachments.addFiles(event.dataTransfer.files);
   };
+
+  // Read again each time the panel opens: bases may have been added meanwhile.
+  const searchable = Boolean(onKnowledge);
+  useEffect(() => {
+    if (!searchable) return;
+    let cancelled = false;
+    listBases()
+      .then((list) => {
+        if (!cancelled) setBases(list.bases);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [searchable, resourcesOpen]);
+
+  // Bases since deleted drop out.
+  const chosenBases = (knowledge ?? []).filter((id) => bases.some((base) => base.id === id));
+  const toggleBase = (id: string) =>
+    onKnowledge?.(
+      chosenBases.includes(id) ? chosenBases.filter((item) => item !== id) : [...chosenBases, id],
+    );
+
+  const resourceItems: ComposerResourceItem[] = [];
+  if (onKnowledge && bases.length > 0) {
+    resourceItems.push({
+      key: "knowledge",
+      summary: chosenBases.length
+        ? t("{{count}} selected", { count: chosenBases.length })
+        : undefined,
+      label: t("Knowledge bases"),
+      icon: Database,
+      count: chosenBases.length,
+      node: (
+        <KnowledgeSelector knowledgeBases={bases} selected={chosenBases} onToggle={toggleBase} />
+      ),
+    });
+  }
+
+  const selected: SelectedResource[] = attaching
+    ? [
+        ...attachments.items.map(
+          (item): SelectedResource => ({
+            key: `file-${item.key}`,
+            icon: item.kind === "image" ? ImageIcon : FileText,
+            kind: t("Attach files"),
+            label: item.name,
+            thumbnailUrl:
+              item.kind === "image" && item.attachment ? attachmentUrl(item.attachment.id) : undefined,
+            everyTurn: false,
+            busy: item.state === "uploading",
+            problem: item.state === "failed" ? problem(item.error) : undefined,
+            onRemove: () => attachments.remove(item.key),
+          }),
+        ),
+        ...chosenBases.map(
+          (id): SelectedResource => ({
+            key: `kb-${id}`,
+            icon: Database,
+            kind: t("Knowledge bases"),
+            label: bases.find((base) => base.id === id)?.name ?? id,
+            everyTurn: true,
+            onRemove: () => toggleBase(id),
+          }),
+        ),
+      ]
+    : [];
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -108,11 +181,7 @@ export function Composer({
         dragging ? "border-dashed border-[var(--ring)]" : "border-[var(--border)]"
       }`}
     >
-      {attaching && attachments.items.length > 0 && (
-        <div className="px-3 pt-3">
-          <PendingAttachments items={attachments.items} onRemove={attachments.remove} />
-        </div>
-      )}
+      <SelectedResources items={selected} />
       {attaching && attachments.full && (
         <p role="alert" className="px-4 pt-2 text-xs text-[var(--destructive)]">
           {t("At most {{n}} attachments for one question.", { n: MAX_ATTACHMENTS })}
@@ -135,14 +204,38 @@ export function Composer({
       />
       <div className="flex items-center gap-2 px-2 pb-2">
         {attaching && (
-          <AttachMenu
-            currentId={conversationId}
-            disabled={attachments.items.length >= MAX_ATTACHMENTS}
-            onFiles={attachments.addFiles}
-            onConversation={attachments.addConversation}
-          />
+          <>
+            <ComposerResources
+              selectedCount={selected.length}
+              items={resourceItems}
+              open={resourcesOpen}
+              onOpenChange={setResourcesOpen}
+              triggerRef={resourcesTrigger}
+              materials={(query) => (
+                <AttachFilesRow
+                  query={query}
+                  count={attachments.items.length}
+                  icon={Paperclip}
+                  onPick={() => {
+                    setResourcesOpen(false);
+                    picker.current?.click();
+                  }}
+                />
+              )}
+            />
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              accept={ACCEPTED_FILES}
+              onChange={(event) => {
+                if (event.target.files?.length) attachments.addFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </>
         )}
-        {attaching && onKnowledge && <KnowledgePicker value={knowledge} onChange={onKnowledge} />}
         <div className="flex min-w-0 flex-1 justify-end">
           {!replying && <ModelPicker value={model} onChange={onModel} />}
         </div>

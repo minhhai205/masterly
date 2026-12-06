@@ -1,9 +1,7 @@
 """Knowledge bases on PostgreSQL, their originals in the file store.
 
-Every read and write is limited to the account's own workspaces. Each workspace
-has one default knowledge base, made the first time its knowledge bases are
-listed; it cannot be deleted, only replaced as the default. A document is one
-row of ``documents`` and, once processed, rows of ``chunks`` and of
+Every read and write is limited to the account's own workspaces. A document is
+one row of ``documents`` and, once processed, rows of ``chunks`` and of
 ``document_images`` (the images the chat model read); its original and those
 images sit in the file store under the account's prefix.
 """
@@ -39,7 +37,6 @@ DOCUMENT_TYPES = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
 }
-DEFAULT_NAMES = {"vi": "Tài liệu của tôi", "en": "My documents"}
 MAX_NAME = 100
 MAX_FOLDER_DEPTH = 5
 MAX_FOLDERS = 500
@@ -58,7 +55,6 @@ class BaseRecord:
     id: str
     workspace_id: str
     name: str
-    is_default: bool
     embedding_model: str
     folders: list[str]
     created_at: float
@@ -72,7 +68,6 @@ class BaseRecord:
             "id": self.id,
             "workspace_id": self.workspace_id,
             "name": self.name,
-            "is_default": self.is_default,
             "folders": self.folders,
             "embedding_model": self.embedding_model,
             "created_at": self.created_at,
@@ -252,7 +247,6 @@ def _base(row: KnowledgeBase, counts: tuple[int, int, int, int] = (0, 0, 0, 0)) 
         id=str(row.id),
         workspace_id=str(row.workspace_id),
         name=row.name,
-        is_default=row.is_default,
         embedding_model=row.embedding_model,
         folders=sorted(row.folders or []),
         created_at=_epoch(row.created_at),
@@ -366,36 +360,15 @@ class KnowledgeStore:
         ).outerjoin(counts, counts.c.knowledge_base_id == KnowledgeBase.id)
 
     async def list_bases(self, workspace_id: str | None = None) -> list[BaseRecord]:
-        """The workspace's knowledge bases, the default first, then by name."""
+        """The workspace's knowledge bases, by name."""
         async with self._db() as db:
             workspace = await self._workspace(db, workspace_id)
-            await self._ensure_default(db, workspace)
             rows = await db.execute(
                 self._with_counts()
                 .where(KnowledgeBase.workspace_id == workspace)
-                .order_by(KnowledgeBase.is_default.desc(), func.lower(KnowledgeBase.name))
+                .order_by(func.lower(KnowledgeBase.name))
             )
             return [_base(row, tuple(rest)) for row, *rest in rows.all()]
-
-    async def _ensure_default(self, db: AsyncSession, workspace: uuid.UUID) -> None:
-        exists = await db.scalar(
-            select(KnowledgeBase.id).where(
-                KnowledgeBase.workspace_id == workspace, KnowledgeBase.is_default
-            )
-        )
-        if exists is None:
-            # Two first listings at once: the unique index keeps one.
-            await db.execute(
-                text(
-                    "INSERT INTO knowledge_bases (id, workspace_id, name, is_default) "
-                    "VALUES (:id, :workspace, :name, true) ON CONFLICT DO NOTHING"
-                ),
-                {
-                    "id": uuid.uuid4(),
-                    "workspace": workspace,
-                    "name": DEFAULT_NAMES.get(self.language, DEFAULT_NAMES["en"]),
-                },
-            )
 
     async def get_base(self, base_id: str) -> BaseRecord | None:
         bid = _uuid(base_id)
@@ -413,7 +386,6 @@ class KnowledgeStore:
             raise KnowledgeError("bad_name")
         async with self._db() as db:
             workspace = await self._workspace(db, workspace_id)
-            await self._ensure_default(db, workspace)
             taken = await db.scalar(
                 select(KnowledgeBase.id).where(
                     KnowledgeBase.workspace_id == workspace,
@@ -428,29 +400,12 @@ class KnowledgeStore:
             await db.refresh(row)
             return _base(row)
 
-    async def set_default(self, base_id: str) -> BaseRecord | None:
-        async with self._db() as db:
-            row = await self._base_row(db, base_id, lock=True)
-            if row is None:
-                return None
-            if not row.is_default:
-                await db.execute(
-                    update(KnowledgeBase)
-                    .where(KnowledgeBase.workspace_id == row.workspace_id, KnowledgeBase.is_default)
-                    .values(is_default=False)
-                )
-                await db.flush()
-                row.is_default = True
-            return _base(row)
-
     async def delete_base(self, base_id: str) -> list[DocumentRecord] | None:
-        """Delete a base that is not the default; the documents it had, or None if none such."""
+        """Delete a base; the documents it had, or None if none such."""
         async with self._db() as db:
             row = await self._base_row(db, base_id, lock=True)
             if row is None:
                 return None
-            if row.is_default:
-                raise KnowledgeError("default_base")
             documents = (
                 await db.scalars(select(Document).where(Document.knowledge_base_id == row.id))
             ).all()
@@ -880,7 +835,6 @@ def processing_documents_query():
 __all__ = [
     "BaseRecord",
     "ChunkHit",
-    "DEFAULT_NAMES",
     "DOCUMENT_TYPES",
     "DocumentRecord",
     "KnowledgeError",

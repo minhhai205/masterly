@@ -64,8 +64,8 @@ class TopicSourceKind(StrEnum):
     GOAL = "goal"
     #: A file uploaded for the path; ``source_id`` is its attachment id.
     FILE = "file"
-    #: A past conversation, copied when chosen; ``source_id`` is the attachment
-    #: id of the copy, ``metadata.session_id`` the conversation.
+    #: A copy of a past conversation, which paths can no longer be made from;
+    #: kept so that the paths that have one still load and keep reading it.
     CHAT = "chat"
     #: A document library or one document in it; searched, not read whole.
     KNOWLEDGE_BASE = "knowledge_base"
@@ -104,8 +104,6 @@ class LearnerProfile(BaseModel):
     time_budget: str = ""
     #: How they want it taught.
     preferences: str = ""
-    #: Ask before teaching a new point, or teach first.
-    teaching_strategy: Literal["probe_first", "teach_first"] = "probe_first"
     notes: str = ""
     updated_at: float = Field(default_factory=time.time)
 
@@ -116,7 +114,6 @@ class LearnerProfile(BaseModel):
                 self.target_level.strip(),
                 self.time_budget.strip(),
                 self.preferences.strip(),
-                self.teaching_strategy != "probe_first",
                 self.notes.strip(),
             )
         )

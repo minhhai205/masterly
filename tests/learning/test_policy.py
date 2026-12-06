@@ -63,7 +63,7 @@ def test_status_is_new_then_learning_then_mastered():
 def test_next_skips_what_is_mastered_and_names_the_action():
     state = _state(mastery_levels={"m1": 0.95})
     step = next_objective(state)
-    assert (step.knowledge_point_id, step.action, step.gate) == ("c1", "probe", "qualitative")
+    assert (step.knowledge_point_id, step.action, step.gate) == ("c1", "teach", "qualitative")
     state.qualitative_mastery["c1"] = False
     assert next_objective(state).action == "assess"
     state.qualitative_mastery["c1"] = True
@@ -73,8 +73,9 @@ def test_next_skips_what_is_mastered_and_names_the_action():
     assert next_objective(state).action == "complete"
 
 
-def test_a_learner_who_wants_teaching_first_gets_teach():
-    state = _state(learner_profile=LearnerProfile(teaching_strategy="teach_first"))
+def test_a_new_point_is_taught_whatever_an_older_profile_chose():
+    profile = LearnerProfile.model_validate({"prior_knowledge": "x", "teaching_strategy": "probe_first"})
+    state = _state(learner_profile=profile)
     assert next_objective(state).action == "teach"
 
 
@@ -199,4 +200,4 @@ def test_a_deferred_point_waits_until_nothing_else_is_open():
     state.qualitative_mastery["c1"] = True
     state.mastery_levels["p1"] = 0.95
     step = next_objective(state, now=now)
-    assert (step.action, step.knowledge_point_id) == ("probe", "m1")
+    assert (step.action, step.knowledge_point_id) == ("teach", "m1")

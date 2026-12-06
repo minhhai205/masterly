@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Emblem } from "@/components/learning/emblems";
 import {
+  announcePathsChanged,
   listPaths,
   listPathSessions,
   pathRoute,
@@ -16,6 +17,7 @@ import {
   type LearningPath,
   type PathSession,
 } from "@/features/learning/api";
+import { ConversationMenu, TitleInput, useConversationActions } from "./ConversationMenu";
 
 /** Groups folded shut, kept across visits. */
 const FOLDED_KEY = "masterly.sidebar-folded-paths";
@@ -43,7 +45,13 @@ function readFolded(): Set<string> {
  * the conversation list; the ordinary ones follow. A path with no conversation
  * yet has no group.
  */
-export function PathGroups({ onNavigate }: { onNavigate?: () => void }) {
+export function PathGroups({
+  onNavigate,
+  onProblem,
+}: {
+  onNavigate?: () => void;
+  onProblem: (message: string) => void;
+}) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const [groups, setGroups] = useState<Group[]>([]);
@@ -138,39 +146,16 @@ export function PathGroups({ onNavigate }: { onNavigate?: () => void }) {
             </div>
             {!shut && (
               <ul className="ml-[18px] space-y-0.5 border-l border-[var(--border)] pl-1.5">
-                {shown.map((session) => {
-                  const route = sessionRoute(path.id, session.id);
-                  const active = pathname === route;
-                  const title =
-                    session.title === "New conversation"
-                      ? t("New conversation")
-                      : session.title;
-                  return (
-                    <li key={session.id}>
-                      <Link
-                        href={route}
-                        prefetch={false}
-                        onClick={onNavigate}
-                        title={title}
-                        aria-current={active ? "page" : undefined}
-                        className={`flex min-h-8 items-center gap-2 rounded-md py-1.5 pl-2 pr-2 text-[13px] transition-colors ${
-                          active
-                            ? "bg-[var(--accent)] font-medium text-[var(--foreground)]"
-                            : "text-foreground/85 hover:bg-background/60"
-                        }`}
-                      >
-                        <span className="truncate">{title}</span>
-                        {session.answering && (
-                          <span
-                            role="img"
-                            aria-label={t("Answering")}
-                            className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--primary)]"
-                          />
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
+                {shown.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    pathId={path.id}
+                    session={session}
+                    active={pathname === sessionRoute(path.id, session.id)}
+                    onNavigate={onNavigate}
+                    onProblem={onProblem}
+                  />
+                ))}
                 {sessions.length > SHOWN && (
                   <li>
                     <button
@@ -195,5 +180,64 @@ export function PathGroups({ onNavigate }: { onNavigate?: () => void }) {
         );
       })}
     </ul>
+  );
+}
+
+/** A conversation of a path: renamed or deleted here, archived never. */
+function SessionRow({
+  pathId,
+  session,
+  active,
+  onNavigate,
+  onProblem,
+}: {
+  pathId: string;
+  session: PathSession;
+  active: boolean;
+  onNavigate?: () => void;
+  onProblem: (message: string) => void;
+}) {
+  const { t } = useTranslation();
+  const actions = useConversationActions({
+    id: session.id,
+    active,
+    leaveTo: pathRoute(pathId),
+    onProblem,
+    onChanged: announcePathsChanged,
+  });
+  const title = session.title === "New conversation" ? t("New conversation") : session.title;
+  return (
+    <li
+      className={`group flex items-center rounded-md transition-colors ${
+        active ? "bg-[var(--accent)]" : "hover:bg-background/60"
+      } ${actions.busy ? "opacity-60" : ""}`}
+    >
+      {actions.editing ? (
+        <TitleInput initial={title} onSave={actions.saveTitle} onCancel={actions.cancelRename} />
+      ) : (
+        <Link
+          href={sessionRoute(pathId, session.id)}
+          prefetch={false}
+          onClick={onNavigate}
+          title={title}
+          aria-current={active ? "page" : undefined}
+          className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 py-1.5 pl-2 pr-1 text-[13px] ${
+            active ? "font-medium text-[var(--foreground)]" : "text-foreground/85"
+          }`}
+        >
+          <span className="truncate">{title}</span>
+          {session.answering && (
+            <span
+              role="img"
+              aria-label={t("Answering")}
+              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--primary)]"
+            />
+          )}
+        </Link>
+      )}
+      {!actions.editing && (
+        <ConversationMenu onRename={actions.startRename} onDelete={() => void actions.remove()} />
+      )}
+    </li>
   );
 }

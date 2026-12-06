@@ -7,7 +7,6 @@ import {
   ChevronDown,
   FileText,
   Library,
-  MessagesSquare,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -15,10 +14,6 @@ import { useTranslation } from "react-i18next";
 
 import { PendingAttachments } from "@/components/chat/Attachments";
 import { DOCUMENT_FILES } from "@/features/chat/attachments";
-import {
-  listConversations,
-  type ConversationSummary,
-} from "@/features/chat/history-api";
 import type { PendingAttachment } from "@/features/chat/useAttachments";
 import {
   documentsRoute,
@@ -29,10 +24,8 @@ import {
 } from "@/features/knowledge/api";
 import type { SourceChoice } from "@/features/learning/api";
 
-const PAGE = 50;
-
-type Tab = "files" | "knowledge" | "chats";
-const TABS: Tab[] = ["files", "knowledge", "chats"];
+type Tab = "files" | "knowledge";
+const TABS: Tab[] = ["files", "knowledge"];
 
 /** A knowledge base chosen whole, or one document in it; keyed by `knowledgeKey`. */
 export type KnowledgeChoice = SourceChoice & { kind: "knowledge_base" };
@@ -46,8 +39,6 @@ interface SourcesStepProps {
   full: boolean;
   onFiles: (files: FileList) => void;
   onRemoveFile: (key: string) => void;
-  chats: Map<string, string>;
-  onToggleChat: (id: string, title: string) => void;
   knowledge: Map<string, KnowledgeChoice>;
   onToggleKnowledge: (choice: KnowledgeChoice) => void;
   /** Whether one more source can be chosen. */
@@ -80,15 +71,9 @@ export function SourcesStep(props: SourcesStepProps) {
       icon: Library,
       count: props.knowledge.size,
     },
-    {
-      key: "chats",
-      label: t("Conversations"),
-      icon: MessagesSquare,
-      count: props.chats.size,
-    },
   ];
   const [tab, setTab] = useState<Tab>("files");
-  const chosen = props.files.length + props.knowledge.size + props.chats.size;
+  const chosen = props.files.length + props.knowledge.size;
 
   return (
     <div className="space-y-4">
@@ -150,16 +135,10 @@ export function SourcesStep(props: SourcesStepProps) {
       >
         {tab === "files" ? (
           <FilesPanel {...props} />
-        ) : tab === "knowledge" ? (
+        ) : (
           <KnowledgePanel
             chosen={props.knowledge}
             onToggle={props.onToggleKnowledge}
-            room={props.room}
-          />
-        ) : (
-          <ChatsPanel
-            chosen={props.chats}
-            onToggle={props.onToggleChat}
             room={props.room}
           />
         )}
@@ -284,6 +263,8 @@ function KnowledgePanel({
         {state === "loading" ? t("Loading…") : t("The list could not be loaded.")}
       </p>
     );
+  if (bases.length === 0)
+    return <p className="text-sm text-[var(--muted-foreground)]">{t("No knowledge bases available")}</p>;
   return (
     <div className="space-y-3">
       <ul className="max-h-[300px] space-y-1.5 overflow-y-auto overscroll-contain pr-1">
@@ -322,11 +303,6 @@ function KnowledgePanel({
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm">{base.name}</span>
-                      {base.is_default && (
-                        <span className="shrink-0 rounded-full bg-[var(--muted)] px-1.5 py-px text-[10px] font-medium text-[var(--muted-foreground)]">
-                          {t("Default")}
-                        </span>
-                      )}
                     </span>
                     <span className="block truncate text-xs text-[var(--muted-foreground)]">
                       {base.needs_reprocess
@@ -431,114 +407,6 @@ function KnowledgePanel({
           {t("Manage documents")}
         </Link>
       </p>
-    </div>
-  );
-}
-
-function ChatsPanel({
-  chosen,
-  onToggle,
-  room,
-}: {
-  chosen: Map<string, string>;
-  onToggle: (id: string, title: string) => void;
-  room: boolean;
-}) {
-  const { t } = useTranslation();
-  const [items, setItems] = useState<ConversationSummary[]>([]);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [more, setMore] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    listConversations(PAGE, offset)
-      .then((page) => {
-        if (cancelled) return;
-        setItems((list) => (offset ? [...list, ...page] : page));
-        setMore(page.length === PAGE);
-        setState("ready");
-      })
-      .catch(() => {
-        if (!cancelled) setState("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [offset]);
-
-  const wanted = query.trim().toLowerCase();
-  const shown = items.filter((item) =>
-    item.title.toLowerCase().includes(wanted),
-  );
-  return (
-    <div className="space-y-3">
-      <input
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        aria-label={t("Find a conversation")}
-        placeholder={t("Find a conversation")}
-        className="h-9 w-full rounded-lg border border-[var(--input)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/15"
-      />
-      <ul className="max-h-[300px] space-y-1.5 overflow-y-auto overscroll-contain pr-1">
-        {shown.map((item) => {
-          const active = chosen.has(item.id);
-          const title =
-            item.title === "New conversation"
-              ? t("New conversation")
-              : item.title;
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                aria-pressed={active}
-                disabled={!active && !room}
-                onClick={() => onToggle(item.id, title)}
-                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  active
-                    ? "border-[var(--primary)] bg-[var(--primary)]/5"
-                    : "border-[var(--border)] hover:bg-[var(--accent)]/60"
-                }`}
-              >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                    active
-                      ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
-                      : "border-[var(--input)]"
-                  }`}
-                >
-                  {active && <Check size={12} />}
-                </span>
-                <span className="min-w-0 truncate text-sm">{title}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {state !== "ready" ? (
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {state === "loading"
-            ? t("Loading…")
-            : t("The list could not be loaded.")}
-        </p>
-      ) : (
-        !shown.length && (
-          <p className="text-sm text-[var(--muted-foreground)]">
-            {t("No conversation found.")}
-          </p>
-        )
-      )}
-      {more && state === "ready" && (
-        <button
-          type="button"
-          onClick={() => setOffset((value) => value + PAGE)}
-          className="text-xs text-[var(--muted-foreground)] underline underline-offset-4 hover:text-[var(--foreground)]"
-        >
-          {t("Show more")}
-        </button>
-      )}
     </div>
   );
 }

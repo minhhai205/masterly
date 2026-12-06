@@ -1,4 +1,5 @@
-"""Conversations of the signed-in account: list, search, open, archive, restore.
+"""Conversations of the signed-in account: list, search, open, rename, archive,
+restore, delete.
 
 Every route reads through the account's own store, so an id from another
 account answers 404 exactly like an id that never existed.
@@ -9,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.services.session.provider_response_state import (
     redact_private_message_metadata as _redact_provider_state_metadata,
@@ -17,6 +19,12 @@ from masterly.services.session.search import MAX_SEARCH_QUERY_CHARS
 from masterly.services.session.store import ActiveTurnConflict, get_session_store
 
 router = APIRouter()
+
+
+class RenameSession(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=100)
 
 MAX_EVENT_PAYLOAD = 1024 * 1024
 _TRUNCATION_NOTICE = "\n\n[... content truncated]"
@@ -169,6 +177,34 @@ async def archive_session(session_id: str):
     if not found:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"archived": True}
+
+
+@router.patch("/{session_id}")
+async def rename_session(session_id: str, body: RenameSession):
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="The title is empty")
+    store = get_session_store()
+    if not await store.update_session_title(session_id, title):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"title": title}
+
+
+@router.delete("/{session_id}")
+async def delete_session(session_id: str):
+    """Delete a conversation for good, with the attachments only it used.
+    Refused while it is being answered."""
+    from masterly.services.attachments.cleanup import discard_unused
+    from masterly.services.learning_paths import get_path_store
+
+    try:
+        attached = await get_session_store().delete_conversation(session_id)
+    except ActiveTurnConflict as exc:
+        raise HTTPException(status_code=409, detail="The answer is still being written") from exc
+    if attached is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    await discard_unused(attached, keep=await get_path_store().source_attachments())
+    return {"deleted": True}
 
 
 @router.post("/{session_id}/restore")

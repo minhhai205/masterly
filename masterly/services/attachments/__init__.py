@@ -1,4 +1,4 @@
-"""Files and past conversations a learner attaches to a question."""
+"""Files a learner attaches to a question."""
 
 from .shelf import AttachmentShelf
 from .store import (

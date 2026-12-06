@@ -1,0 +1,42 @@
+/*
+ * The learning path pages. Every value resolves to a design token so the pages
+ * follow the theme; state is shown by form (filled, ringed, outlined), not hue.
+ */
+.mastery-shell {
+  --mastery-ink: var(--foreground);
+  --mastery-paper: var(--secondary);
+  --mastery-route: var(--primary);
+  background: var(--background);
+}
+
+.mastery-map-paper {
+  background-color: var(--mastery-paper);
+  color: var(--mastery-ink);
+}
+
+.mastery-map-card {
+  transform: translateZ(0);
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+.mastery-map-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
+}
+
+.dark .mastery-map-card:hover {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mastery-map-card {
+    transition-duration: 0.01ms !important;
+  }
+
+  .mastery-map-card:hover {
+    transform: none;
+  }
+}

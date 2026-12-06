@@ -48,29 +48,22 @@ def test_sources_are_kept_read_and_discarded_with_the_path(client, seen):  # noq
     talk = _ask(client)
     notes = _upload(client)
     made = client.post(
-        URL,
-        json={
-            "goal": "Learn calculus",
-            "sources": [{"kind": "file", "id": notes["id"]}, {"kind": "chat", "id": talk}],
-        },
+        URL, json={"goal": "Learn calculus", "sources": [{"kind": "file", "id": notes["id"]}]}
     )
     assert made.status_code == 201
     sources = made.json()["sources"]
-    assert [(s["kind"], s["position"]) for s in sources] == [("goal", 0), ("file", 1), ("chat", 2)]
+    assert [(s["kind"], s["position"]) for s in sources] == [("goal", 0), ("file", 1)]
     assert sources[0]["excerpt"] == "Learn calculus" and sources[1]["label"] == "notes.md"
-    assert sources[2]["metadata"] == {"session_id": talk}
-    copy_id = sources[2]["source_id"]
 
-    _ask(client, path_id=made.json()["id"])
+    studied = _ask(client, path_id=made.json()["id"])
     manifest = seen[-1]
-    assert "chose for this learning path" in manifest
-    assert "at-1: notes.md" in manifest and "at-2: Greeting (a past conversation" in manifest
+    assert "chose for this learning path" in manifest and "at-1: notes.md" in manifest
     assert "Attached to this conversation" not in manifest
 
     assert client.delete(f"{URL}/{made.json()['id']}").json() == {"deleted": True}
     assert client.get(f"/api/v1/attachments/{notes['id']}").status_code == 404
-    assert client.delete(f"/api/v1/attachments/{copy_id}").status_code == 404
-    # The conversation itself is not touched.
+    # Its own conversation goes; another one is not touched.
+    assert client.get(f"/api/v1/sessions/{studied}").status_code == 404
     assert client.get(f"/api/v1/sessions/{talk}").status_code == 200
 
 
@@ -84,8 +77,16 @@ def test_a_source_a_question_used_stays_when_the_path_goes(client, seen):  # noq
         ws.send_json({"type": "start_turn", "content": "Hi", "attachments": [notes["id"]], **V})
         _until(ws, "done")
     assert "Attached to this conversation by the user:\n- at-1: notes.md" in seen[-1]
+    sheet = _upload(client, "sheet.md")
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json(
+            {"type": "start_turn", "content": "Hi", "attachments": [sheet["id"]], "path_id": path["id"], **V}
+        )
+        _until(ws, "done")
     client.delete(f"{URL}/{path['id']}")
     assert client.get(f"/api/v1/attachments/{notes['id']}").status_code == 200
+    # Attached in one of the path's own conversations: it goes with them.
+    assert client.get(f"/api/v1/attachments/{sheet['id']}").status_code == 404
 
 
 def test_sources_that_cannot_be_kept_are_refused(client, seen):  # noqa: F811
@@ -95,10 +96,12 @@ def test_sources_that_cannot_be_kept_are_refused(client, seen):  # noqa: F811
     for choice, code in (
         ({"kind": "file", "id": "0" * 32}, "attachment_not_found"),
         ({"kind": "file", "id": image["id"]}, "not_a_document"),
-        ({"kind": "chat", "id": "00000000-0000-0000-0000-000000000000"}, "conversation_not_found"),
     ):
         refused = client.post(URL, json={"goal": "x", "sources": [choice]})
         assert (refused.status_code, refused.json()["detail"]) == (422, code)
+    # A conversation is not a source.
+    talk = {"kind": "chat", "id": "00000000-0000-0000-0000-000000000000"}
+    assert client.post(URL, json={"goal": "x", "sources": [talk]}).status_code == 422
     too_many = [{"kind": "file", "id": image["id"]}] * 17
     assert client.post(URL, json={"goal": "x", "sources": too_many}).status_code == 422
     assert client.get(URL).json()["paths"] == []

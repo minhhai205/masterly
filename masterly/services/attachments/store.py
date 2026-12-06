@@ -68,7 +68,7 @@ class AttachmentError(ValueError):
 @dataclass(frozen=True)
 class AttachmentRecord:
     id: str
-    kind: str  # "image" | "document" | "conversation"
+    kind: str  # "image" | "document"
     name: str
     size: int = 0
     mime: str = ""
@@ -78,8 +78,6 @@ class AttachmentRecord:
     truncated: bool = False
     # A long text: whether an outline of the whole of it was made.
     outlined: bool = False
-    # On a conversation: the one it was taken from.
-    session_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {key: value for key, value in asdict(self).items() if value not in ("", 0, False)}
@@ -145,25 +143,6 @@ class AttachmentStore:
         )
         return await self._save(record, data, text, outline)
 
-    async def add_conversation(self, session_id: str, title: str, text: str) -> AttachmentRecord:
-        """A conversation as it reads now; what is added to it later is not included."""
-        if not text.strip():
-            raise AttachmentError("no_text")
-        # The end of a long conversation is what it came to.
-        kept = text[-MAX_CHARS:]
-        name = clean_name(title)
-        outline = await _outline(name, kept)
-        record = AttachmentRecord(
-            id=uuid.uuid4().hex,
-            kind="conversation",
-            name=name,
-            chars=len(kept),
-            truncated=len(kept) < len(text),
-            outlined=outline is not None,
-            session_id=session_id,
-        )
-        return await self._save(record, None, kept, outline)
-
     async def _save(
         self,
         record: AttachmentRecord,
@@ -195,7 +174,7 @@ class AttachmentStore:
             return None
 
     async def read(self, record: AttachmentRecord) -> bytes | None:
-        """The original; a conversation has none."""
+        """The original; None for a record that keeps only text."""
         if not record.ext:
             return None
         return await self._storage.get(self._key(record.id, record.ext))

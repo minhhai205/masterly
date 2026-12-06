@@ -11,26 +11,20 @@ import type { LearnerProfile } from "@/features/learning/api";
  */
 export function ProfileCard({ profile }: { profile: LearnerProfile | null }) {
   const { t } = useTranslation();
-  const teaching = [
-    profile?.preferences?.trim(),
-    profile?.teaching_strategy === "teach_first" ? t("Teach before checking") : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const rows: [string, string][] = profile
     ? (
         [
           [t("Already knows"), profile.prior_knowledge],
           [t("Wants to reach"), profile.target_level],
           [t("Time available"), profile.time_budget],
-          [t("How to teach it"), teaching],
+          [t("How to teach it"), profile.preferences],
           [t("Other"), profile.notes],
         ] as [string, string][]
       ).filter(([, value]) => value?.trim())
     : [];
   return (
-    <section className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]">
-      <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--secondary)] px-4 py-2.5">
+    <section className="flex min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] lg:max-h-[46%]">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--secondary)] px-4 py-2.5">
         <UserRound size={14} className="text-[var(--muted-foreground)]" />
         <h2 className="text-[12px] font-semibold text-[var(--foreground)]">{t("About you")}</h2>
       </div>
@@ -39,7 +33,7 @@ export function ProfileCard({ profile }: { profile: LearnerProfile | null }) {
           {t("The tutor has not asked about you yet. It will before it designs the outline.")}
         </p>
       ) : (
-        <dl className="divide-y divide-[var(--border)]">
+        <dl className="min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto">
           {rows.map(([label, value]) => (
             <div key={label} className="px-4 py-2.5">
               <dt className="text-[11px] text-[var(--muted-foreground)]">{label}</dt>

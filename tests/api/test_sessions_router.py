@@ -98,3 +98,68 @@ def test_another_account_gets_not_found(app, needs_db):
         assert client.post(f"/api/v1/sessions/{sid}/archive").status_code == 404
         assert client.post(f"/api/v1/sessions/{sid}/restore").status_code == 404
         assert client.get(f"/api/v1/sessions/{sid}/messages/{answer}/events").status_code == 404
+
+
+def test_rename_and_delete(app, needs_db):
+    owner = new_owner()
+    sid, _answer = _seed(owner)
+    other, _ = _seed(owner)
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        assert client.patch(f"/api/v1/sessions/{sid}", json={"title": "  Lá cây "}).json() == {
+            "title": "Lá cây"
+        }
+        assert client.get(f"/api/v1/sessions/{sid}").json()["title"] == "Lá cây"
+        assert client.patch(f"/api/v1/sessions/{sid}", json={"title": "   "}).status_code == 422
+        assert client.patch(f"/api/v1/sessions/{sid}", json={"title": "x" * 101}).status_code == 422
+
+        assert client.delete(f"/api/v1/sessions/{sid}").json() == {"deleted": True}
+        assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
+        assert client.delete(f"/api/v1/sessions/{sid}").status_code == 404
+        assert [s["id"] for s in client.get("/api/v1/sessions").json()["sessions"]] == [other]
+
+
+def test_deleting_a_conversation_discards_what_only_it_used(app, needs_db):
+    owner = new_owner()
+
+    def upload(client, name):
+        return client.post("/api/v1/attachments", files={"file": (name, b"# Notes")}).json()
+
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        alone, shared, source = (upload(client, name) for name in ("a.md", "b.md", "c.md"))
+        made = client.post(
+            "/api/v1/learning-paths",
+            json={"goal": "Learn", "sources": [{"kind": "file", "id": source["id"]}]},
+        )
+        assert made.status_code == 201
+
+    async def seed():
+        try:
+            store = ChatStore(owner.id)
+            doomed = (await store.create_session("Doomed"))["id"]
+            await store.add_message(doomed, "user", "Q", attachments=[alone, shared, source])
+            kept = (await store.create_session("Other"))["id"]
+            await store.add_message(kept, "user", "Q", attachments=[shared])
+            return doomed
+        finally:
+            await dispose_engine()
+
+    doomed = asyncio.run(seed())
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        assert client.delete(f"/api/v1/sessions/{doomed}").json() == {"deleted": True}
+        assert client.get(f"/api/v1/attachments/{alone['id']}").status_code == 404
+        assert client.get(f"/api/v1/attachments/{shared['id']}").status_code == 200
+        # A learning path's source stays though its question went.
+        assert client.get(f"/api/v1/attachments/{source['id']}").status_code == 200
+
+
+def test_another_account_cannot_rename_or_delete(app, needs_db):
+    owner = new_owner()
+    sid, _answer = _seed(owner)
+    learner = new_learner(owner.group_id)
+    with TestClient(app) as client:
+        _login(client, learner.email, "learner-pass")
+        assert client.patch(f"/api/v1/sessions/{sid}", json={"title": "Mine"}).status_code == 404
+        assert client.delete(f"/api/v1/sessions/{sid}").status_code == 404

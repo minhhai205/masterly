@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
 from masterly.db.models import Assessment as AssessmentRow
-from masterly.db.models import LearningPath, Session, Turn, Workspace
+from masterly.db.models import LearningPath, Message, Session, Turn, Workspace
 from masterly.learning.ledger import Assessment, AssessmentLedger
 from masterly.learning.models import PathState
 
@@ -32,14 +32,6 @@ T = TypeVar("T")
 
 class PathNotFound(LookupError):
     """No such path among the account's own."""
-
-
-class StaleRevision(RuntimeError):
-    """The path changed since the caller read it."""
-
-    def __init__(self, current: int) -> None:
-        super().__init__(f"The path is at revision {current}")
-        self.current = current
 
 
 class PathAnswering(RuntimeError):
@@ -180,6 +172,19 @@ class LearningPathStore:
             )
             return [_record(row, count) for row, count in rows.all()]
 
+    async def source_attachments(self) -> set[str]:
+        """The attachments any of the account's paths keeps as a source."""
+        async with self._db() as db:
+            states = await db.scalars(select(LearningPath.state).where(self._mine()))
+            return {
+                str(source.get("source_id"))
+                for state in states
+                for source in (state or {}).get("sources", [])
+                if isinstance(source, dict)
+                and source.get("kind") != "knowledge_base"
+                and source.get("source_id")
+            }
+
     async def get(self, path_id: str) -> PathRecord | None:
         pid = _uuid(path_id)
         if pid is None:
@@ -227,21 +232,17 @@ class LearningPathStore:
         path_id: str,
         change: Callable[[PathState], T],
         *,
-        expected_revision: int | None = None,
         unless_answering: bool = False,
     ) -> tuple[PathRecord, T]:
         """Apply *change* to the path's state and save it, under the row's lock.
 
-        *change* may raise to leave the path as it was. With *expected_revision*,
-        a path changed since then raises :class:`StaleRevision` instead. With
-        *unless_answering*, a path with a turn under way raises
+        *change* may raise to leave the path as it was. With *unless_answering*, a path with a turn under way raises
         :class:`PathAnswering`: a turn starts under the same lock, so none can
         begin until this change is saved.
         """
         return await self._locked(
             path_id,
             lambda state, _ledger: change(state),
-            expected_revision=expected_revision,
             unless_answering=unless_answering,
             with_assessments=False,
         )
@@ -289,7 +290,6 @@ class LearningPathStore:
         path_id: str,
         change: Callable[[PathState, AssessmentLedger], T],
         *,
-        expected_revision: int | None = None,
         unless_answering: bool = False,
         with_assessments: bool,
     ) -> tuple[PathRecord, T]:
@@ -306,8 +306,6 @@ class LearningPathStore:
             )
             if row is None:
                 raise PathNotFound(path_id)
-            if expected_revision is not None and row.revision != expected_revision:
-                raise StaleRevision(row.revision)
             if unless_answering:
                 from masterly.services.session.store import ACTIVE_TURN_STATUSES
 
@@ -365,16 +363,55 @@ class LearningPathStore:
                 )
             )
 
-    async def delete(self, path_id: str) -> bool:
-        """Remove the path; its conversations stay, as ordinary conversations."""
+    async def delete(self, path_id: str) -> list[str]:
+        """Remove the path with its conversations and everything in them.
+
+        Refused with ``PathAnswering`` while one of them is being answered: the
+        row lock is the one a turn takes to start, so none can start meanwhile.
+        Returns the attachments their questions came with, for the caller to
+        discard those nothing else uses. ``PathNotFound`` if it is not the
+        account's.
+        """
+        from masterly.services.session.store import ACTIVE_TURN_STATUSES
+
         pid = _uuid(path_id)
-        if pid is None:
-            return False
         async with self._db() as db:
-            result = await db.execute(
-                delete(LearningPath).where(LearningPath.id == pid, self._mine())
+            found = (
+                await db.scalar(
+                    select(LearningPath.id)
+                    .where(LearningPath.id == pid, self._mine())
+                    .with_for_update()
+                )
+                if pid
+                else None
             )
-            return bool(result.rowcount)
+            if found is None:
+                raise PathNotFound(path_id)
+            busy = await db.scalar(
+                select(Turn.session_id)
+                .join(Session, Session.id == Turn.session_id)
+                .where(Session.path_id == pid, Turn.status.in_(ACTIVE_TURN_STATUSES))
+                .limit(1)
+            )
+            if busy is not None:
+                raise PathAnswering(str(busy))
+            attached = await db.scalars(
+                select(Message.extra["attachments"])
+                .join(Session, Session.id == Message.session_id)
+                .where(Session.path_id == pid, Message.extra.has_key("attachments"))
+            )
+            attachments = list(
+                dict.fromkeys(
+                    str(item["id"])
+                    for items in attached
+                    if isinstance(items, list)
+                    for item in items
+                    if isinstance(item, dict) and item.get("id")
+                )
+            )
+            await db.execute(delete(Session).where(Session.path_id == pid))
+            await db.execute(delete(LearningPath).where(LearningPath.id == pid))
+            return attachments
 
 
 def get_path_store() -> LearningPathStore:
@@ -389,6 +426,5 @@ __all__ = [
     "PathAnswering",
     "PathNotFound",
     "PathRecord",
-    "StaleRevision",
     "get_path_store",
 ]

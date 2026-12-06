@@ -3,12 +3,12 @@ import { apiFetch, apiUrl } from "@/lib/api";
 /** Something sent with a question, as the server keeps it. */
 export interface Attachment {
   id: string;
+  /** "conversation": a copy of a past conversation, kept from before; text only. */
   kind: "image" | "document" | "conversation";
   name: string;
   size?: number;
   pages?: number;
   truncated?: boolean;
-  session_id?: string;
 }
 
 export const MAX_ATTACHMENTS = 10;
@@ -76,17 +76,6 @@ export async function uploadFile(file: File, signal: AbortSignal): Promise<Attac
   const form = new FormData();
   form.append("file", await prepared(file));
   return readRecord(await apiFetch(apiUrl(BASE), { method: "POST", body: form, signal }));
-}
-
-export async function attachConversation(id: string, signal: AbortSignal): Promise<Attachment> {
-  return readRecord(
-    await apiFetch(apiUrl(`${BASE}/conversation`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: id }),
-      signal,
-    }),
-  );
 }
 
 /** Drop what was never sent; the server keeps anything a question uses. */

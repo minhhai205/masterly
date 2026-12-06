@@ -5,7 +5,6 @@ from .store import (
     PathAnswering,
     PathNotFound,
     PathRecord,
-    StaleRevision,
     get_path_store,
 )
 
@@ -14,6 +13,5 @@ __all__ = [
     "PathAnswering",
     "PathNotFound",
     "PathRecord",
-    "StaleRevision",
     "get_path_store",
 ]

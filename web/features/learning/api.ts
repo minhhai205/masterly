@@ -52,7 +52,7 @@ export interface PathReview {
 }
 
 export interface NextStep {
-  action: "answer_pending" | "review" | "probe" | "teach" | "practice" | "assess" | "complete";
+  action: "answer_pending" | "review" | "teach" | "practice" | "assess" | "complete";
   module_name: string;
   knowledge_point_id: string;
   knowledge_point_name: string;
@@ -62,10 +62,13 @@ export interface NextStep {
 }
 
 /** What a conversation of a path is doing: designing, learning or reviewing. */
-export type LearningMode = "outline" | "study" | "review";
-export const LEARNING_MODES: LearningMode[] = ["outline", "study", "review"];
+/** Designing the outline, or studying it; reviews are done while studying. */
+export type LearningMode = "outline" | "study";
+export const LEARNING_MODES: LearningMode[] = ["outline", "study"];
 
 export function asLearningMode(value: unknown): LearningMode {
+  // A conversation saved while reviewing was a mode of its own.
+  if (value === "review") return "study";
   return LEARNING_MODES.includes(value as LearningMode) ? (value as LearningMode) : "outline";
 }
 
@@ -98,7 +101,6 @@ export interface LearnerProfile {
   target_level: string;
   time_budget: string;
   preferences: string;
-  teaching_strategy: "probe_first" | "teach_first";
   notes: string;
 }
 
@@ -214,12 +216,9 @@ export async function getPoint(pathId: string, pointId: string): Promise<PointRe
   return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
 }
 
-/**
- * A file uploaded for the path, a past conversation (copied as it reads now),
- * or a knowledge base: whole, or one `document` in it.
- */
+/** A file uploaded for the path, or a knowledge base: whole, or one `document` in it. */
 export interface SourceChoice {
-  kind: "file" | "chat" | "knowledge_base";
+  kind: "file" | "knowledge_base";
   id: string;
   document?: string;
   /** Shown while choosing; not sent. */
@@ -247,55 +246,6 @@ export async function createPath(
       }),
     }),
   );
-}
-
-/** One module as edited by hand; a new module or point has no id. */
-export interface ModuleEdit {
-  id?: string;
-  name: string;
-  objective: string;
-  knowledge_points: {
-    id?: string;
-    name: string;
-    type: KnowledgeType;
-    prerequisite_ids: string[];
-    topic_source_ids: string[];
-  }[];
-}
-
-/**
- * Why an edited outline was not saved: `stale` (it changed meanwhile), `path_busy`
- * (a conversation of the path is being answered) or `invalid` (with the reason).
- */
-export class OutlineRefused extends Error {
-  constructor(
-    readonly code: "stale" | "path_busy" | "invalid",
-    message: string = code,
-  ) {
-    super(message);
-  }
-}
-
-/** The whole outline, saved only if the path is still at *revision*. */
-export async function editOutline(
-  id: string,
-  revision: number,
-  modules: ModuleEdit[],
-): Promise<LearningPath> {
-  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/outline`), {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ revision, modules }),
-  });
-  if (response.status === 409 || response.status === 422) {
-    const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-    const detail = typeof body.detail === "string" ? body.detail : "";
-    if (response.status === 409) {
-      throw new OutlineRefused(detail === "stale" ? "stale" : "path_busy");
-    }
-    throw new OutlineRefused("invalid", detail);
-  }
-  return json(response);
 }
 
 /** An empty name gives the path back its derived one. */
@@ -334,8 +284,11 @@ export async function resetPath(id: string): Promise<LearningPath> {
   return json(response);
 }
 
+/** Deletes the path with its conversations; refused while one is being answered. */
 export async function deletePath(id: string): Promise<void> {
-  await json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" }));
+  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" });
+  if (response.status === 409) throw new PathBusy();
+  await json(response);
 }
 
 interface StoredSession {
@@ -371,14 +324,16 @@ export const pathRoute = (id: string) => `/paths/${id}`;
 /** A new conversation on the path; it opens to design the outline unless told otherwise. */
 export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") =>
   `/paths/${pathId}/sessions/new${mode === "outline" ? "" : `?mode=${mode}`}`;
+/** What a learning or review button asks the path's conversation for. */
+export type LearningRequest = "learn" | "review";
 /**
- * A new conversation that opens in review and asks for it straight away: for
- * *pointId* alone, or for whatever is due.
+ * The path's latest conversation, asked for *request*: to review what is due or
+ * *pointId*, or to teach *pointId*; plain "learn" only brings it to studying.
+ * A path with no conversation opens a new one that studies.
  */
-export const reviewRoute = (pathId: string, pointId = "") =>
-  `/paths/${pathId}/sessions/new?mode=review&start=1${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
-/** A new conversation that opens in study and asks to be taught *pointId*. */
-export const studyPointRoute = (pathId: string, pointId: string) =>
-  `/paths/${pathId}/sessions/new?mode=study&start=1&point=${encodeURIComponent(pointId)}`;
+export const continueRoute = (pathId: string, request: LearningRequest = "learn", pointId = "") =>
+  `/paths/${pathId}/sessions/continue?ask=${request}${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
+export const asLearningRequest = (value: unknown): LearningRequest | "" =>
+  value === "learn" || value === "review" ? value : "";
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;

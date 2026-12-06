@@ -76,10 +76,11 @@ Kiểm thử:
 4. Hỏi tin tức mới → có bước tìm web, số trích dẫn bấm mở được trang gốc.
 5. Hỏi một câu mơ hồ → AI hỏi lại bằng thẻ; chọn đáp án → AI trả lời tiếp.
 6. Hỏi bằng tiếng Anh khi giao diện tiếng Việt → trả lời bằng tiếng Anh.
-7. Đính kèm ảnh, tệp Word, tệp PDF dài 30–50 trang, một cuộc trò chuyện cũ → hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
+7. Bấm "Tài nguyên" → "Đính kèm tệp", chọn ảnh, tệp Word, tệp PDF dài 30–50 trang → mỗi tệp thành chip "Chỉ lượt này"; hỏi chi tiết ở trang cuối của PDF, trả lời đúng.
 8. Đổi mô hình ở ô nhập → câu sau dùng mô hình mới; mở lại cuộc trò chuyện → vẫn giữ mô hình đó.
 9. Lưu trữ một cuộc trò chuyện → biến khỏi thanh bên, có trong "Đã lưu trữ"; khôi phục → quay lại.
-10. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
+10. Bấm "…" ở một dòng → Đổi tên, gõ tên mới, Enter → thanh bên hiện tên mới; Xóa cuộc trò chuyện, xác nhận → biến khỏi thanh bên. Ở "Đã lưu trữ" bấm thùng rác → biến khỏi danh sách.
+11. Tắt mạng rồi bật lại khi đang trả lời → báo mất kết nối, tự nối lại, câu trả lời đầy đủ.
 
 ## F08 – Lập lộ trình
 
@@ -96,20 +97,18 @@ Nhánh `feat/F08-learning-path` (vào `dev` qua #123):
 
 Kiểm thử:
 
-1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài và chọn một cuộc trò chuyện cũ
+1. Tạo lộ trình: viết mục tiêu, chọn biểu tượng, tải một PDF dài
    → tự mở cuộc trò chuyện và gửi câu mở đầu; lộ trình có tên ngắn do AI đặt.
-2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, dạy trước hay kiểm tra trước)
+2. Gia sư hỏi về bạn (đã biết gì, muốn tới đâu, thời gian, muốn được dạy theo kiểu nào)
    → trả lời xong, mục "Về bạn" ở trang lộ trình có nội dung đó.
 3. Gia sư dựng dàn ý bằng tiếng Việt, các phần bám theo tài liệu đã chọn → dàn ý hiện ở bên trái màn trò chuyện.
 4. Bảo gia sư sửa một phần → chỉ phần đó đổi.
 5. Mở cuộc trò chuyện thứ hai của lộ trình, hỏi khi cuộc thứ nhất đang trả lời
    → bị từ chối, có liên kết tới cuộc đang trả lời.
-6. Sửa dàn ý bằng tay: đổi thứ tự, đổi tên phần, thêm điểm, lưu → trang lộ trình hiện đúng.
-   Để trống tên một điểm → nút Lưu bị khóa.
-7. Đổi tên lộ trình ngay trên trang; để trống → quay về tên AI đặt.
-8. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
-9. Xóa lộ trình → các cuộc trò chuyện của nó thành cuộc trò chuyện thường; tài liệu tải lên cho nó bị xóa theo.
-10. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
+6. Đổi tên lộ trình ngay trên trang; để trống → quay về tên AI đặt.
+7. Thanh bên: cuộc trò chuyện nằm dưới tên lộ trình, thu gọn được, tải lại trang vẫn giữ.
+8. Xóa lộ trình → hộp xác nhận nêu số cuộc trò chuyện; xác nhận → lộ trình, các cuộc trò chuyện của nó và tài liệu tải lên cho nó bị xóa.
+9. Đăng nhập tài khoản khác → không thấy lộ trình của tài khoản trước.
 
 ## F09 – Học một điểm kiến thức
 
@@ -125,15 +124,15 @@ Nhánh `feat/F09-study-point` (vào `dev` qua #131):
 
 Kiểm thử:
 
-1. Lộ trình đã có dàn ý, bấm "Bắt đầu điểm kiến thức đầu tiên" → mở cuộc mới ở chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu.
-2. Bấm một gợi ý → gia sư dạy hoặc hỏi; câu hỏi hiện thành thẻ.
+1. Lộ trình đã có dàn ý, bấm "Bắt đầu học" ở ô "Dàn ý đã sẵn sàng" đầu cuộc trò chuyện → chính cuộc đó sang chế độ Học, tự gửi "Bắt đầu học thôi.", nhãn đầu màn đổi từ "Lập dàn ý" sang "Học".
+2. Bấm "+" để mở cuộc mới → chế độ Học, tiêu đề là tên điểm, có 3 gợi ý mở đầu; bấm một gợi ý → gia sư dạy hoặc hỏi, câu hỏi hiện thành thẻ.
 3. Chọn đúng một phương án rồi gửi → thẻ hiện đúng, đáp án, giải thích; dàn ý bên trái cập nhật.
 4. Chọn sai → thẻ hiện sai và đáp án đúng; gia sư giảng lại.
 5. Gõ "chọn B" vào ô nhập thay vì bấm thẻ → vẫn được chấm.
 6. Bấm "Bỏ qua câu này" → câu bị bỏ, gia sư chuyển sang câu khác.
 7. Điểm khái niệm → gia sư nhờ tự giải thích rồi báo đạt hay chưa.
 8. Nói "câu này sai đáp án" → gia sư sửa câu hỏi; nói "để điểm này sau" → điểm bị hoãn, gia sư sang điểm khác.
-9. Bấm "Lập dàn ý" rồi "Học" → chế độ đổi, tải lại vẫn giữ.
+9. Đang học, nói "tôi muốn sửa dàn ý" → gia sư chuyển sang Lập dàn ý, sửa, rồi quay lại Học trong cùng cuộc.
 10. Tải lại trang → các thẻ đã trả lời vẫn hiện kết quả, chỉ thẻ mới nhất còn trả lời được.
 
 ## F10 – Ôn tập theo lịch
@@ -150,13 +149,13 @@ Kiểm thử (bật `LEARNING_DEBUG` để một ngày của lịch ôn chỉ l�
 
 1. Lộ trình đã có điểm nắm vững → trang lộ trình có kế hoạch ôn dưới dàn ý: hạn ôn, nguy cơ quên, khả năng nhớ của từng điểm.
 2. Đổi mục tiêu ghi nhớ lên cao → hạn ôn gần lại; tải lại trang vẫn giữ mức đã chọn.
-3. Có bài đến hạn → nút chính là "Bắt đầu ôn"; bấm → cuộc mới ở chế độ Ôn, tự gửi câu "Hãy ôn các điểm đến hạn hôm nay: …".
-4. Bấm ▶ ở một dòng của kế hoạch ôn → buổi ôn riêng điểm đó.
-5. Danh sách lộ trình có dải báo số bài đến hạn; bấm → vào thẳng buổi ôn.
-6. Trong buổi ôn, trả lời hết bài đến hạn → gia sư báo ôn xong và nói lần ôn tới.
-7. Ở chế độ Ôn, bảo gia sư hỏi một điểm chưa học → gia sư từ chối, đề nghị chuyển sang Học.
+3. Có bài đến hạn → nút chính là "Bắt đầu ôn"; bấm → về cuộc trò chuyện gần nhất ở chế độ Học, tự gửi câu "Hãy ôn các điểm đến hạn hôm nay: …".
+4. Bấm ▶ ở một dòng của kế hoạch ôn → cũng cuộc đó, gia sư ôn riêng điểm đó.
+5. Danh sách lộ trình có dải báo số bài đến hạn; bấm → vào cuộc gần nhất của lộ trình và ôn.
+6. Trả lời hết bài đến hạn → gia sư báo ôn xong, nói lần ôn tới rồi học tiếp điểm mới.
+7. Nói "hôm nay tôi chỉ muốn ôn" → ôn xong bài đến hạn thì gia sư dừng, không sang điểm mới.
 8. Ở chế độ Học, có bài đến hạn → gia sư báo một câu rồi hỏi lại điểm đó trước điểm mới.
-9. Bấm nút "Ôn" khi chưa có bài đến hạn → vẫn vào được; tải lại vẫn giữ chế độ.
+9. Chưa có bài đến hạn, nhờ ôn một điểm đã nắm vững → gia sư hỏi lại điểm đó.
 
 ## F11 – Theo dõi tiến độ lộ trình
 
@@ -175,9 +174,9 @@ Kiểm thử:
 2. Bấm lại điểm đó → đóng; bấm điểm chưa làm → báo chưa có lần làm nào.
 3. Điểm khái niệm đã tự giải thích → thanh đầy, lần làm là "Tự giải thích đạt" kèm nhận xét của gia sư.
 4. Bấm tên điểm trong kế hoạch ôn → trang mở chi tiết điểm đó trong dàn ý và cuộn tới.
-5. Ô "Tiếp theo" → tên phần kèm câu lý do (kiểm tra nhanh, luyện tới ngưỡng, đến hạn ôn…).
+5. Ô "Tiếp theo" → tên phần kèm câu lý do (học trước rồi kiểm tra, luyện tới ngưỡng, đến hạn ôn…).
 6. Bấm "Bảng" → mỗi phần một cột, mỗi điểm một thẻ có trạng thái, loại, mức nắm vững, lần ôn tới.
-7. Mở một thẻ, bấm "Học điểm này" → cuộc mới ở chế độ Học, tự gửi "Hãy dạy tôi …".
+7. Mở một thẻ, bấm "Học điểm này" → về cuộc trò chuyện gần nhất ở chế độ Học, tự gửi "Hãy dạy tôi …".
 8. Đang xem Bảng, bấm tên điểm trong kế hoạch ôn → chuyển về Dàn ý, mở điểm đó.
 9. Bấm "Học lại từ đầu" → hộp hỏi lại; xác nhận → tiến độ về 0, mọi điểm chưa học, kế hoạch ôn trống, dàn ý và cuộc trò chuyện còn nguyên.
 
@@ -187,7 +186,7 @@ Nhánh `feat/F07-documents` (vào `dev` qua #150):
 
 | Nhánh con | Nội dung |
 |---|---|
-| `--library` (#144) | Kho, kho mặc định, thư mục, tải lên, đọc chữ, cắt đoạn, embedding, thử lại, xóa, xử lý lại khi đổi mô hình embedding |
+| `--library` (#144) | Kho, thư mục, tải lên, đọc chữ, cắt đoạn, embedding, thử lại, xóa, xử lý lại khi đổi mô hình embedding |
 | `--library-ui` (#145) | Trang Tài liệu: danh sách kho, chi tiết kho, cây thư mục, xem trước, tải về, cài đặt kho |
 | `--images` (#146) | Mô tả hình trong tài liệu, chép chữ trang PDF scan và tệp ảnh bằng mô hình chat của nhóm |
 | `--chat-search` (#147) | Chọn kho ở chat, gia sư tìm trong kho, nguồn có trang, hình kèm khi tìm trúng |
@@ -196,7 +195,7 @@ Nhánh `feat/F07-documents` (vào `dev` qua #150):
 
 Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 
-1. Mở "Tài liệu" ở thanh bên → có sẵn kho "Tài liệu của tôi" đánh dấu mặc định.
+1. Tài khoản mới mở "Tài liệu" ở thanh bên → báo chưa có kho nào, có nút tạo kho.
 2. Tạo kho mới bằng một tên → mở ngay kho đó; tạo kho trùng tên → báo tên đã có.
 3. Thẻ "Thêm tài liệu", chọn PDF, Word, Markdown và một tệp sai loại → tệp sai loại hiện lý do, không gửi; các tệp còn lại hiện tiến độ rồi sẵn sàng.
 4. Chọn cả một thư mục có thư mục con → cấu trúc thư mục giữ nguyên trong kho.
@@ -206,8 +205,8 @@ Kiểm thử (nhóm đã cấu hình mô hình chat và mô hình embedding):
 8. Tải lên PDF scan, tệp Word có hình, ảnh PNG → cả ba sẵn sàng; hỏi gia sư về chữ trong ảnh thì tìm ra.
 9. Mô hình chat của nhóm không đọc được ảnh → tài liệu có chữ vẫn sẵn sàng, dưới tên có dòng nhắc ảnh bị bỏ qua.
 10. Đổi mô hình embedding ở trang Mô hình → kho báo cần xử lý lại; bấm xử lý lại → tài liệu xử lý lại rồi sẵn sàng.
-11. Kho mặc định: nút xóa bị khóa; đặt kho khác làm mặc định → kho cũ xóa được, xóa hỏi lại kèm số tài liệu.
-12. Cuộc trò chuyện mới → ô chọn kho cạnh nút đính kèm có sẵn kho mặc định; hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
+11. Xóa kho → hỏi lại kèm số tài liệu rồi kho mất khỏi danh sách.
+12. Cuộc trò chuyện mới → "Tài nguyên" → "Kho tài liệu" chưa chọn kho nào; chọn một kho (thành chip có ghim trên ô nhập) rồi hỏi về nội dung tài liệu → bước "Đã tìm … trong tài liệu", câu trả lời có số nguồn.
 13. Bấm một nguồn tài liệu → mở trang Tài liệu đúng tài liệu, PDF ở đúng trang.
 14. Bỏ chọn kho, tải lại trang → lựa chọn được giữ; không chọn kho nào thì gia sư không tìm trong tài liệu.
 15. Tạo lộ trình, thẻ "Kho tài liệu" → chọn cả kho, hoặc mở kho chọn một tài liệu; chọn cả kho thì tài liệu trong kho hiện đã gồm.

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,14 +20,14 @@ import {
   announcePathsChanged,
   asLearningMode,
   ModeRefused,
-  newSessionRoute,
   pathRoute,
   sessionRoute,
   setSessionMode,
   type LearningMode,
+  type LearningRequest,
 } from "@/features/learning/api";
 import { Emblem } from "./emblems";
-import { ModeSwitch } from "./ModeSwitch";
+import { ModeLabel } from "./ModeLabel";
 import { ModuleOutline } from "./ModuleOutline";
 import { usePath } from "./usePath";
 
@@ -56,16 +57,6 @@ const MODE_PRESENTATION: Record<
       "Give me a challenging question right away",
     ],
   },
-  review: {
-    note: "This mode re-tests what you have already learned. It will not teach anything new.",
-    title: "Go back over what you know",
-    body: "Review re-tests what you have already mastered. Due items come first, but you can revisit anything.",
-    starters: [
-      "Review what is due today",
-      "Go back over what I found hardest",
-      "Test me on everything I have mastered",
-    ],
-  },
 };
 const STARTER_ICONS = [Compass, Sparkles, Flag];
 
@@ -82,6 +73,7 @@ export function PathSession({
   sessionId,
   start = false,
   mode: openingMode = "outline",
+  request = "",
   point = "",
 }: {
   pathId: string;
@@ -90,10 +82,13 @@ export function PathSession({
   start?: boolean;
   /** What a new conversation opens to do. */
   mode?: LearningMode;
-  /** With *start*: a review of this knowledge point alone, or study of it. */
+  /** What a learning or review button asked for; it is sent once, in study. */
+  request?: LearningRequest | "";
+  /** With *request*: the knowledge point to review or to be taught. */
   point?: string;
 }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const { path, state } = usePath(pathId);
   const chat = useChat();
   const newKey = newOnPath(pathId);
@@ -103,49 +98,30 @@ export function PathSession({
   const counts = path?.map.counts;
   const hasOutline = Boolean(counts && counts.total > 0);
   // A new conversation can only open to study an outline that exists.
-  const opensIn: LearningMode = openingMode === "study" && !hasOutline ? "outline" : openingMode;
+  const wanted: LearningMode = request ? "study" : openingMode;
+  const opensIn: LearningMode = wanted === "study" && !hasOutline ? "outline" : wanted;
   useEffect(() => {
     if (!sessionId && path) setLearningMode(newKey, opensIn);
   }, [sessionId, path, newKey, opensIn, setLearningMode]);
   const mode = asLearningMode(conversation?.learningMode ?? (sessionId ? undefined : opensIn));
-  const [modeBusy, setModeBusy] = useState(false);
   const [modeError, setModeError] = useState("");
-  const changeMode = (next: LearningMode) => {
-    setModeError("");
-    if (!sessionId && !chat.created[newKey]) {
-      // Nothing said yet: the first question carries it.
-      setLearningMode(newKey, next);
-      return;
-    }
-    setModeBusy(true);
-    setSessionMode(pathId, id, next)
-      .then(() => setLearningMode(id, next))
-      .catch((reason: unknown) =>
-        setModeError(
-          reason instanceof ModeRefused && reason.message
-            ? reason.message
-            : t("The mode could not be changed"),
-        ),
-      )
-      .finally(() => setModeBusy(false));
-  };
   const presentation = MODE_PRESENTATION[mode];
-  // Pressing the button that brought the learner here was the request, so the
-  // conversation opens by making it — once it is set to the mode it asks in.
-  const opening = (() => {
-    if (!start || !path || sessionId || conversation?.learningMode !== opensIn) return undefined;
+  // What the button that brought the learner here asked for, in the learner's words.
+  const asked = (() => {
+    if (!path || !request) return undefined;
     const named = path.map.modules
       .flatMap((module) => module.knowledge_points)
       .filter((candidate) => candidate.id === point)
       .map((candidate) => candidate.name);
-    if (opensIn === "study" && named.length) {
-      return t(
-        "Please tutor me on {{name}}. Start with a quick check of what I already know, then guide me step by step.",
-        { name: named[0] },
-      );
-    }
-    if (opensIn !== "review") {
-      return t("Use the materials I chose and design the outline for this goal with me.");
+    if (request === "learn") {
+      if (named.length)
+        return t("Please tutor me on {{name}}. Teach it to me first, then check that I understood.", {
+          name: named[0],
+        });
+      // Brought back to studying from designing the outline.
+      return sessionId && conversation && asLearningMode(conversation.learningMode) === "outline"
+        ? t("Let's start learning.")
+        : undefined;
     }
     const names = point
       ? named
@@ -158,8 +134,63 @@ export function PathSession({
       ? t("Let's go over {{items}} again.", { items: names.join(", ") })
       : t("Let's review what is due today: {{items}}.", { items: names.join(", ") });
   })();
+  // A new conversation opens by making the request, once it is set to the mode it asks in.
+  const opening =
+    !path || sessionId || conversation?.learningMode !== opensIn
+      ? undefined
+      : request
+        ? asked
+        : start && opensIn === "outline"
+          ? t("Use the materials I chose and design the outline for this goal with me.")
+          : undefined;
+
+  // In a conversation that exists, the request is sent into it, in study.
+  const existingId = sessionId ?? chat.created[newKey];
+  const sendInStudy = useCallback(
+    async (message: string) => {
+      const target = existingId;
+      if (!target) return;
+      if (asLearningMode(chat.conversations[target]?.learningMode) !== "study") {
+        try {
+          await setSessionMode(pathId, target, "study");
+        } catch (reason) {
+          setModeError(
+            reason instanceof ModeRefused && reason.message
+              ? reason.message
+              : t("The mode could not be changed"),
+          );
+          return;
+        }
+        setLearningMode(target, "study");
+      }
+      chat.ask(target, message, []);
+    },
+    [chat, existingId, pathId, setLearningMode, t],
+  );
+  const requestSent = useRef(false);
+  useEffect(() => {
+    if (!sessionId || !request || requestSent.current || !path || !conversation) return;
+    if (chat.loads[sessionId] !== "ready" || chat.connection !== "open") return;
+    requestSent.current = true;
+    // The address forgets the request, so a reload does not send it again.
+    router.replace(sessionRoute(pathId, sessionId));
+    // An answer being written, or a question waiting here: that comes first.
+    if (conversation.turn) return;
+    if (path.next.action === "answer_pending" && path.next.session_id === sessionId) return;
+    // Sending is the effect: the question goes out over the socket once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (asked) void sendInStudy(asked);
+  }, [sessionId, request, path, conversation, chat.loads, chat.connection, router, pathId, asked, sendInStudy]);
   const answering = Boolean(conversation?.turn);
   const hasMessages = Boolean(conversation?.messages.length);
+  const outlineReady = mode === "outline" && hasOutline && hasMessages;
+  // What this conversation is not, kept at the top of it: the question "have we
+  // started learning yet?" comes from someone scrolled halfway down.
+  const note = presentation.note ? (
+    <p className="rounded-lg border border-[var(--border)] bg-[var(--muted)] px-3.5 py-2.5 text-left text-[12px] leading-5 text-[var(--muted-foreground)]">
+      {t(presentation.note)}
+    </p>
+  ) : null;
   const routeFor = useCallback(
     (id: string) => sessionRoute(pathId, id),
     [pathId],
@@ -218,62 +249,33 @@ export function PathSession({
             </span>
           </>
         )}
-        <ModeSwitch
-          mode={mode}
-          onSelect={changeMode}
-          disabled={answering || modeBusy}
-          className="ml-auto hidden shrink-0 sm:flex"
-        />
+        <ModeLabel mode={mode} className="ml-auto hidden shrink-0 sm:flex" />
       </header>
-      {(modeError || presentation.note || (mode === "outline" && hasOutline && hasMessages)) && (
-        <div className="shrink-0 border-b border-[var(--border)] px-4 py-2 text-[12px] leading-5">
-          {modeError ? (
-            <p role="alert" className="text-[var(--destructive)]">
-              {modeError}
-            </p>
-          ) : mode === "outline" && hasOutline && hasMessages ? (
-            // The outline exists: this conversation has made what it was for.
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 text-[var(--muted-foreground)]">
-                <span className="font-medium text-[var(--foreground)]">
-                  {t("Your outline is ready — {{count}} knowledge points", {
-                    count: counts?.total ?? 0,
-                  })}
-                </span>{" "}
-                {t("Keep refining it here, or open a learning session to start working through it.")}
-              </p>
-              <Link
-                href={newSessionRoute(pathId, "study")}
-                prefetch={false}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-[12px] font-medium text-[var(--primary-foreground)] hover:opacity-90"
-              >
-                {t("Start learning")}
-                <ArrowRight size={13} />
-              </Link>
-            </div>
-          ) : (
-            <p className="text-[var(--muted-foreground)]">{t(presentation.note)}</p>
-          )}
-        </div>
+      {modeError && (
+        <p
+          role="alert"
+          className="shrink-0 border-b border-[var(--border)] px-4 py-2 text-[12px] leading-5 text-[var(--destructive)]"
+        >
+          {modeError}
+        </p>
       )}
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label={t("Outline")}
-          className={`hidden shrink-0 overflow-y-auto border-r border-[var(--border)] transition-[width] duration-200 xl:block ${
-            outlineOpen ? "w-[272px] px-5 py-5" : "w-9"
+          className={`hidden shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--card)]/30 transition-[width] duration-200 xl:block ${
+            outlineOpen ? "w-[252px] px-5 pt-5 pb-10" : "w-9"
           }`}
         >
           {outlineOpen ? (
             <>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-[12px] font-semibold">{t("Outline")}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--muted-foreground)]/70">
+                  {t("Outline")}
+                </h2>
                 <div className="flex items-center gap-2">
                   {counts && counts.total > 0 && (
-                    <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">
-                      {t("{{mastered}}/{{total}} knowledge points", {
-                        mastered: counts.mastered,
-                        total: counts.total,
-                      })}
+                    <span className="text-[10.5px] tabular-nums text-[var(--muted-foreground)]/55">
+                      {counts.mastered}/{counts.total}
                     </span>
                   )}
                   <button
@@ -281,25 +283,18 @@ export function PathSession({
                     onClick={toggleOutline}
                     aria-label={t("Hide outline")}
                     title={t("Hide outline")}
-                    className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                    className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted-foreground)]/50 transition-colors hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]"
                   >
                     <ChevronsLeft size={14} />
                   </button>
                 </div>
               </div>
               {path && counts && counts.total > 0 ? (
-                <>
-                  <p className="mb-3 text-[11.5px] leading-4 text-[var(--muted-foreground)]">
-                    {t("The outline is saved as soon as the tutor designs it.")}
-                  </p>
-                  <ModuleOutline
-                    map={path.map}
-                    nextId={path.next.knowledge_point_id}
-                    compact
-                  />
-                </>
+                <div className="mt-5">
+                  <ModuleOutline map={path.map} nextId={path.next.knowledge_point_id} />
+                </div>
               ) : (
-                <p className="text-[12px] leading-5 text-[var(--muted-foreground)]">
+                <p className="mt-5 text-[12px] leading-5 text-[var(--muted-foreground)]">
                   {t(
                     "No outline yet. It appears here once the tutor designs it with you.",
                   )}
@@ -329,8 +324,40 @@ export function PathSession({
             newKey={newOnPath(pathId)}
             routeFor={routeFor}
             opening={opening}
+            lead={
+              (note || outlineReady) && (
+                <>
+                  {note}
+                  {outlineReady && (
+                    // The outline exists: this conversation has made what it was for.
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--primary)]/25 bg-[var(--primary)]/[0.06] px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-[var(--foreground)]">
+                          {t("Your outline is ready — {{count}} knowledge points", {
+                            count: counts?.total ?? 0,
+                          })}
+                        </p>
+                        <p className="mt-0.5 text-[12px] leading-5 text-[var(--muted-foreground)]">
+                          {t("Keep refining it here, or start learning when you are ready.")}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void sendInStudy(t("Let's start learning."))}
+                        disabled={answering || chat.connection !== "open"}
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 disabled:opacity-50"
+                      >
+                        {t("Start learning")}
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </>
+              )
+            }
             empty={
               <div className="mb-6 text-center">
+                {note && <div className="mb-6">{note}</div>}
                 <h1 className="font-serif text-2xl font-semibold tracking-tight">
                   {mode === "study"
                     ? path?.next.knowledge_point_name || t("Start learning")

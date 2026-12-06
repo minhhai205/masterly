@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Library, Loader2, Plus, Search, Star } from "lucide-react";
+import { AlertTriangle, Database, Library, Loader2, Plus, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { baseRoute, listBases, type KnowledgeBase } from "@/features/knowledge/api";
@@ -123,7 +123,25 @@ export function KnowledgeHome() {
                   </div>
                 )}
               </div>
-              {shown.length === 0 ? (
+              {bases.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-12 text-center">
+                  <Database className="mx-auto mb-2 h-6 w-6 text-[var(--muted-foreground)]" />
+                  <div className="text-[13px] font-medium text-[var(--foreground)]">
+                    {t("No knowledge bases yet")}
+                  </div>
+                  <p className="mx-auto mt-1 max-w-sm text-[12px] leading-relaxed text-[var(--muted-foreground)]">
+                    {t("Create one to upload documents and retrieve grounded context in chat.")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCreating(true)}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
+                  >
+                    <Plus size={14} />
+                    {t("New knowledge base")}
+                  </button>
+                </div>
+              ) : shown.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-[12px] text-[var(--muted-foreground)]">
                   {t("No matches")}
                 </div>
@@ -159,13 +177,6 @@ function BaseCard({ base }: { base: KnowledgeBase }) {
           <div className="flex items-center gap-2">
             <BaseDot base={base} />
             <span className="truncate text-[14px] font-medium">{base.name}</span>
-            {base.is_default && (
-              <Star
-                className="h-3 w-3 shrink-0 text-amber-500"
-                fill="currentColor"
-                aria-label={t("Default")}
-              />
-            )}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--muted-foreground)]">
             <span>{t("{{count}} documents", { count: base.documents })}</span>

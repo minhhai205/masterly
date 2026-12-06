@@ -166,7 +166,7 @@ Mỗi yêu cầu sau khi đăng nhập:
 |---|---|
 | Đăng ký | Tên hiển thị (không bắt buộc), email, mật khẩu, nhập lại mật khẩu, nút tạo tài khoản; liên kết sang đăng nhập; tiếng Anh |
 | Đăng nhập | Email, mật khẩu, nút đăng nhập; liên kết sang đăng ký; tiếng Anh |
-| Khung chung | Thanh bên: trang chủ; cuối thanh là cài đặt, hồ sơ, đăng xuất; thu gọn được; trên điện thoại là ngăn kéo |
+| Khung chung | Thanh bên: trang chủ; cuối thanh là cài đặt, hồ sơ, đăng xuất; thu gọn được; kéo mép phải để đổi độ rộng (220 px tới 480 px, không quá 45% cửa sổ; phím mũi tên cũng đổi được, bấm đúp về 220 px), trình duyệt nhớ độ rộng; trên điện thoại là ngăn kéo |
 | Trang chủ | Lời chào; chỗ này sau dành cho trò chuyện (F04) và lộ trình (F08) |
 | Hồ sơ | Tên hiển thị, email, vai trò (Chủ nhóm hoặc Người học), ngày tham gia; đổi ảnh đại diện bằng ảnh tải lên hoặc biểu tượng và màu; đăng xuất |
 | Cài đặt | Chọn theme sáng/tối (có ảnh xem trước); chọn ngôn ngữ giao diện |

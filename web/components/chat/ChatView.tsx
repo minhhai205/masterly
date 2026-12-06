@@ -28,16 +28,11 @@ import { openCard, questionOutcomes, type CardReply } from "@/features/chat/step
 import { useAttachments } from "@/features/chat/useAttachments";
 import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
+import { useChatAutoScroll } from "@/hooks/useChatAutoScroll";
 import { Composer } from "./Composer";
 import { Answer, LiveAnswer, Question } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
 
-/** Closer to the bottom than this counts as at the bottom. */
-const BOTTOM_PX = 80;
-/** Left above a question brought to the top; the space over the first one. */
-const TOP_GAP = 24;
-/** The part of the view a long question may keep, so its answer is seen starting. */
-const QUESTION_SHARE = 0.4;
 /** The longest answer to a card the server takes. */
 const MAX_REPLY = 4000;
 
@@ -53,6 +48,8 @@ interface ChatViewProps {
   opening?: string;
   /** In place of the greeting above an empty composer. */
   empty?: ReactNode;
+  /** At the top of the conversation, above its messages. */
+  lead?: ReactNode;
   /** Called each time an answer finishes. */
   onAnswered?: () => void;
 }
@@ -64,6 +61,7 @@ export function ChatView({
   routeFor = chatRoute,
   opening,
   empty,
+  lead,
   onAnswered,
 }: ChatViewProps) {
   const { t } = useTranslation();
@@ -81,11 +79,7 @@ export function ChatView({
   const [draft, setDraft] = useState("");
   const attachments = useAttachments();
   const [atBottom, setAtBottom] = useState(true);
-  const scroller = useRef<HTMLDivElement>(null);
-  const exchange = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  /** The next question answered may move the view to it. */
-  const following = useRef(true);
 
   useEffect(() => {
     if (sessionId) open(sessionId);
@@ -148,7 +142,6 @@ export function ChatView({
   // While an answer is being written it belongs under its question; versions
   // after that question are hidden until it is done.
   const questionIndex = turn ? path.findIndex((message) => message.id === turn.questionId) : -1;
-  const liveIndex = turn ? questionIndex : path.findIndex((message) => message.id < 0);
 
   // A finished answer stays the live one until all of its text has been let out.
   const [seenTurn, setSeenTurn] = useState({ id, turn: turn?.id });
@@ -172,14 +165,20 @@ export function ChatView({
         ? path.slice(0, -1)
         : path;
 
-  // From the last question answered on this screen on, the messages fill at least
-  // the view, so that question can stay at the top whatever its answer's length.
-  const [exchangeStart, setExchangeStart] = useState({ id, index: -1 });
-  if (exchangeStart.id !== id || (liveIndex >= 0 && exchangeStart.index !== liveIndex)) {
-    setExchangeStart({ id, index: liveIndex });
-  }
   const hasLive = Boolean(turn || waiting || finishing);
-  const exchangeIndex = exchangeStart.id === id && exchangeStart.index >= 0 ? exchangeStart.index : shown.length;
+  // The view follows the bottom while it grows, until the reader scrolls up.
+  const {
+    containerRef: scroller,
+    follow,
+    scrollToBottom,
+    handleScroll,
+  } = useChatAutoScroll({
+    hasMessages: shown.length > 0 || hasLive,
+    isStreaming: hasLive,
+    messageCount: path.length,
+    lastMessageContent: finishing ? finishing.content : text,
+    lastEventCount: (finishing ? finishing.steps : steps)?.length,
+  });
 
   const liveSources = useMemo(
     () =>
@@ -191,41 +190,16 @@ export function ChatView({
     [sources, steps, turn?.questionId],
   );
 
-  const toBottom = useCallback((behavior: ScrollBehavior = "auto") => {
-    const element = scroller.current;
-    element?.scrollTo({ top: element.scrollHeight, behavior });
-  }, []);
-
+  // A conversation opens at its latest message.
   const loaded = load === "ready" && Boolean(conversation);
-  const live = liveIndex >= 0;
   const opened = useRef<string>(undefined);
   useLayoutEffect(() => {
-    if (!loaded) return;
-    if (opened.current !== id) {
-      opened.current = id;
-      following.current = true;
-      if (!live) toBottom();
-    }
-    const element = scroller.current;
-    const question = exchange.current?.firstElementChild;
-    if (!live || !following.current || !element || !question) return;
-    // The text then grows below the question: the view never moves on its own.
-    const view = element.getBoundingClientRect();
-    const box = question.getBoundingClientRect();
-    const top = Math.max(
-      box.top - view.top - TOP_GAP,
-      box.bottom - view.top - view.height * QUESTION_SHARE,
-    );
-    element.scrollTop += top;
-  }, [id, loaded, live, liveIndex, toBottom]);
+    if (!loaded || opened.current === id) return;
+    opened.current = id;
+    scrollToBottom();
+  }, [id, loaded, scrollToBottom]);
 
-  const measure = useCallback(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const near = element.scrollHeight - element.scrollTop - element.clientHeight < BOTTOM_PX;
-    following.current = near;
-    setAtBottom(near);
-  }, []);
+  const measure = useCallback(() => setAtBottom(handleScroll()), [handleScroll]);
 
   // Text arriving moves the bottom away without any scrolling.
   const hasContent = path.length > 0;
@@ -260,7 +234,7 @@ export function ChatView({
           refused: turn.reply === "refused",
           offline,
           onReply: (reply: CardReply) => {
-            chat.reply(id, reply);
+            if (chat.reply(id, reply)) follow();
           },
         }
       : undefined;
@@ -276,7 +250,7 @@ export function ChatView({
     const posed = allSteps.filter((step) => step.tool === "mastery_quiz" && step.question);
     const ask = (questionId: string, content: string, answer?: string) => {
       if (!chat.ask(id, content, [], undefined, { questionId, answer })) return false;
-      following.current = true;
+      follow();
       return true;
     };
     return {
@@ -287,7 +261,7 @@ export function ChatView({
       answer: (questionId, text) => ask(questionId, text, text),
       skip: (questionId) => ask(questionId, t("Let's skip this question.")),
     };
-  }, [path, steps, busy, offline, conversation?.archived, chat, id, t]);
+  }, [path, steps, busy, offline, conversation?.archived, chat, id, t, follow]);
 
   const send = () => {
     const content = draft.trim();
@@ -295,6 +269,7 @@ export function ChatView({
     if (asked) {
       if (chat.reply(id, { answers: [], text: content.slice(0, MAX_REPLY) })) {
         setDraft("");
+        follow();
       }
       return;
     }
@@ -302,13 +277,13 @@ export function ChatView({
     if (chat.ask(id, content, sent)) {
       setDraft("");
       attachments.clear();
-      following.current = true;
+      follow();
     }
   };
   const regenerate =
     !busy && !offline && !conversation?.archived && last && last.id === newestId
       ? () => {
-          following.current = true;
+          follow();
           chat.regenerate(id);
         }
       : undefined;
@@ -378,7 +353,6 @@ export function ChatView({
         onChange={setDraft}
         onSend={send}
         onStop={() => chat.stop(id)}
-        conversationId={id}
         model={conversation?.model ?? null}
         onModel={(model) => chat.setModel(id, model)}
         knowledge={conversation?.knowledgeBases}
@@ -446,7 +420,7 @@ export function ChatView({
         isOwner={isOwner}
         busy={busy || offline || conversation.archived}
         onEdit={(content) => {
-          following.current = true;
+          follow();
           return chat.ask(id, content, message.attachments ?? [], message);
         }}
         onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
@@ -469,9 +443,8 @@ export function ChatView({
         <div className="relative min-h-0 flex-1">
           <div
             ref={scroller}
-            data-chat-scroller
             onScroll={measure}
-            className="h-full overflow-y-auto [container-type:size] [overflow-anchor:none]"
+            className="h-full overflow-y-auto [overflow-anchor:none]"
           >
             <div
               ref={content}
@@ -482,38 +455,24 @@ export function ChatView({
                   {t("Loading…")}
                 </p>
               )}
-              {shown.slice(0, exchangeIndex).map(row)}
-              {(exchangeIndex < shown.length || hasLive) && (
-                <div
-                  ref={exchange}
-                  className={
-                    exchangeIndex < shown.length ? "min-h-[calc(100cqh-3.5rem)] space-y-6" : "space-y-6"
-                  }
-                >
-                  {shown.slice(exchangeIndex, exchangeIndex + 1).map(row)}
-                  <div
-                    className={exchangeIndex < shown.length ? "min-h-[60cqh] space-y-6" : "space-y-6"}
-                  >
-                    {shown.slice(exchangeIndex + 1).map(row)}
-                    {hasLive && (
-                      <LiveAnswer
-                        key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
-                        text={finishing ? finishing.content : text}
-                        steps={finishing ? finishing.steps : steps}
-                        sources={finishing ? sources.get(finishing.id) : liveSources}
-                        cardActions={cardActions}
-                        onShown={finishing ? settled : undefined}
-                      />
-                    )}
-                  </div>
-                </div>
+              {lead}
+              {shown.map(row)}
+              {hasLive && (
+                <LiveAnswer
+                  key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
+                  text={finishing ? finishing.content : text}
+                  steps={finishing ? finishing.steps : steps}
+                  sources={finishing ? sources.get(finishing.id) : liveSources}
+                  cardActions={cardActions}
+                  onShown={finishing ? settled : undefined}
+                />
               )}
             </div>
           </div>
           {!atBottom && (
             <button
               type="button"
-              onClick={() => toBottom("smooth")}
+              onClick={scrollToBottom}
               aria-label={t("Scroll to the latest")}
               className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--card)] p-2 shadow-md"
             >

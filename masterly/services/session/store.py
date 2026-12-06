@@ -519,6 +519,43 @@ class ChatStore:
         """Remove a conversation and everything in it, permanently."""
         return await self._delete_session(session_id)
 
+    async def delete_conversation(self, session_id: str) -> list[str] | None:
+        """Remove a conversation the learner deletes; None if it is not theirs.
+
+        Refused with ``ActiveTurnConflict`` while an answer is being written.
+        Returns the attachments its questions came with, for the caller to
+        discard those nothing else uses.
+        """
+        async with self._db() as db:
+            sid = await self._session_id(db, session_id)
+            if sid is None:
+                return None
+            # ``begin_turn`` takes the same lock: a turn cannot start in between.
+            await db.execute(select(Session.id).where(Session.id == sid).with_for_update())
+            active = await db.scalar(
+                select(Turn.id).where(Turn.session_id == sid, Turn.status.in_(ACTIVE_TURN_STATUSES))
+            )
+            if active is not None:
+                raise ActiveTurnConflict(
+                    f"Session has an active turn: {active}", turn_id=str(active)
+                )
+            attached = await db.scalars(
+                select(Message.extra["attachments"]).where(
+                    Message.session_id == sid, Message.extra.has_key("attachments")
+                )
+            )
+            ids = list(
+                dict.fromkeys(
+                    str(item["id"])
+                    for items in attached
+                    if isinstance(items, list)
+                    for item in items
+                    if isinstance(item, dict) and item.get("id")
+                )
+            )
+            await db.execute(delete(Session).where(Session.id == sid))
+        return ids
+
     async def hard_delete_session(self, session_id: str) -> bool:
         """Permanently remove a conversation that is already archived."""
         return await self._delete_session(session_id, Session.archived_at.is_not(None))

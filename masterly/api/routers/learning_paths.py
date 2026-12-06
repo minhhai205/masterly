@@ -5,7 +5,6 @@ The outline itself is designed with the tutor in the path's conversations.
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Literal
 import uuid
 
@@ -21,43 +20,33 @@ from masterly.learning.assessing import (
 )
 from masterly.learning.ledger import AssessmentLedger
 from masterly.learning.scheduler import MAX_DESIRED_RETENTION, MIN_DESIRED_RETENTION
-from masterly.learning.edits import (
-    MAX_ENTRY_NAME_LEN,
-    MAX_MODULE_OBJECTIVE_LEN,
-    MAX_MODULES,
-    OutlineError,
-    edit_outline,
-    rename,
-)
-from masterly.learning.models import KnowledgeType, PathState, TopicSource, TopicSourceKind
-from masterly.learning.relations import ObjectiveRelationError
+from masterly.learning.edits import rename
+from masterly.learning.models import PathState, TopicSource, TopicSourceKind
 from masterly.learning.naming import provisional_name, suggest_path_name
-from masterly.services.attachments import AttachmentError, AttachmentRecord, get_attachment_store
-from masterly.services.attachments.conversation import ConversationNotFound, copy_conversation
+from masterly.services.attachments import AttachmentRecord, get_attachment_store
+from masterly.services.attachments.cleanup import discard_unused
 from masterly.services.learning_paths import (
     PathAnswering,
     PathNotFound,
     PathRecord,
-    StaleRevision,
     get_path_store,
 )
 from masterly.services.session.store import get_session_store
 
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Kept by the path alone: an upload made for it, a copy of a conversation.
+# Kept by the path alone: an upload made for it, or a copy of a conversation.
 _OWN_KINDS = (TopicSourceKind.FILE, TopicSourceKind.CHAT)
 
 
 class SourceChoice(BaseModel):
-    """A file uploaded for the path (its attachment id), a past conversation, or
-    a knowledge base (its id), whole or one ``document`` in it."""
+    """A file uploaded for the path (its attachment id), or a knowledge base
+    (its id), whole or one ``document`` in it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["file", "chat", "knowledge_base"]
+    kind: Literal["file", "knowledge_base"]
     id: str = Field(min_length=1, max_length=64)
     document: str = Field(default="", max_length=64)
 
@@ -78,31 +67,10 @@ class RenamePath(BaseModel):
     name: str = Field(default="", max_length=200)
 
 
-class PointEdit(BaseModel):
-    """A knowledge point as edited; a new one has no id, or one the path never had."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(default="", max_length=200)
-    name: str = Field(max_length=MAX_ENTRY_NAME_LEN)
-    type: KnowledgeType = KnowledgeType.CONCEPT
-    prerequisite_ids: list[str] = Field(default_factory=list, max_length=50)
-    topic_source_ids: list[str] = Field(default_factory=list, max_length=50)
-
-
-class ModuleEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(default="", max_length=200)
-    name: str = Field(max_length=MAX_ENTRY_NAME_LEN)
-    objective: str = Field(default="", max_length=MAX_MODULE_OBJECTIVE_LEN)
-    knowledge_points: list[PointEdit] = Field(default_factory=list, max_length=50)
-
-
 class SetMode(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["outline", "study", "review"]
+    mode: Literal["outline", "study"]
 
 
 class ReviewSettings(BaseModel):
@@ -113,15 +81,6 @@ class ReviewSettings(BaseModel):
     desired_retention: float = Field(
         ge=MIN_DESIRED_RETENTION, le=MAX_DESIRED_RETENTION, allow_inf_nan=False
     )
-
-
-class EditOutline(BaseModel):
-    """The whole outline as the learner left it, and the revision it was read at."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    revision: int = Field(ge=1)
-    modules: list[ModuleEdit] = Field(min_length=1, max_length=MAX_MODULES)
 
 
 def path_payload(record: PathRecord, ledger: AssessmentLedger | None = None) -> dict[str, Any]:
@@ -157,57 +116,40 @@ async def list_paths():
 
 
 async def _kept_sources(choices: list[SourceChoice]) -> list[TopicSource]:
-    """The path's sources in the order chosen; a conversation is copied as it reads now.
+    """The path's sources in the order chosen.
 
     A knowledge base is kept by reference: the tutor searches it as it is then.
     A document of a base also chosen whole adds nothing. Refuses with 422 and a
-    code in ``detail``, leaving no copy behind.
+    code in ``detail``.
     """
     store = get_attachment_store()
     sources: list[TopicSource] = []
-    copies: list[AttachmentRecord] = []
     whole = {choice.id for choice in choices if choice.kind == "knowledge_base" and not choice.document}
-    try:
-        for choice in choices:
-            if choice.kind == "knowledge_base":
-                if choice.document and choice.id in whole:
-                    continue
-                source = await _knowledge_source(choice)
-            elif choice.kind == "file":
-                record = await store.get(choice.id)
-                if record is None:
-                    raise HTTPException(status_code=422, detail="attachment_not_found")
-                if record.kind != "document":
-                    raise HTTPException(status_code=422, detail="not_a_document")
-                source = _attachment_source(record)
-            else:
-                try:
-                    record = await copy_conversation(choice.id)
-                except ConversationNotFound as exc:
-                    raise HTTPException(status_code=422, detail="conversation_not_found") from exc
-                except AttachmentError as exc:
-                    raise HTTPException(status_code=422, detail=exc.code) from exc
-                copies.append(record)
-                source = _attachment_source(record)
-            key = (source.kind, source.source_id, source.metadata.get("document_id"))
-            if all((item.kind, item.source_id, item.metadata.get("document_id")) != key for item in sources):
-                source.position = len(sources) + 1
-                sources.append(source)
-    except Exception:
-        for copy in copies:
-            await store.delete(copy)
-        raise
+    for choice in choices:
+        if choice.kind == "knowledge_base":
+            if choice.document and choice.id in whole:
+                continue
+            source = await _knowledge_source(choice)
+        else:
+            record = await store.get(choice.id)
+            if record is None:
+                raise HTTPException(status_code=422, detail="attachment_not_found")
+            if record.kind != "document":
+                raise HTTPException(status_code=422, detail="not_a_document")
+            source = _attachment_source(record)
+        key = (source.kind, source.source_id, source.metadata.get("document_id"))
+        if all((item.kind, item.source_id, item.metadata.get("document_id")) != key for item in sources):
+            source.position = len(sources) + 1
+            sources.append(source)
     return sources
 
 
 def _attachment_source(record: AttachmentRecord) -> TopicSource:
-    chat = record.kind == "conversation"
     return TopicSource(
         id=f"source_{uuid.uuid4().hex}",
-        kind=TopicSourceKind.CHAT if chat else TopicSourceKind.FILE,
+        kind=TopicSourceKind.FILE,
         source_id=record.id,
         label=record.name,
-        metadata={"session_id": record.session_id} if chat else {},
     )
 
 
@@ -325,33 +267,6 @@ async def rename_path(path_id: str, body: RenamePath):
     return path_payload(record)
 
 
-@router.put("/{path_id}/outline")
-async def edit_path_outline(path_id: str, body: EditOutline):
-    """Save an outline edited by hand.
-
-    Refused with 409 when the path changed since it was read (``stale``) or one of
-    its conversations is being answered (``path_busy``): the tutor may be changing
-    the same outline. A point renamed or retyped starts afresh.
-    """
-    raw = [module.model_dump(mode="json") for module in body.modules]
-    try:
-        record, _ = await get_path_store().mutate(
-            path_id,
-            lambda state: edit_outline(state, path_id, raw),
-            expected_revision=body.revision,
-            unless_answering=True,
-        )
-    except PathNotFound as exc:
-        raise HTTPException(status_code=404, detail="Learning path not found") from exc
-    except StaleRevision as exc:
-        raise HTTPException(status_code=409, detail="stale") from exc
-    except PathAnswering as exc:
-        raise HTTPException(status_code=409, detail="path_busy") from exc
-    except (OutlineError, ObjectiveRelationError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return path_payload(record)
-
-
 @router.put("/{path_id}/sessions/{session_id}/mode")
 async def set_session_mode(path_id: str, session_id: str, body: SetMode):
     """Change what a conversation of the path is doing, from the learner's buttons.
@@ -378,26 +293,26 @@ async def set_session_mode(path_id: str, session_id: str, body: SetMode):
 
 @router.delete("/{path_id}")
 async def delete_path(path_id: str):
-    """Its conversations stay, as ordinary conversations; what was kept for it alone
-    goes with it."""
+    """The path goes with its conversations and what was kept for it alone.
+
+    Refused while one of its conversations is being answered.
+    """
     store = get_path_store()
     record = await store.get(path_id)
-    if record is None or not await store.delete(path_id):
+    if record is None:
         raise HTTPException(status_code=404, detail="Learning path not found")
-    await _discard_sources(record)
+    try:
+        attached = await store.delete(path_id)
+    except PathNotFound as exc:
+        raise HTTPException(status_code=404, detail="Learning path not found") from exc
+    except PathAnswering as exc:
+        raise HTTPException(status_code=409, detail="path_busy") from exc
+    own = [
+        source.source_id
+        for source in record.state.sources
+        if source.kind in _OWN_KINDS and source.source_id
+    ]
+    # Kept for the path or its conversations, unless a question elsewhere came
+    # with one too.
+    await discard_unused([*own, *attached])
     return {"deleted": True}
-
-
-async def _discard_sources(record: PathRecord) -> None:
-    """Uploads and conversation copies made for the path, unless a question used one too."""
-    attachments = get_attachment_store()
-    sessions = get_session_store()
-    for source in record.state.sources:
-        if source.kind not in _OWN_KINDS or not source.source_id:
-            continue
-        try:
-            kept = await attachments.get(source.source_id)
-            if kept is not None and not await sessions.uses_attachment(kept.id):
-                await attachments.delete(kept)
-        except Exception:
-            logger.warning("Could not discard source %s of path %s", source.source_id, record.id)

@@ -2,22 +2,43 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Loader2, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { RestoreButton } from "@/components/chat/RestoreButton";
 import { useAppShell } from "@/context/AppShellContext";
+import { useChat } from "@/features/chat/ChatProvider";
 import { listArchived, type ConversationSummary } from "@/features/chat/history-api";
 import { formatDate } from "@/lib/datetime";
 
 const PAGE = 50;
 
-/** Conversations put away: read them, or bring them back. */
+/** Conversations put away: read them, bring them back, or delete them for good. */
 export default function ArchivedPage() {
   const { t } = useTranslation();
   const { language } = useAppShell();
   const [items, setItems] = useState<ConversationSummary[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { deleteForever } = useChat();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const drop = (id: string) =>
+    setItems((current) => current?.filter((other) => other.id !== id) ?? null);
+
+  const remove = async (id: string) => {
+    if (!window.confirm(t("Permanently delete this chat? This cannot be undone."))) return;
+    setDeletingId(id);
+    try {
+      await deleteForever(id);
+      drop(id);
+      setProblem("");
+    } catch {
+      setProblem(t("Could not delete the conversation."));
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const load = useCallback(async (offset: number) => {
     try {
@@ -58,6 +79,11 @@ export default function ArchivedPage() {
             </button>
           </p>
         )}
+        {problem && (
+          <p role="alert" className="mt-6 text-sm text-[var(--destructive)]">
+            {problem}
+          </p>
+        )}
         {!items && !failed && (
           <p role="status" className="mt-6 text-sm text-[var(--muted-foreground)]">
             {t("Loading…")}
@@ -70,7 +96,7 @@ export default function ArchivedPage() {
         )}
         <ul className="mt-6 divide-y divide-[var(--border)]">
           {items?.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-4 py-3">
+            <li key={item.id} className="flex items-center justify-between gap-2 py-3">
               <Link href={`/chat/${item.id}`} prefetch={false} className="min-w-0 flex-1 hover:underline">
                 <span className="block truncate text-[15px]">
                   {item.title === "New conversation" ? t("New conversation") : item.title}
@@ -79,12 +105,21 @@ export default function ArchivedPage() {
                   {formatDate(new Date(item.updatedAt * 1000), language)}
                 </span>
               </Link>
-              <RestoreButton
-                id={item.id}
-                onDone={() =>
-                  setItems((current) => current?.filter((other) => other.id !== item.id) ?? null)
-                }
-              />
+              <button
+                type="button"
+                onClick={() => void remove(item.id)}
+                disabled={deletingId === item.id}
+                aria-label={t("Delete permanently")}
+                title={t("Delete permanently")}
+                className="shrink-0 rounded-lg p-2 text-[var(--muted-foreground)] hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
+              >
+                {deletingId === item.id ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Trash2 size={15} />
+                )}
+              </button>
+              <RestoreButton id={item.id} onDone={() => drop(item.id)} />
             </li>
           ))}
         </ul>

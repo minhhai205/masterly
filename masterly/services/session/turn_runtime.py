@@ -332,7 +332,8 @@ class TurnRuntime:
     @staticmethod
     async def _opening_mode(path_id: str, wanted: str | None) -> str:
         """The mode a new conversation on the path opens in; one it cannot enter gives way."""
-        if not wanted or normalize_mode(wanted) == DEFAULT_MODE:
+        wanted = normalize_mode(wanted)
+        if wanted == DEFAULT_MODE:
             return DEFAULT_MODE
         from masterly.services.learning_paths import get_path_store
 
@@ -383,8 +384,7 @@ class TurnRuntime:
     ) -> list[str] | None:
         """The knowledge bases the conversation searches, remembered for its next questions.
 
-        One it never chose searches the workspace's default base; bases since
-        deleted drop out. A learning path's conversation keeps none (None).
+        One it never chose searches none; bases since deleted drop out. A learning path's conversation keeps none (None).
         """
         if session.get("path_id"):
             return None

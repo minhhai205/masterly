@@ -31,40 +31,24 @@ def store_of(account, language="vi") -> KnowledgeStore:
     return KnowledgeStore(str(account.group_id), account.id, language=language)
 
 
-def test_each_workspace_gets_one_default_base(owner):
+def test_bases_are_created_listed_and_deleted(owner):
     store = store_of(owner)
 
     async def work():
-        first, again = await asyncio.gather(store.list_bases(), store.list_bases())
-        assert [b.name for b in first] == ["Tài liệu của tôi"] and first[0].is_default
-        assert [b.id for b in again] == [first[0].id]
-        assert [b.id for b in await store.list_bases()] == [first[0].id]
-
-    run(work)
-
-
-def test_bases_are_created_made_default_and_deleted(owner):
-    store = store_of(owner, "en")
-
-    async def work():
+        assert await store.list_bases() == []
         made = await store.create_base("  Giải   tích ")
-        assert made.name == "Giải tích" and not made.is_default
+        assert made.name == "Giải tích"
         with pytest.raises(KnowledgeError, match="name_taken"):
             await store.create_base("giải tích")
         with pytest.raises(KnowledgeError, match="bad_name"):
             await store.create_base("   ")
-        names = [b.name for b in await store.list_bases()]
-        assert names == ["My documents", "Giải tích"]
+        await store.create_base("Đại số")
+        assert [b.name for b in await store.list_bases()] == ["Đại số", "Giải tích"]
 
-        default = (await store.list_bases())[0]
-        with pytest.raises(KnowledgeError, match="default_base"):
-            await store.delete_base(default.id)
-        assert (await store.set_default(made.id)).is_default
-        listed = await store.list_bases()
-        assert [(b.name, b.is_default) for b in listed] == [("Giải tích", True), ("My documents", False)]
-        assert await store.delete_base(default.id) == []
-        assert await store.get_base(default.id) is None
-        assert await store.delete_base(default.id) is None
+        assert await store.delete_base(made.id) == []
+        assert await store.get_base(made.id) is None
+        assert await store.delete_base(made.id) is None
+        assert [b.name for b in await store.list_bases()] == ["Đại số"]
 
     run(work)
 
@@ -91,7 +75,7 @@ def test_documents_are_kept_replaced_moved_and_deleted(owner):
     store = store_of(owner)
 
     async def work():
-        base = (await store.list_bases())[0]
+        base = await store.create_base("Giải tích")
         first, replaced = await store.add_document(base.id, "notes.md", b"# One", "Chương 1/Bài 1")
         assert replaced is None and first.status == "processing" and first.folder == "Chương 1/Bài 1"
         assert await store.read_original(first) == b"# One"

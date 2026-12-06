@@ -27,7 +27,7 @@ import {
   type Conversation,
 } from "./conversation";
 import type { ModelChoice } from "./models";
-import { setArchived } from "./history-api";
+import { deleteConversation, renameConversation, setArchived } from "./history-api";
 import { useHistory } from "./HistoryProvider";
 import { isTurnEvent, type ServerMessage } from "./protocol";
 import { openCard, type CardReply } from "./steps";
@@ -109,6 +109,9 @@ interface ChatContextValue {
   /** Rejects with `ConversationBusy` while an answer is being written. */
   archive: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
+  rename: (id: string, title: string) => Promise<void>;
+  /** For good. Rejects with `ConversationBusy` while an answer is being written. */
+  deleteForever: (id: string) => Promise<void>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -485,6 +488,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [mark, refresh],
   );
 
+  const rename = useCallback(
+    async (id: string, title: string) => {
+      const saved = await renameConversation(id, title);
+      const conversation = latest.current[id];
+      if (conversation) update(id, { ...conversation, title: saved });
+      touch(id, { title: saved });
+    },
+    [touch, update],
+  );
+
+  const deleteForever = useCallback(
+    async (id: string) => {
+      await deleteConversation(id);
+      update(id, null);
+      remove(id);
+    },
+    [remove, update],
+  );
+
   const startNew = useCallback((key: string = NEW) => {
     setCreated((current) => {
       if (!(key in current)) return current;
@@ -515,6 +537,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       dismissRefusal,
       archive,
       restore,
+      rename,
+      deleteForever,
     }),
     [
       connection,
@@ -536,6 +560,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       dismissRefusal,
       archive,
       restore,
+      rename,
+      deleteForever,
     ],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

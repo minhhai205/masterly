@@ -94,7 +94,7 @@ class StartTurn(_Asks):
         default_factory=list, max_length=MAX_ATTACHMENTS
     )
     # What a new conversation on a path opens to do (only with ``path_id``).
-    learning_mode: Literal["outline", "study", "review"] | None = None
+    learning_mode: Literal["outline", "study"] | None = None
     # The question card this message answers or declines.
     mastery_answer: CardAnswer | None = None
     mastery_skip: CardSkip | None = None

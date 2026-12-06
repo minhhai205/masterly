@@ -271,7 +271,7 @@ def _marked_id(part: Any) -> str:
 def _describe(record: AttachmentRecord) -> str:
     if record.kind == "image":
         return "image"
-    parts = ["a past conversation" if record.kind == "conversation" else record.ext]
+    parts = [record.ext or "text"]
     if record.pages:
         parts.append(f"{record.pages} pages")
     parts.append(f"{record.chars} characters")

@@ -35,9 +35,9 @@ PostgreSQL: learning_paths (state), assessments
 | Khung chi tiết điểm | Mở ngay dưới điểm trong dàn ý; tải lại khi lộ trình đổi |
 | Dàn ý trên trang lộ trình | Mỗi điểm là một nút mở, đóng chi tiết; mỗi lúc mở một điểm |
 | Bảng | Nút chuyển Dàn ý / Bảng; mỗi phần một cột, mỗi điểm một thẻ (tên, trạng thái, loại, mức nắm vững, lần ôn tới); thẻ mở chi tiết điểm kèm nút Học điểm này |
-| Học điểm này | Mở cuộc trò chuyện mới ở chế độ Học và tự gửi câu nhờ gia sư dạy điểm đó |
+| Học điểm này | Về cuộc trò chuyện gần nhất của lộ trình (chưa có thì mở cuộc mới), sang chế độ Học và tự gửi câu nhờ gia sư dạy điểm đó |
 | Kế hoạch ôn | Tên điểm mở chi tiết điểm đó trong dàn ý (chuyển về Dàn ý nếu đang xem Bảng) và cuộn tới |
-| Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: kiểm tra nhanh, học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
+| Lý do của bước tiếp theo | Mỗi loại bước một câu, theo ngôn ngữ giao diện: học trước rồi kiểm tra, luyện tới ngưỡng, tự giải thích, ôn bài đến hạn, trả lời câu đang chờ |
 | Học lại từ đầu (lõi) | Xóa mức nắm vững, kết quả tự giải thích, trạng thái nhớ, hàng đợi ôn, điểm hoãn, câu hỏi đang chờ và mọi lần chấm; giữ dàn ý và mức ghi nhớ |
 | Nút Học lại từ đầu | Trên trang lộ trình khi đã có dàn ý; hỏi lại, báo rõ cái gì giữ, cái gì mất |
 
@@ -84,8 +84,8 @@ một giao dịch.
    (ví dụ sau khi đổi mức ghi nhớ) thì khung tải lại.
 
 **Xem dạng bảng.** Người học bấm Bảng: mỗi phần thành một cột, cuộn ngang khi nhiều phần. Bấm
-một thẻ thì mở chi tiết điểm ngay dưới thẻ; nút "Học điểm này" mở cuộc trò chuyện mới ở chế độ
-Học và gửi "Hãy dạy tôi …". Bảng dùng cùng dữ liệu với dàn ý, nên đổi qua lại không tải thêm gì.
+một thẻ thì mở chi tiết điểm ngay dưới thẻ; nút "Học điểm này" về cuộc trò chuyện gần nhất ở
+chế độ Học và gửi "Hãy dạy tôi …". Bảng dùng cùng dữ liệu với dàn ý, nên đổi qua lại không tải thêm gì.
 
 **Bước tiếp theo.** Trang lộ trình hiện điểm kế tiếp, phần chứa nó và một câu lý do theo loại
 bước. Học hết dàn ý thì báo đã nắm vững cả dàn ý.
@@ -160,7 +160,7 @@ vị trí của điểm trong dàn ý và các điểm xung quanh.
 
 - Câu trả lời của phần tự giải thích là nhận xét của gia sư, không phải nguyên văn người học.
 - Mỗi lúc chỉ mở một điểm; chọn xem Dàn ý hay Bảng không được nhớ khi tải lại trang.
-- Cuộc trò chuyện mở từ "Học điểm này" vẫn lấy tên theo bước tiếp theo của lộ trình, không theo
-  điểm được nhờ.
+- Lộ trình chưa có cuộc trò chuyện nào thì cuộc mở từ "Học điểm này" lấy tên theo bước tiếp
+  theo của lộ trình, không theo điểm được nhờ.
 - Thẻ câu hỏi đang mở trong một cuộc trò chuyện vẫn hiện sau khi học lại từ đầu; trả lời nó
   không còn được chấm, vì lộ trình không còn câu hỏi chờ.

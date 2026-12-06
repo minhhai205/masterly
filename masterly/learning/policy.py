@@ -110,8 +110,8 @@ class NextStep:
     """What to work on next. ``action`` guides the tutor; the point and its gate bind.
 
     ``answer_pending`` (a posed question waits for its answer), ``review`` (a
-    review is due), ``probe`` (a new point: check first), ``teach`` (a new
-    point, taught first as the learner asked), ``practice`` (questions below
+    review is due), ``teach`` (a new point: taught first, then checked),
+    ``practice`` (questions below
     the gate), ``assess`` (an explanation still to judge), ``complete``
     (nothing left, which is also what a path without an outline reports).
     """
@@ -209,10 +209,6 @@ def next_objective(state: PathState, *, now: float | None = None) -> NextStep:
     step = _pending_step(state) or _review_step(state, now)
     if step is not None:
         return step
-    teach_first = (
-        state.learner_profile is not None
-        and state.learner_profile.teaching_strategy == "teach_first"
-    )
     deferred = set(state.deferred_objectives)
     deferred_fallback: NextStep | None = None
     for module in sorted(state.modules, key=lambda m: m.order):
@@ -222,12 +218,8 @@ def next_objective(state: PathState, *, now: float | None = None) -> NextStep:
             status = objective_status(state, kp)
             gate = gate_kind(kp)
             if status == "new":
-                action = "teach" if teach_first else "probe"
-                reason = (
-                    "New point: teach it before checking, as the learner asked."
-                    if teach_first
-                    else "New point: check first, so the learner can show they know it."
-                )
+                action = "teach"
+                reason = "New point: teach it, then check that it is understood."
             else:
                 action = "assess" if gate == "qualitative" else "practice"
                 reason = "The point is below its mastery gate; keep working on it."

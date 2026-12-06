@@ -5,7 +5,6 @@ export interface KnowledgeBase {
   id: string;
   workspace_id: string;
   name: string;
-  is_default: boolean;
   /** Every folder path, parents included, joined by "/". */
   folders: string[];
   /** The embedding model its chunks were made with, as "provider:model:dimension". */
@@ -115,10 +114,6 @@ export async function createBase(name: string): Promise<KnowledgeBase> {
 
 export async function deleteBase(id: string): Promise<void> {
   await json(await send(baseUrl(id), "DELETE"));
-}
-
-export async function setDefaultBase(id: string): Promise<KnowledgeBase> {
-  return json(await send(`${baseUrl(id)}/default`, "PUT"));
 }
 
 /** Process every document again with the group's embedding model now. */

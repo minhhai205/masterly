@@ -279,10 +279,11 @@ def test_a_new_conversation_opens_in_the_mode_asked_for_when_it_can(scripted):
         opened = await store.get_session(study["session_id"])
         assert opened["preferences"]["learning_mode"] == "study"
         assert scripted.seen[-1].metadata["learning_mode"] == "study"
+        # Reviewing is done while studying.
         review = await runtime.start_turn("Ôn", path_id=path_id, learning_mode="review")
         await _finish(runtime, review["id"])
         opened = await store.get_session(review["session_id"])
-        assert opened["preferences"]["learning_mode"] == "review"
+        assert opened["preferences"]["learning_mode"] == "study"
 
     scripted(scenario)
 

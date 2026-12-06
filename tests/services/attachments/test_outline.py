@@ -9,7 +9,7 @@ import pytest
 
 from masterly.services.attachments import AttachmentShelf, AttachmentStore
 from masterly.services.attachments import outline as outline_module
-from masterly.services.attachments.outline import OUTLINE_FROM_CHARS, make_outline, split_parts
+from masterly.services.attachments.outline import make_outline, split_parts
 from masterly.storage import LocalFileStorage
 from masterly.tools.read_attachment import ReadAttachmentTool
 
@@ -83,10 +83,7 @@ def test_a_long_attachment_goes_as_its_outline(store, model):
         short = await store.add_file("short.txt", b"all of it")
         long = await store.add_file("long.txt", _pages(10).encode())
         assert not short.outlined and long.outlined and len(model) > 1
-        talk = await store.add_conversation("s1", "Old talk", "User: hi\n" + "u" * OUTLINE_FROM_CHARS)
-        assert talk.outlined
-
-        shelf = AttachmentShelf(store, [short, long, talk])
+        shelf = AttachmentShelf(store, [short, long])
         assert "`outline`" in shelf.manifest()
         text = await shelf.question_text([short, long])
         assert "all of it" in text and "Its opening only" not in text
@@ -98,8 +95,8 @@ def test_a_long_attachment_goes_as_its_outline(store, model):
         assert (await shelf.read("at-1", outline=True))[0] is None
         _, part = await shelf.read("at-2", page=7)
         assert part.startswith("--- Page 7 ---")
-        result = await ReadAttachmentTool().execute(source="at-3", outline=True, _attachments=shelf)
-        assert result.success and "Old talk" in result.content
+        result = await ReadAttachmentTool().execute(source="at-2", outline=True, _attachments=shelf)
+        assert result.success and "long.txt" in result.content
 
         await store.delete(long)
         assert await store.read_outline(long) is None

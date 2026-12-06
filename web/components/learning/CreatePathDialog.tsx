@@ -35,27 +35,18 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<1 | 2>(1);
   const [goal, setGoal] = useState("");
   const [emoji, setEmoji] = useState(EMBLEMS[0].value);
-  const [chats, setChats] = useState<Map<string, string>>(new Map());
   const [knowledge, setKnowledge] = useState<Map<string, KnowledgeChoice>>(new Map());
-  const files = useAttachments(MAX_SOURCES - chats.size - knowledge.size);
+  const files = useAttachments(MAX_SOURCES - knowledge.size);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const uploading = files.items.some((item) => item.state === "uploading");
-  const room = files.items.length + chats.size + knowledge.size < MAX_SOURCES;
+  const room = files.items.length + knowledge.size < MAX_SOURCES;
 
   const close = () => {
     files.discardAll();
     onClose();
   };
-
-  const toggleChat = (id: string, title: string) =>
-    setChats((previous) => {
-      const next = new Map(previous);
-      if (next.has(id)) next.delete(id);
-      else next.set(id, title);
-      return next;
-    });
 
   // A whole base takes the place of the documents chosen from it.
   const toggleKnowledge = (choice: KnowledgeChoice) =>
@@ -83,7 +74,6 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
           : [],
       ),
       ...knowledge.values(),
-      ...[...chats.keys()].map((id) => ({ kind: "chat" as const, id })),
     ];
     try {
       const path = await createPath(goal.trim(), emoji, sources);
@@ -246,8 +236,6 @@ export function CreatePathDialog({ onClose }: { onClose: () => void }) {
               )
             }
             onRemoveFile={files.remove}
-            chats={chats}
-            onToggleChat={toggleChat}
             room={room}
             limit={MAX_SOURCES}
           />
