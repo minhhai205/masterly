@@ -364,7 +364,7 @@ export function PathSession({
             }
             empty={
               <div className="mb-6 text-center">
-                {note}
+                {note && <div className="mb-6">{note}</div>}
                 <h1 className="font-serif text-2xl font-semibold tracking-tight">
                   {mode === "study"
                     ? path?.next.knowledge_point_name || t("Start learning")

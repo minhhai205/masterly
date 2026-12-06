@@ -20,22 +20,20 @@ const STATUS_LABEL: Record<MapPoint["status"], string> = {
   new: "Not started",
 };
 
-/** Filled = mastered, ring = next, outlined = being learned, hollow = new. */
+/** A 7px dot on the rail: filled = mastered, ring = next, outlined = being learned, hollow = new. */
 function PointMark({ point, next }: { point: MapPoint; next: boolean }) {
   if (point.status === "mastered") {
-    return <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" />;
+    return <span className="h-[7px] w-[7px] rounded-full bg-[var(--primary)]" />;
   }
   if (next) {
-    return (
-      <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--background)] ring-2 ring-[var(--primary)]" />
-    );
+    return <span className="h-[7px] w-[7px] rounded-full bg-[var(--background)] ring-2 ring-[var(--primary)]" />;
   }
   return (
     <span
-      className={`h-2 w-2 shrink-0 rounded-full border ${
+      className={`h-[7px] w-[7px] rounded-full border ${
         point.status === "learning"
-          ? "border-[var(--primary)]/70"
-          : "border-[var(--muted-foreground)]/40"
+          ? "border-[var(--primary)]/60"
+          : "border-[var(--muted-foreground)]/35"
       }`}
     />
   );
@@ -75,41 +73,56 @@ export interface PointSelection {
 
 export const pointAnchor = (pointId: string) => `outline-point-${pointId}`;
 
-/** The outline as the rail beside a conversation: modules and their points with their state. */
+/**
+ * The outline as the rail beside a conversation: modules and their points with
+ * their state, every name in full. One hairline per module ties its points
+ * together; the point being worked on is tinted.
+ */
 export function ModuleOutline({ map, nextId }: { map: PathMap; nextId?: string }) {
   return (
-    <ol className="space-y-4">
+    <div className="space-y-6">
       {map.modules.map((module, index) => (
-        <li key={module.id}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="min-w-0 text-[12.5px] font-semibold text-[var(--foreground)]">
-              <span className="mr-1.5 tabular-nums text-[var(--muted-foreground)]">{index + 1}.</span>
+        <section key={module.id}>
+          <div className="flex items-baseline gap-2">
+            <span className="w-[18px] shrink-0 text-[10.5px] font-medium tabular-nums text-[var(--muted-foreground)]/45">
+              {String(index + 1).padStart(2, "0")}
+            </span>
+            <h3 className="min-w-0 text-[12.5px] font-semibold leading-5 text-[var(--foreground)]">
               {module.name}
             </h3>
-            <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-              {module.mastered}/{module.total}
-            </span>
           </div>
-          <ul className="mt-1.5 ml-1 space-y-1 border-l border-[var(--border)] pl-3">
-            {module.knowledge_points.map((point) => (
-              <li key={point.id} className="flex items-center gap-2">
-                <PointMark point={point} next={point.id === nextId} />
-                <span
-                  className={`min-w-0 flex-1 truncate text-[12px] ${
-                    point.status === "mastered"
-                      ? "text-[var(--muted-foreground)]"
-                      : "text-[var(--foreground)]"
-                  }`}
-                  title={point.name}
-                >
-                  {point.name}
-                </span>
-              </li>
-            ))}
+          <ul className="relative mt-1.5 before:absolute before:bottom-[14px] before:left-[21px] before:top-[14px] before:w-px before:bg-[var(--border)]">
+            {module.knowledge_points.map((point) => {
+              const next = point.id === nextId;
+              return (
+                <li key={point.id} className="relative">
+                  <div
+                    className={`flex items-start gap-2 rounded-md py-[5px] pl-[18px] pr-2 ${
+                      next ? "bg-[color-mix(in_srgb,var(--primary)_7%,transparent)]" : ""
+                    }`}
+                  >
+                    <span className="relative z-[1] flex h-[18px] w-[7px] shrink-0 items-center justify-center">
+                      <PointMark point={point} next={next} />
+                    </span>
+                    <span
+                      className={`min-w-0 break-words text-[12px] leading-[18px] ${
+                        next
+                          ? "font-medium text-[var(--foreground)]"
+                          : point.status === "mastered"
+                            ? "text-[var(--muted-foreground)]/75"
+                            : "text-[var(--muted-foreground)]"
+                      }`}
+                    >
+                      {point.name}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-        </li>
+        </section>
       ))}
-    </ol>
+    </div>
   );
 }
 
