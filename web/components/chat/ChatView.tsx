@@ -103,15 +103,6 @@ export function ChatView({
     if (connection === "signed_out") router.replace("/login");
   }, [connection, router]);
 
-  useEffect(() => {
-    if (!conversation?.title || conversation.title === "New conversation") return;
-    const previous = document.title;
-    document.title = `${conversation.title} · Masterly`;
-    return () => {
-      document.title = previous;
-    };
-  }, [conversation?.title]);
-
   // A refused question goes back to the composer, unless something new is there.
   const [seenRefusal, setSeenRefusal] = useState(refusal);
   if (seenRefusal !== refusal) {
