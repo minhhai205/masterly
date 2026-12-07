@@ -13,6 +13,7 @@ node_modules/
 .next/
 out/
 *.tsbuildinfo
+next-env.d.ts
 
 # Môi trường và dữ liệu chạy
 .env
