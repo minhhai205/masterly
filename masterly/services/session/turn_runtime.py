@@ -617,6 +617,7 @@ class TurnRuntime:
     @staticmethod
     def _fail(outcome: _Outcome, exc: Exception) -> None:
         from masterly.services.llm.exceptions import LLMConfigError
+        from masterly.services.llm.failure import model_failure
 
         outcome.status = "failed"
         outcome.error = str(exc) or type(exc).__name__
@@ -624,8 +625,10 @@ class TurnRuntime:
             outcome.failure_code = MODEL_NOT_CONFIGURED
             return
         code = getattr(exc, "error_code", None)
+        if not (isinstance(code, str) and code):
+            code = model_failure(exc) or INTERNAL_ERROR
         retryable = getattr(exc, "retryable", None)
-        outcome.failure_code = code if isinstance(code, str) and code else INTERNAL_ERROR
+        outcome.failure_code = code
         outcome.retryable = retryable if isinstance(retryable, bool) else True
 
     async def _answer(
