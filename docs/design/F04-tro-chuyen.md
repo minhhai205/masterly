@@ -484,7 +484,7 @@ Xem lại, đổi tên, lưu trữ, xóa:
 | Các bước | Đang tìm, đã tìm (số kết quả), đã đọc trang nào, bước nào lỗi hoặc bị dừng; mở ra xem các trang |
 | Thẻ câu hỏi | Nằm trong câu trả lời; các lựa chọn kèm giải thích, ô tự viết, nút gửi và nút để AI tự quyết. Đã trả lời thì thu gọn thành câu hỏi và đáp án; lượt đã dừng thì báo không còn chờ |
 | Nguồn | Số trích dẫn trong câu bấm mở trang gốc; danh sách nguồn dưới câu trả lời |
-| Lỗi | Khung báo lỗi dưới câu hỏi, nút thử lại; chưa có mô hình thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
+| Lỗi | Khung báo lỗi dưới câu hỏi, một câu theo loại lỗi (sai khóa, không có mô hình, hết hạn mức, quá giờ, không kết nối được…), không hiện chữ gốc của nhà cung cấp; nút thử lại; chưa có mô hình hoặc lỗi do cấu hình (sai khóa, sai mã mô hình) thì chủ nhóm được dẫn tới trang cấu hình, người học được nhắc báo chủ nhóm |
 | Thanh bên | Cuộc trò chuyện mới; danh sách cuộc trò chuyện, menu "…" ở từng dòng (đổi tên, lưu trữ, xóa), xem thêm |
 | Đã lưu trữ | Danh sách đã lưu trữ kèm ngày hoạt động cuối, mở đọc, xóa hẳn, khôi phục |
 | Kết nối | Báo khi mất kết nối và tự nối lại; phiên hết hạn thì về trang đăng nhập |

@@ -148,7 +148,10 @@ Kiểm tra mô hình:
    đang trên màn hình, nên kiểm tra được cả thay đổi chưa lưu.
 2. Backend tạo lượt chạy, gửi một yêu cầu thật tới mô hình đang chọn.
 3. Web nghe luồng sự kiện và hiện từng bước: địa chỉ gọi tới, câu trả lời mẫu,
-   độ dài ngữ cảnh dò được, lỗi nếu có.
+   độ dài ngữ cảnh dò được, lỗi nếu có. Lỗi mang theo loại (sai khóa, không có mô
+   hình, hết hạn mức, quá giờ, không kết nối được, bị từ chối, lỗi phía nhà cung
+   cấp); dòng kết quả hiện một câu theo loại đó, chữ gốc của nhà cung cấp nằm
+   trong phần chi tiết.
 4. Độ dài ngữ cảnh hay số chiều dò được thì chủ nhóm bấm dùng giá trị đó rồi Lưu.
    Lỗi tạm thời chỉ thử lại một lần, để kết quả hiện sớm thay vì chờ như khi trả lời thật.
 
@@ -193,6 +196,17 @@ Kiểm tra mô hình:
 - **Nhà cung cấp tách khỏi mô hình.** Địa chỉ và khóa nhập một lần ở nhà cung
   cấp; backend chép xuống mọi cấu hình dùng nhà cung cấp đó, nên lớp gọi dịch vụ
   AI vẫn đọc từng cấu hình độc lập. Mô hình chỉ gắn được vào nhà cung cấp đã lưu.
+- **Mỗi loại mô hình chỉ cho chọn nhà cung cấp và mô hình đúng loại.** Mô hình
+  ngôn ngữ và việc nền chỉ hiện nhà cung cấp có mô hình ngôn ngữ, embedding chỉ hiện
+  nhà cung cấp có embedding, tìm kiếm chỉ hiện nhà cung cấp tìm kiếm; nhà cung cấp
+  tự khai kiểu OpenAI được chọn cho mọi loại trừ tìm kiếm. Danh sách mô hình lấy về
+  cũng lọc theo loại: theo lời nhà cung cấp khi danh sách có ghi (Gemini đọc danh
+  sách riêng của nó, OpenRouter ghi loại đầu ra), còn lại đoán theo mã mô hình. Chọn
+  sai cặp chỉ hiện ra khi chạy thử thất bại, nên chặn từ lúc chọn; mã mô hình vẫn
+  tự nhập được phòng khi đoán sót.
+- **Báo lỗi mô hình bằng một câu theo loại lỗi.** Chữ lỗi của nhà cung cấp dài,
+  bằng tiếng Anh và có thể kèm địa chỉ gọi; màn chạy thử và màn trò chuyện chỉ hiện
+  câu theo loại lỗi, kèm việc cần làm (kiểm tra khóa, mã mô hình, thử lại sau).
 - **Mỗi nhóm một lượt đăng nhập ChatGPT.** Phiên mã hóa nguyên khối trong
   `groups.codex_session`. Mỗi lần ghi chỉ thành công nếu phiên trong cơ sở dữ liệu
   vẫn là bản vừa đọc, nên một lần làm mới đến muộn không ghi đè lần đăng nhập mới
@@ -211,9 +225,9 @@ Kiểm tra mô hình:
 | Màn | Nội dung |
 |---|---|
 | Nhà cung cấp | Danh sách bên trái, chi tiết bên phải: tên, loại, địa chỉ, khóa; phần nâng cao gồm định dạng API, header, proxy; kiểm tra kết nối; thẻ đăng nhập ChatGPT; Lưu, Hoàn tác thay đổi, Xóa |
-| Mô hình ngôn ngữ | Danh sách mô hình và chi tiết: nhà cung cấp, mã mô hình (chọn từ danh sách lấy về hoặc tự nhập), độ dài ngữ cảnh, khả năng, mức suy luận; chạy thử; Lưu, Hoàn tác thay đổi, đặt mặc định, Xóa |
+| Mô hình ngôn ngữ | Danh sách mô hình và chi tiết: nhà cung cấp (chỉ nhà cung cấp có loại mô hình này), mã mô hình (chọn từ danh sách lấy về, chỉ mô hình đúng loại, hoặc tự nhập), độ dài ngữ cảnh, khả năng, mức suy luận; chạy thử; Lưu, Hoàn tác thay đổi, đặt mặc định, Xóa |
 | Mô hình cho việc nền | Một mô hình chung, hoặc chọn riêng từng việc; hai nhóm Trò chuyện và Lộ trình; chọn là lưu |
 | Mô hình embedding | Như mô hình ngôn ngữ, thêm số chiều |
 | Tìm kiếm | Cấu hình công cụ tìm kiếm web từ nhà cung cấp đã lưu; chạy thử; Lưu |
-| Kết quả kiểm tra | Thành công màu xanh; thất bại màu đỏ kèm dấu cảnh báo và lý do; nhà cung cấp không cho lấy danh sách mô hình thì màu vàng, vì chưa kết luận được kết nối lỗi |
+| Kết quả kiểm tra | Thành công màu xanh; thất bại màu đỏ kèm dấu cảnh báo và một câu theo loại lỗi, chữ gốc của nhà cung cấp trong Chi tiết lượt chạy thử; nhà cung cấp không cho lấy danh sách mô hình thì màu vàng, vì chưa kết luận được kết nối lỗi |
 | Rời trang | Còn mục chưa lưu thì hỏi tiếp tục sửa hay rời đi không lưu |

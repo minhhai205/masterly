@@ -28,7 +28,12 @@ from masterly.services.llm.capabilities import (
 )
 from masterly.services.llm.exceptions import LLMConfigError
 from masterly.services.llm.openai_http_client import openai_sdk_client_kwargs
-from masterly.services.llm.provider_core.base import LLMProvider, LLMResponse, ToolCallRequest
+from masterly.services.llm.provider_core.base import (
+    LLMProvider,
+    LLMResponse,
+    ToolCallRequest,
+    failed_response,
+)
 from masterly.services.llm.provider_core.openai_responses import (
     ToolArgsDeltaHook,
     adapt_chat_kwargs_to_responses,
@@ -938,7 +943,7 @@ class OpenAICompatProvider(LLMProvider):
         msg = (
             f"Error: {body_text.strip()[:500]}" if body_text.strip() else f"Error calling LLM: {e}"
         )
-        return LLMResponse(content=msg, finish_reason="error")
+        return failed_response(msg, e)
 
     # ------------------------------------------------------------------
     # Public API

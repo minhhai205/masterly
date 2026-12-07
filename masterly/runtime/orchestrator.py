@@ -66,6 +66,11 @@ async def run_turn(context: UnifiedContext) -> AsyncIterator[StreamEvent]:
                 )
                 if isinstance(value := getattr(exc, key, None), kind)
             }
+            if not failure.get("error_code"):
+                from masterly.services.llm.failure import model_failure
+
+                if code := model_failure(exc):
+                    failure["error_code"] = code
             await bus.error(
                 str(exc),
                 source=name,

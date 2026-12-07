@@ -8,7 +8,8 @@ export type ProviderRef = {
 };
 export type Discovery = {
   status: string;
-  models: { id: string }[];
+  /** `kinds` says what a model is for ("llm", "embedding") when the provider did. */
+  models: { id: string; kinds?: string[] }[];
   capabilities?: { category: string; evidence: string }[];
   checked_at?: string;
 };
