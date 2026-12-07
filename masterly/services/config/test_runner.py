@@ -141,8 +141,12 @@ class ConfigTestRunner:
                 run.status = "completed"
                 run.emit("completed", f"{service.upper()} test completed successfully.")
         except Exception as exc:
+            from masterly.services.llm.failure import model_failure
+
             run.status = "failed"
-            run.emit("failed", str(exc))
+            # The provider's text goes to the test details; the code picks the
+            # sentence shown above them.
+            run.emit("failed", str(exc), code=model_failure(exc) or "")
 
     def _persist_embedding_dimension(
         self,

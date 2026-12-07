@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { apiFetch, apiUrl } from "@/lib/api";
+import { MODEL_FAILURES } from "@/lib/model-failures";
 import { setModelReasoningEffort } from "@/lib/reasoning-effort";
 import {
   detachProfileConnection,
@@ -1170,7 +1171,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             // A probe never replaces the catalog or the user's in-progress edits.
             // Metadata is offered to the addressed model for explicit adoption.
             if (entry.type === "completed") finish("success", entry.message);
-            if (entry.type === "failed") finish("failed", entry.message);
+            // The provider's text stays in the test details below.
+            if (entry.type === "failed")
+              finish(
+                "failed",
+                t(MODEL_FAILURES[entry.code] ?? "The test failed. Open Test details to see why."),
+              );
           } catch {
             finish("failed", t("Could not read the model test result."));
           }

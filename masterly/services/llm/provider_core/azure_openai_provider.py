@@ -12,7 +12,7 @@ import uuid
 from openai import AsyncOpenAI
 
 from masterly.services.llm.openai_http_client import openai_client_kwargs
-from masterly.services.llm.provider_core.base import LLMProvider, LLMResponse
+from masterly.services.llm.provider_core.base import LLMProvider, LLMResponse, failed_response
 from masterly.services.llm.provider_core.openai_responses import (
     adapt_chat_kwargs_to_responses,
     consume_sdk_stream,
@@ -158,7 +158,7 @@ class AzureOpenAIProvider(LLMProvider):
         body = getattr(exc, "body", None) or getattr(response, "text", None)
         body_text = str(body).strip() if body is not None else ""
         message = f"Error: {body_text[:500]}" if body_text else f"Error calling Azure OpenAI: {exc}"
-        return LLMResponse(content=message, finish_reason="error")
+        return failed_response(message, exc)
 
     async def chat(
         self,
