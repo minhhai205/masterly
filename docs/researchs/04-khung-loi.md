@@ -27,7 +27,7 @@ Nguồn là tài liệu người học chọn. Không có tài liệu thì gia s
 3. **Kiểm tra nắm vững:** hệ thống chấm câu đóng, một bộ chấm riêng chấm câu mở; mức nắm tính từ câu tự làm. Đạt thì sang điểm sau.
 4. **Ôn:** lịch ôn theo trí nhớ; ôn sai thì học lại.
 
-Chỗ dàn ý không vừa với người học được xử lý ngay trong lúc học: hổng nền thì quay về điểm nền hoặc dạy bù, đã biết thì bỏ qua.
+Chỗ dàn ý không vừa với người học được xử lý ngay trong lúc học: hổng kiến thức nền thì xem lại điểm đã học có kiến thức đó hoặc được dạy bù, đã biết thì bỏ qua.
 
 ## 3. Lập lộ trình
 
@@ -57,11 +57,10 @@ Lấy danh sách khái niệm từ tài liệu, rồi dùng danh sách đó đ�
 1. **Gia sư dựng dàn ý** từ các khái niệm đã chọn. Dàn ý chia thành các phần, mỗi phần gồm các điểm học lần lượt. Mỗi điểm có:
    - mục tiêu: học xong làm được gì;
    - khái niệm: các khái niệm sẽ dạy;
-   - nguồn: tài liệu và số trang;
-   - điểm nền: các điểm đứng trước mà điểm này dựa vào, để biết quay lại đâu khi bị hổng.
+   - nguồn: tài liệu và số trang.
 
    Thứ tự các điểm theo tài liệu. Tài liệu trùng nội dung thì ghép vào cùng các điểm, không liên quan nhau thì tách thành phần riêng. Nguồn không có thứ tự dạy sẵn, như trang web, thì gia sư tự xếp.
-2. **Đối chiếu.** Hệ thống kiểm dàn ý: đủ khái niệm đã chọn, đúng thứ tự trong tài liệu, điểm nền đứng trước, điểm nào cũng có nguồn. Có lỗi thì nêu đúng tên để gia sư sửa, rồi kiểm lại.
+2. **Đối chiếu.** Hệ thống kiểm dàn ý: đủ khái niệm đã chọn, đúng thứ tự trong tài liệu, điểm nào cũng có nguồn. Có lỗi thì nêu đúng tên để gia sư sửa, rồi kiểm lại.
 3. **Duyệt.** Người học xem nguồn từng điểm, đồng ý hoặc yêu cầu sửa, bỏ qua phần đã biết. Gia sư sửa xong thì dàn ý qua lại bước đối chiếu; những gì người học cố ý bỏ hay đổi không tính là lỗi.
 
 ## Tài liệu liên quan
