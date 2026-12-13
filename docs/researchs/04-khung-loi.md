@@ -24,7 +24,7 @@ Nguồn là tài liệu người học chọn. Không có tài liệu thì gia s
 
 1. **Lập lộ trình:** dựng dàn ý từ tài liệu; hệ thống kiểm; người học duyệt.
 2. **Học và kiểm tra nắm vững:** trong mỗi điểm, gia sư giảng ngắn từng khái niệm rồi hỏi ngay; hệ thống đếm câu đúng để cho qua. Cuối điểm có câu hỏi theo mục tiêu; mọi khái niệm đều đạt thì điểm được tính là nắm vững và sang điểm sau.
-3. **Ôn:** hỏi lại điểm đã nắm vững theo lịch; sai khái niệm nào thì luyện lại khái niệm đó.
+3. **Ôn:** buổi riêng, không bắt buộc, hỏi lại điểm đã nắm vững theo lịch; sai khái niệm nào thì luyện lại khái niệm đó.
 
 Chỗ dàn ý không vừa với người học được xử lý ngay trong lúc học: hổng kiến thức nền thì xem lại điểm đã học có kiến thức đó hoặc được dạy bù, đã biết thì bỏ qua.
 
@@ -109,7 +109,7 @@ Dạy và kiểm tra theo từng khái niệm của điểm: giảng ngắn mộ
 **Pha 2: Hỏi và chấm**
 
 1. **Gia sư soạn câu hỏi** từ trang nguồn, gồm câu hỏi, đáp án, các ý cần có và câu trích làm căn cứ. Mỗi câu ghi rõ kiểm khái niệm nào. Kiểu câu do gia sư chọn cho hợp với khái niệm và mục tiêu: giải thích, so sánh, nhớ lại, tính, hay làm một bài nhỏ. Trước khi đưa cho người học, hệ thống kiểm câu trích có thật trong tài liệu, phiếu đủ các phần trên, và đáp án của câu trắc nghiệm nằm trong các lựa chọn. Sai thì nêu chỗ sai để gia sư soạn lại.
-2. **Chấm.** Câu trắc nghiệm và đáp số do hệ thống so với đáp án. Câu viết bằng lời do một lượt LLM riêng chấm từng ý, có hay thiếu, kèm chỗ người học đã viết; hệ thống từ đó kết luận đúng, thiếu ý hay sai. Người học xem được ý nào bị tính thiếu và yêu cầu chấm lại.
+2. **Chấm.** Câu trắc nghiệm và đáp số do hệ thống so với đáp án. Câu tự luận, gồm viết bằng lời hoặc làm bài có trình bày các bước, do một lượt LLM riêng chấm từng ý, có hay thiếu, kèm chỗ người học đã viết; hệ thống từ đó kết luận đúng, thiếu ý hay sai. Người học xem được ý nào bị tính thiếu và yêu cầu chấm lại.
 3. **Câu hỏi có lỗi.** Khi người học trả lời sai, gia sư xem lại đáp án với trang nguồn trước khi nhận xét. Người học cũng báo được câu sai. Câu có lỗi thì hủy, coi như chưa hỏi.
 
 **Pha 3: Cho qua và kết luận**
@@ -123,11 +123,41 @@ Dạy và kiểm tra theo từng khái niệm của điểm: giảng ngắn mộ
    - Sai lần thứ nhất: chỉ chỗ sai và gợi ý, chưa hiện đáp án để người học tự sửa. Sửa xong mới hiện đáp án.
    - Sai lần thứ hai: giảng lại khái niệm theo cách khác, nhắc lại kiến thức đã học trước đó nếu cần.
    - Sai từ lần thứ ba: đưa lời giải từng bước.
-3. **Câu cuối điểm.** Mọi khái niệm đã qua thì làm một hoặc hai câu theo mục tiêu của điểm, gộp nhiều khái niệm, tự viết hoặc tự làm. Câu được soạn và chấm như ở pha 2, có kết quả riêng cho từng khái niệm.
+3. **Câu cuối điểm.** Mọi khái niệm đã qua thì làm một hoặc hai câu tự luận theo mục tiêu của điểm, gộp nhiều khái niệm: viết bằng lời, hoặc làm bài có trình bày các bước. Không dùng trắc nghiệm, vì dễ đoán trúng và không cho biết sai ở khái niệm nào. Câu được soạn và chấm như ở pha 2, có kết quả riêng cho từng khái niệm.
    - Sai khái niệm nào thì luyện lại khái niệm đó như khi sai ở bước 2, bắt đầu từ gợi ý, không giảng lại từ đầu. Đủ hai câu đúng liên tiếp thì làm một câu cuối điểm khác.
    - Từng ý đúng nhưng chưa nối được với nhau thì gia sư giảng cách nối, rồi cho câu cuối điểm khác.
-4. **Nắm vững.** Mọi khái niệm đều đạt ở câu cuối điểm thì điểm được tính là nắm vững và chuyển sang ôn theo lịch. Ôn sai khái niệm nào thì điểm tạm chưa tính là nắm vững, và người học luyện lại khái niệm đó cũng như ở bước 2. Đủ hai câu đúng liên tiếp thì điểm nắm vững trở lại.
+4. **Nắm vững.** Mọi khái niệm đều đạt ở câu cuối điểm thì điểm được tính là nắm vững và được hẹn lịch ôn (mục 5).
 5. **Để sau.** Hệ thống không tự cho đi tiếp khi chưa đạt. Người học muốn học phần khác thì tự chọn để điểm này lại sau; điểm chưa tính là nắm vững và vẫn nằm trong lộ trình.
+
+## 5. Ôn
+
+### Vấn đề cần giải quyết
+
+| Vấn đề | Câu hỏi | Giải ở |
+|---|---|---|
+| Ôn và học mới | Đang học thì có bị chen bài ôn vào không, và có bắt buộc ôn không? | Bước 2: buổi ôn riêng, mời ôn chứ không bắt buộc |
+| Ôn khi nào | Lúc nào nên ôn lại một điểm, không quá sớm và không quá muộn? | Bước 1: ngày 1, 3, 7, 14 sau khi nắm vững |
+| Ôn bằng gì | Hỏi thế nào để biết còn nhớ không và quên khái niệm nào? | Bước 3: hỏi và chấm như mục 4, đủ các khái niệm |
+| Ôn sai | Sai một phần thì phải làm lại những gì? | Bước 4: chỉ luyện lại khái niệm bị sai, lịch lùi một mốc |
+
+### Hướng làm
+
+Ôn là hỏi và chấm lại một điểm đã nắm vững, dùng lại cách hỏi, cách chấm và cách xử lý khi sai của mục 4. Ôn chỉ khác lúc học ở ba chỗ: không giảng trước khi hỏi, mỗi khái niệm đúng một câu là đủ, và xong thì hẹn lần ôn sau.
+
+![Hình 4](images/on.png)
+
+*Hình 4. Lịch ôn theo đường cong lãng quên và các bước của một lần ôn. Đường cong chỉ để minh họa, không phải số đo.*
+
+### Cách làm
+
+1. **Lịch ôn.** Học xong thì quên nhanh lúc đầu rồi chậm dần; mỗi lần ôn giúp nhớ lại và lần sau quên chậm hơn. Vì vậy lịch ôn dày lúc đầu rồi thưa dần: ngày 1, 3, 7 và 14, tính từ lúc điểm được nắm vững. Mỗi điểm có lịch riêng. Ôn trễ thì các mốc sau dời theo; qua mốc 14 thì không hẹn nữa.
+2. **Đến ngày ôn.** Hệ thống mời ôn khi người học bắt đầu học hoặc vừa xong một điểm, không chen vào lúc đang học dở. Ôn là một buổi riêng gồm vài điểm, điểm quá hạn lâu nhất trước. Người học bỏ qua hoặc tắt nhắc được; muốn ôn trước hạn, như khi sắp thi, thì bắt đầu lúc nào cũng được.
+3. **Hỏi và chấm** như pha 2 của mục 4, nhưng không giảng trước, để biết người học còn nhớ không. Câu hỏi khác với các câu đã hỏi, kiểu câu do gia sư chọn, và mọi khái niệm của điểm đều được hỏi. Khái niệm nào đúng một câu thì tính là còn nhớ.
+4. **Kết quả.**
+   - Nhớ hết: điểm vẫn nắm vững, lịch tiến một mốc.
+   - Quên khái niệm nào: điểm tạm chưa tính là nắm vững. Người học luyện lại khái niệm đó ngay trong buổi, như khi sai ở pha 3 của mục 4. Đủ hai câu đúng liên tiếp thì điểm nắm vững trở lại và lịch lùi một mốc, để được ôn sớm hơn: quên ở mốc 14 thì hẹn lại mốc 7, quên ở mốc 1 thì ôn lại mốc 1.
+
+Ôn không phải điều kiện để học xong: lộ trình hoàn thành khi mọi điểm đã nắm vững.
 
 ## Tài liệu liên quan
 
@@ -154,3 +184,13 @@ Học và kiểm tra nắm vững:
 | Morris và cộng sự (2024). [Automatic Question Generation and Constructed Response Scoring in Intelligent Texts](https://ceur-ws.org/Vol-3840/L3MNGET24_paper2.pdf) | Soạn câu hỏi và đáp án từ đoạn tài liệu |
 | Henkel và cộng sự (2024). [Can Large Language Models Make the Grade?](https://arxiv.org/abs/2405.02985) | LLM chấm câu trả lời ngắn |
 | Asher, Cao và Carvalho (2026). [Turning Errors into Successes](https://arxiv.org/abs/2611.20061) | Gợi ý để người học tự sửa chỗ sai |
+
+Ôn:
+
+| Bài | Liên quan tới |
+|---|---|
+| Cepeda và cộng sự (2008). [Spacing Effects in Learning: A Temporal Ridgeline of Optimal Retention](https://doi.org/10.1111/j.1467-9280.2008.02209.x) | Nên ôn sau bao lâu, tùy cần nhớ đến bao giờ |
+| Murre và Dros (2015). [Replication and Analysis of Ebbinghaus' Forgetting Curve](https://doi.org/10.1371/journal.pone.0120644) | Đường cong lãng quên |
+| Latimier, Peyre và Ramus (2021). [A Meta-Analytic Review of the Benefit of Spacing out Retrieval Practice Episodes on Retention](https://doi.org/10.1007/s10648-020-09572-8) | Ôn giãn cách bằng cách tự trả lời |
+| Xiong (2017). [Theory and Practice: Improving Retention Performance through Student Modeling and System Building](https://digital.wpi.edu/show/p5547r502) (ARRS) | Kiểm tra lại sau khi nắm vững, sai thì học lại |
+| Khan Academy. [Mastery Challenges](https://support.khanacademy.org/hc/en-us/articles/360037127892) | Buổi ôn riêng, ngắn, có kết quả từng kỹ năng |
