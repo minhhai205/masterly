@@ -6,7 +6,7 @@ Bản nháp nghiên cứu, chưa chốt. Tài liệu này chỉ xác định v�
 
 Phần lõi là vòng học theo lộ trình:
 
-**lập lộ trình → học từng điểm kiến thức → hỏi và chấm → xét nắm vững → ôn**
+**lập lộ trình → học từng phần → hỏi và chấm → xét nắm vững → ôn**
 
 Trò chuyện, kho tài liệu, ghi chép, bộ nhớ và không gian học nằm ngoài tài liệu này. Chúng chỉ được nhắc tới khi phục vụ vòng học.
 
@@ -34,16 +34,16 @@ Những điểm dưới đây quan sát từ cách hệ thống đang chạy.
 
 ### 3.1. Lộ trình
 
-- LLM dựng toàn bộ dàn ý: chia phần, chia điểm kiến thức, gắn loại kiến thức, gắn tài liệu. Người học duyệt và sửa.
-- Hệ thống chỉ kiểm cấu trúc: mã điểm không trùng, điểm tiên quyết có tồn tại, không có vòng, nguồn hợp lệ.
-- Không kiểm điểm tiên quyết có đứng trước điểm cần nó hay không.
+- LLM dựng toàn bộ dàn ý: chia các phần, gắn loại kiến thức, gắn tài liệu. Người học duyệt và sửa.
+- Hệ thống chỉ kiểm cấu trúc: mã phần không trùng, phần tiên quyết có tồn tại, không có vòng, nguồn hợp lệ.
+- Không kiểm phần tiên quyết có đứng trước phần cần nó hay không.
 - Quan hệ tiên quyết được lưu nhưng không được dùng khi chọn việc tiếp theo. Hệ thống chỉ đi theo thứ tự dàn ý.
 - Không có cách nào biết dàn ý có đúng, đủ, vừa sức hay không. Dàn ý sai thì không có gì phát hiện ra.
 
 ### 3.2. Tài liệu
 
 - Tệp tải lên được lấy chữ ra; tệp dài có thêm mục lục. Kho tài liệu thì có chỉ mục để tìm.
-- Mỗi điểm kiến thức chỉ gắn với tên tài liệu, không gắn với đoạn hay trang cụ thể.
+- Mỗi phần chỉ gắn với tên tài liệu, không gắn với đoạn hay trang cụ thể.
 - Khi học, gia sư chỉ thấy danh sách tên tài liệu. Đọc hay không là do gia sư tự quyết.
 - Câu hỏi và việc chấm không gắn với tài liệu.
 - Hệ thống không ghi lại lượt dạy nào đã dùng nguồn nào.
@@ -52,19 +52,19 @@ Vì vậy, lời hứa "học theo tài liệu của mình" chưa được bảo
 
 ### 3.3. Trình tự sư phạm
 
-- Bộ máy tính được việc tiếp theo: dạy điểm mới, hỏi, ôn bài đến hạn. Nhưng kết quả này chỉ là gợi ý cho gia sư.
+- Bộ máy tính được việc tiếp theo: dạy phần mới, hỏi, ôn bài đến hạn. Nhưng kết quả này chỉ là gợi ý cho gia sư.
 - Gia sư LLM mới là bên quyết định thực tế trong từng lượt. Hành vi được giữ bằng prompt và vài luật chặn câu chữ.
-- Không có luật rõ cho những tình huống như: khi nào phải để người học thử trước, khi nào quay lại điểm tiên quyết, khi nào đổi cách giảng.
+- Không có luật rõ cho những tình huống như: khi nào phải để người học thử trước, khi nào quay lại phần tiên quyết, khi nào đổi cách giảng.
 - Không có nhật ký ghi vì sao mỗi lượt làm việc đó.
 
 ### 3.4. Câu hỏi
 
-- Gia sư tự ra câu hỏi ngay lúc học. Không có lời giải tham chiếu được chuẩn bị trước, và không có bước kiểm độc lập xem câu hỏi có đúng, có trả lời được, có kiểm đúng điểm kiến thức hay không.
+- Gia sư tự ra câu hỏi ngay lúc học. Không có lời giải tham chiếu được chuẩn bị trước, và không có bước kiểm độc lập xem câu hỏi có đúng, có trả lời được, có kiểm đúng nội dung của phần hay không.
 
 ### 3.5. Chấm và nắm vững
 
 - Trắc nghiệm được so nhãn. Trả lời ngắn được so gần đúng chính tả. Trả lời mở được đếm từ khóa của đáp án mẫu.
-- Điểm loại khái niệm và thiết kế: chính gia sư đang dạy phán đậu hay trượt phần giải thích của người học, chỉ một lần.
+- Phần thuộc loại khái niệm và thiết kế: chính gia sư đang dạy phán đậu hay trượt lời giải thích của người học, chỉ một lần.
 - Mức nắm vững là tỉ lệ đúng có trọng số theo độ mới, có trần khi mới có một hai câu, qua cổng ở ngưỡng 0,9.
 - Mức nắm vững không phân biệt đúng nhờ gợi ý hay tự làm. Cũng không có lượt kiểm lại sau một thời gian trước khi coi là nắm vững.
 
@@ -84,7 +84,7 @@ Vấn đề tách thành năm câu hỏi nhỏ:
 
 1. **Lộ trình:** làm sao để dàn ý do LLM dựng phủ đủ tài liệu, đúng thứ tự, và được kiểm trước khi người học dùng?
 2. **Bám tài liệu:** làm sao bảo đảm việc dạy, câu hỏi và tiêu chí chấm lấy từ tài liệu người học chọn, chứ không chỉ từ trí nhớ của model?
-3. **Trình tự:** bên nào giữ trình tự sư phạm, và giữ bằng luật gì, để gia sư không đưa đáp án sớm, không cho qua điểm khi chưa đủ bằng chứng, và biết quay lại khi người học hổng nền?
+3. **Trình tự:** bên nào giữ trình tự sư phạm, và giữ bằng luật gì, để gia sư không đưa đáp án sớm, không cho qua một phần khi chưa đủ bằng chứng, và biết quay lại khi người học hổng nền?
 4. **Câu hỏi và chấm:** khi không có ngân hàng câu hỏi, làm sao có câu hỏi đúng và cách chấm đáng tin?
 5. **Nắm vững và ghi nhớ:** bằng chứng nào đủ để nói người học đã nắm vững, và lịch ôn nào giữ được điều đó theo thời gian?
 
@@ -94,12 +94,12 @@ Mỗi mục tiêu đi kèm cách nhận biết đã đạt. Các con số cụ t
 
 | Mã | Mục tiêu | Nhận biết đã đạt |
 |---|---|---|
-| M1 | Lộ trình phủ đúng mục tiêu và tài liệu, thứ tự tôn trọng tiên quyết, vừa trình độ của người học. Phạm vi theo mục tiêu: không bỏ kiến thức mục tiêu cần chỉ vì người học có ít thời gian. Dàn ý được kiểm trước khi người học duyệt; chỗ không vừa với người học được xử lý khi học. | Độ phủ và số điểm thừa so với đề cương tham chiếu; số cặp sai thứ tự học trước; độ ổn định khi dựng lại |
+| M1 | Lộ trình phủ đúng mục tiêu và tài liệu, thứ tự tôn trọng tiên quyết, vừa trình độ của người học. Phạm vi theo mục tiêu: không bỏ kiến thức mục tiêu cần chỉ vì người học có ít thời gian. Dàn ý được kiểm trước khi người học duyệt; chỗ không vừa với người học được xử lý khi học. | Độ phủ và số phần thừa so với đề cương tham chiếu; số cặp sai thứ tự học trước; độ ổn định khi dựng lại |
 | M2 | Dạy trên tài liệu người học chọn: dạy đúng như tài liệu viết, không bịa thêm, không nói trái; dạy đủ phần tài liệu liên quan tới mục tiêu; dùng thuật ngữ, ký hiệu, ví dụ của tài liệu; câu hỏi kiểm tra và đáp án lấy từ tài liệu; người học thấy đoạn, trang để tự đọc lại. Không có tài liệu thì nói rõ đang dạy từ nguồn web hay từ kiến thức của model. | Tỉ lệ nhận định trong lời dạy được tài liệu hỗ trợ; tỉ lệ mục tài liệu liên quan đã được dạy; tỉ lệ câu hỏi kiểm tra có đáp án nằm trong tài liệu; tỉ lệ lượt dạy dẫn đoạn, trang. Phần chấm bằng LLM được đối chiếu với người chấm trên một mẫu |
 | M3 | Trình tự sư phạm do hệ thống giữ, theo luật nêu được. Mỗi quyết định có lý do ghi lại. | Tỉ lệ tuân thủ luật (không đưa đáp án trước khi người học thử, không qua cổng khi thiếu bằng chứng); mọi lượt có bản ghi quyết định |
-| M4 | Câu hỏi đúng, trả lời được, kiểm đúng điểm kiến thức. Chấm độc lập với gia sư đang dạy. | Tỉ lệ câu hỏi lỗi khi kiểm; độ khớp của bộ chấm với người chấm |
+| M4 | Câu hỏi đúng, trả lời được, kiểm đúng nội dung của phần. Chấm độc lập với gia sư đang dạy. | Tỉ lệ câu hỏi lỗi khi kiểm; độ khớp của bộ chấm với người chấm |
 | M5 | Nắm vững dựa trên bằng chứng tự làm qua nhiều lần, có kiểm lại sau một thời gian. Ôn đúng lúc để giữ được. | Tỉ lệ làm đúng câu kế tiếp khi tự làm; kết quả bài kiểm tra trễ không có trợ giúp |
-| M6 | Chứng minh được: có bộ đánh giá chạy lại được, có mốc so sánh, có thí nghiệm bỏ từng phần. | Kết quả so với gia sư LLM thuần và với phần lõi hiện tại; kết quả khi bỏ từng thành phần |
+| M6 | Chứng minh được: có bộ đánh giá chạy lại được, có mốc so sánh, có thí nghiệm bỏ từng thành phần. | Kết quả so với gia sư LLM thuần và với phần lõi hiện tại; kết quả khi bỏ từng thành phần |
 
 ## 6. Giả định tạm, cần chốt
 

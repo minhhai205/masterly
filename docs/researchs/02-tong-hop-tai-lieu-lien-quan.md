@@ -19,7 +19,7 @@ Mức đã đọc ghi ở đầu mỗi nguồn:
 - **Tóm tắt:** mới đọc tóm tắt hoặc bài viết về nghiên cứu đó; số liệu cần kiểm lại với bản gốc trước khi trích.
 - **Kiến thức chung:** nội dung đã biết, chưa đọc lại bản gốc.
 
-Các giai đoạn của vòng học dùng trong tài liệu: lập lộ trình, hỏi và chấm, học từng điểm, nắm vững và ôn, đánh giá.
+Các giai đoạn của vòng học dùng trong tài liệu: lập lộ trình, hỏi và chấm, học từng phần, nắm vững và ôn, đánh giá.
 
 ## 1. Hệ thống gia sư dùng LLM
 
@@ -86,7 +86,7 @@ Mức đã đọc: toàn văn bài AIED 2026 (Udeshi và cộng sự); các tran
 | Có đáp án và lời giải trước khi dạy và chấm; với bài không có nội dung sẵn thì giải trước bằng mô hình suy luận | M2, M4 | Hỏi và chấm |
 | Chỗ kiểm được bằng code thì kiểm bằng code (toán, đáp số) | M4 | Hỏi và chấm |
 | Mức nắm vững theo luật, có hạ mức; chỉ coi là nắm vững sau khi kiểm lại ở một lần sau. Khan dùng bài kiểm tra tổng hợp; Masterly hỏi lại một câu mới ở buổi học sau | M5 | Nắm vững và ôn |
-| Đưa mức nắm vững, mức của điểm tiên quyết và lịch sử làm bài vào ngữ cảnh của gia sư | M3 | Học từng điểm |
+| Đưa mức nắm vững, mức của phần tiên quyết và lịch sử làm bài vào ngữ cảnh của gia sư | M3 | Học từng phần |
 | Chỉ số "đúng câu kế tiếp khi tự làm"; đếm số lần lỡ đưa đáp án | M6 | Đánh giá |
 | Mỗi lượt gọi LLM là một thành phần có bộ ca thử riêng; mỗi bộ chấm LLM công bố độ khớp với người chấm | M4, M6 | Đánh giá |
 
@@ -158,9 +158,9 @@ Mức đã đọc: toàn văn bài (Kadir, AIED 2026) và mã nguồn công bố
 
 | Lấy | Mục tiêu | Giai đoạn |
 |---|---|---|
-| Bộ máy theo luật quyết hành động, LLM chỉ thực hiện; ghi vết mỗi lượt kèm lý do | M3 | Học từng điểm |
-| Thang gợi ý ba bậc có giới hạn số lần; phải thử trước mới được gợi ý | M3 | Học từng điểm |
-| BKT cho từng điểm, không suy giảm theo thời gian; phần quên tính riêng bằng mô hình trí nhớ của lịch ôn | M5 | Nắm vững và ôn |
+| Bộ máy theo luật quyết hành động, LLM chỉ thực hiện; ghi vết mỗi lượt kèm lý do | M3 | Học từng phần |
+| Thang gợi ý ba bậc có giới hạn số lần; phải thử trước mới được gợi ý | M3 | Học từng phần |
+| BKT cho từng phần, không suy giảm theo thời gian; việc quên tính riêng bằng mô hình trí nhớ của lịch ôn | M5 | Nắm vững và ôn |
 | Chỉ số "hiệu quả gợi ý" (mức nắm tăng chia số gợi ý); tỉ lệ tuân thủ luật | M6 | Đánh giá |
 
 Không lấy: cách dựng học sinh giả quá đơn giản; giả định có sẵn ngân hàng bài.
@@ -286,11 +286,11 @@ Mức đã đọc của cả mục: kiến thức chung, chưa đọc lại bả
 
 | Nguồn | Ý chính | Masterly dùng ở đâu |
 |---|---|---|
-| Học đến nắm vững (Bloom, 1968, 1984) | Chia nội dung thành đơn vị nhỏ; chỉ sang đơn vị sau khi đã nắm vững đơn vị trước; có kiểm tra để phát hiện chỗ hổng và dạy bổ sung. Giữ mức nắm vững cố định, để thời gian học thay đổi theo từng người | Cổng nắm vững cho từng điểm (M5); phạm vi lộ trình theo mục tiêu, không cắt kiến thức cho vừa thời gian người học có (M1) |
-| Theo dõi kiến thức Bayes, BKT (Corbett và Anderson, 1995) | Mỗi kỹ năng có xác suất đã nắm, cập nhật sau mỗi lần trả lời theo bốn tham số: ban đầu, học được, trượt tay, đoán trúng | Mô hình người học cho từng điểm (M5) |
+| Học đến nắm vững (Bloom, 1968, 1984) | Chia nội dung thành đơn vị nhỏ; chỉ sang đơn vị sau khi đã nắm vững đơn vị trước; có kiểm tra để phát hiện chỗ hổng và dạy bổ sung. Giữ mức nắm vững cố định, để thời gian học thay đổi theo từng người | Cổng nắm vững cho từng phần (M5); phạm vi lộ trình theo mục tiêu, không cắt kiến thức cho vừa thời gian người học có (M1) |
+| Theo dõi kiến thức Bayes, BKT (Corbett và Anderson, 1995) | Mỗi kỹ năng có xác suất đã nắm, cập nhật sau mỗi lần trả lời theo bốn tham số: ban đầu, học được, trượt tay, đoán trúng | Mô hình người học cho từng phần (M5) |
 | Theo dõi kiến thức bằng học sâu, DKT (Piech và cộng sự, 2015) | Mạng nơ-ron học trạng thái người học từ chuỗi câu trả lời; cần nhiều dữ liệu | Không dùng được vì Masterly không có dữ liệu để huấn luyện; chỉ để so sánh |
 | Lặp lại ngắt quãng, FSRS (Ye và cộng sự; dự án Open Spaced Repetition) | Ba đại lượng: độ khó, độ ổn định, khả năng nhớ lại theo thời gian. Lịch ôn đặt theo mức nhớ mong muốn. Có bộ dữ liệu và bảng so sánh công khai | Lịch ôn và xử lý khi ôn mà quên (M5) |
-| Dựng ngược từ cách kiểm (Wiggins và McTighe, 2005) | Xác định kết quả mong muốn trước, rồi cách kiểm, cuối cùng mới tới cách dạy | Mỗi điểm phải có câu kiểm ngay khi dựng dàn ý (M1, M4) |
+| Dựng ngược từ cách kiểm (Wiggins và McTighe, 2005) | Xác định kết quả mong muốn trước, rồi cách kiểm, cuối cùng mới tới cách dạy | Mỗi phần phải có câu kiểm ngay khi dựng dàn ý (M1, M4) |
 | Khung ICAP (Chi và Wylie, 2014) | Bốn mức tham gia: bị động, chủ động, xây dựng, tương tác. Mức càng sâu thì học càng tốt | Bảo người học tự giải thích; đo mức tham gia (M3, M6) |
 
 ## 4. Kỹ thuật
@@ -454,7 +454,7 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 |---|---|---|
 | Lập lộ trình | InstructKG, Curriculum Brain, Graphusion, PersonaPath (4.5); GenMentor; bộ dữ liệu tiên quyết (4.4) | **Vừa cho từng bước** (lấy khái niệm, gộp, đối chiếu). **Yếu cho cả quá trình:** chưa có hệ thống nào dựng lộ trình từ tài liệu riêng và chứng minh bằng kết quả học |
 | Hỏi và chấm | Khan (đáp án có trước, tác tử toán, giải trước bằng mô hình suy luận); chấm bằng LLM (4.1); sinh câu hỏi (4.2) | **Vừa.** Có nhiều nghiên cứu, kết quả dao động; chưa có cách làm chung cho câu sinh từ tài liệu riêng |
-| Học từng điểm | ES-LLMs; Khan (ngữ cảnh người học); Bastani; ICAP | **Khá.** Mẫu kiến trúc rõ, nhưng mới thử trong một bài, một buổi |
+| Học từng phần | ES-LLMs; Khan (ngữ cảnh người học); Bastani; ICAP | **Khá.** Mẫu kiến trúc rõ, nhưng mới thử trong một bài, một buổi |
 | Nắm vững và ôn | Khan (mức nắm vững theo luật); BKT; Hooshyar; FSRS; học đến nắm vững | **Khá.** Nền tảng lâu đời; thiếu tham số cho người học mới |
 | Đánh giá | Khan (chỉ số, bộ chấm có hiệu chỉnh); ES-LLMs (mô phỏng); Scarlatos; nghiên cứu Khanmigo độc lập | **Vừa.** Biết cần đo gì; mô phỏng còn yếu |
 
