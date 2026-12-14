@@ -142,7 +142,7 @@ Dạy và kiểm tra theo từng khái niệm của phần: giảng một khái 
 
 ### Hướng làm
 
-Ôn là hỏi và chấm lại một phần đã nắm vững, dùng lại cách hỏi, cách chấm và cách xử lý khi sai của mục 4. Ôn chỉ khác lúc học ở ba chỗ: không giảng trước khi hỏi, mỗi khái niệm đúng một câu là đủ, và xong thì hẹn lần ôn sau.
+Ôn là hỏi và chấm lại một phần đã nắm vững, dùng lại cách hỏi, cách chấm, luật cho qua và cách xử lý khi sai của mục 4. Ôn chỉ khác lúc học ở hai chỗ: không giảng trước khi hỏi, và xong thì hẹn lần ôn sau.
 
 ![Hình 4](images/on.png)
 
@@ -151,11 +151,14 @@ Dạy và kiểm tra theo từng khái niệm của phần: giảng một khái 
 ### Cách làm
 
 1. **Lịch ôn.** Học xong thì quên nhanh lúc đầu rồi chậm dần; mỗi lần ôn giúp nhớ lại và lần sau quên chậm hơn. Vì vậy lịch ôn dày lúc đầu rồi thưa dần: ngày 1, 3, 7 và 14, tính từ lúc phần được nắm vững. Mỗi phần có lịch riêng. Ôn trễ thì các mốc sau dời theo; qua mốc 14 thì không hẹn nữa.
-2. **Đến ngày ôn.** Hệ thống mời ôn khi người học bắt đầu học hoặc vừa xong một phần, không chen vào lúc đang học dở. Ôn là một buổi riêng gồm vài phần, phần quá hạn lâu nhất trước. Người học bỏ qua hoặc tắt nhắc được; muốn ôn trước hạn, như khi sắp thi, thì bắt đầu lúc nào cũng được.
-3. **Hỏi và chấm** như pha 2 của mục 4, nhưng không giảng trước, để biết người học còn nhớ không. Câu hỏi khác với các câu đã hỏi, kiểu câu do gia sư chọn, và mọi khái niệm của phần đều được hỏi. Khái niệm nào đúng một câu thì tính là còn nhớ.
+2. **Đến ngày ôn.** Hệ thống mời ôn khi người học bắt đầu học hoặc vừa xong một phần, không chen vào lúc đang học dở. Ôn là một buổi riêng gồm một hai phần, phần quá hạn lâu nhất trước. Người học bỏ qua hoặc tắt nhắc được; muốn ôn trước hạn, như khi sắp thi, thì bắt đầu lúc nào cũng được.
+3. **Hỏi và chấm** như pha 2 của mục 4, nhưng không giảng trước, để biết người học còn nhớ không. Câu hỏi khác với các câu đã hỏi, kiểu câu do gia sư chọn, và mọi khái niệm của phần đều được hỏi. Mỗi khái niệm xét theo luật cho qua ở pha 3 của mục 4:
+   - Tự làm đúng hai câu liên tiếp, chưa sai câu nào: còn nhớ.
+   - Đúng nhưng thiếu ý: giữ nguyên, nói rõ ý còn thiếu rồi hỏi câu khác.
+   - Sai, hoặc người học nói không nhớ: đã quên.
 4. **Kết quả.**
    - Nhớ hết: phần vẫn nắm vững, lịch tiến một mốc.
-   - Quên khái niệm nào: phần tạm chưa tính là nắm vững. Người học luyện lại khái niệm đó ngay trong buổi, như khi sai ở pha 3 của mục 4. Đủ hai câu đúng liên tiếp thì phần nắm vững trở lại và lịch lùi một mốc, để được ôn sớm hơn: quên ở mốc 14 thì hẹn lại mốc 7, quên ở mốc 1 thì ôn lại mốc 1.
+   - Quên khái niệm nào: phần tạm chưa tính là nắm vững. Người học luyện lại khái niệm đó ngay trong buổi, như khi sai ở pha 3 của mục 4; nói không nhớ thì được giảng lại ngay. Đủ hai câu đúng liên tiếp thì phần nắm vững trở lại và lịch lùi một mốc, để được ôn sớm hơn: quên ở mốc 14 thì hẹn lại mốc 7, quên ở mốc 1 thì ôn lại mốc 1.
 
 Ôn không phải điều kiện để học xong: lộ trình hoàn thành khi mọi phần đã nắm vững.
 
