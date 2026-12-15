@@ -67,10 +67,12 @@ Lấy danh sách khái niệm từ tài liệu, rồi dùng danh sách đó đ�
 
 1. **Gia sư dựng dàn ý** từ các khái niệm đã chọn. Dàn ý gồm các phần học lần lượt. Mỗi phần có:
    - mục tiêu: học xong làm được gì;
-   - khái niệm: các đơn vị kiến thức sẽ dạy;
+   - khái niệm: các đơn vị kiến thức sẽ dạy, mỗi khái niệm kèm số câu cần làm đúng để qua;
    - nguồn: tài liệu và số trang.
 
    Thứ tự các phần theo tài liệu. Tài liệu trùng nội dung thì ghép vào cùng các phần, không liên quan nhau thì tách thành các phần riêng. Nguồn không có thứ tự dạy sẵn, như trang web, thì gia sư tự xếp.
+
+   Số câu cần đúng do gia sư đặt theo từng khái niệm, ít nhất hai câu: định nghĩa thì ít, cách làm có nhiều dạng bài thì nhiều hơn. Số này đặt sẵn từ lúc dựng dàn ý, gia sư không tự hạ xuống lúc đang học.
 2. **Đối chiếu.** Hệ thống kiểm dàn ý: đủ khái niệm đã chọn, đúng thứ tự trong tài liệu, phần nào cũng có nguồn. Có lỗi thì nêu đúng tên để gia sư sửa, rồi kiểm lại.
 3. **Duyệt.** Người học xem nguồn từng phần, đồng ý hoặc yêu cầu sửa, bỏ qua phần đã biết. Gia sư sửa xong thì dàn ý qua lại bước đối chiếu; những gì người học cố ý bỏ hay đổi không tính là lỗi.
 
@@ -87,7 +89,7 @@ Lấy danh sách khái niệm từ tài liệu, rồi dùng danh sách đó đ�
 | Hỏi | Hỏi đủ | Làm sao để câu hỏi phủ hết các khái niệm, không hỏi mãi một ý? | Pha 2: mỗi câu ghi rõ kiểm khái niệm nào. Pha 3: đếm riêng từng khái niệm |
 | Hỏi | Đúng mức | Làm sao để câu hỏi đo đúng điều mục tiêu đòi hỏi? | Pha 2: gia sư chọn kiểu câu theo khái niệm và mục tiêu. Pha 3: câu hỏi cuối phần |
 | Chấm và kết luận | Chấm đúng | Làm sao để trả lời đúng thì được tính đúng, nhất là khi viết bằng lời của mình? | Pha 2: LLM chấm theo từng ý cần có |
-| Chấm và kết luận | Nắm vững | Cần bằng chứng gì thì mới cho sang phần sau? | Pha 3: đúng hai câu liên tiếp, rồi đạt ở câu hỏi cuối phần |
+| Chấm và kết luận | Nắm vững | Cần bằng chứng gì thì mới cho sang phần sau? | Pha 3: tự làm đúng đủ số câu cần của từng khái niệm, rồi đạt ở câu hỏi cuối phần |
 | Khi sai | Sửa chỗ sai | Làm sao biết sai ở khái niệm nào, dạy lại và hỏi lại ra sao? | Pha 3: luyện lại đúng khái niệm bị sai, càng sai nhiều gia sư giúp càng nhiều |
 
 ### Hướng làm
@@ -114,18 +116,18 @@ Dạy và kiểm tra theo từng khái niệm của phần: giảng một khái 
 
 **Pha 3: Cho qua và kết luận**
 
-1. **Cho qua một khái niệm.** Đúng hai câu khác nhau liên tiếp thì qua, chưa đủ thì hỏi câu mới. Mỗi khái niệm đếm riêng:
-   - Đúng và tự làm: thêm một.
+1. **Cho qua một khái niệm.** Làm đúng đủ số câu cần của khái niệm đó thì qua, chưa đủ thì hỏi câu mới. Các câu phải khác nhau, mỗi khái niệm đếm riêng:
+   - Đúng và tự làm: được thêm một câu.
    - Đúng nhưng thiếu ý: giữ nguyên, nói rõ ý còn thiếu rồi hỏi câu khác.
-   - Sai: về không.
+   - Sai: phải làm đúng thêm một câu nữa; những câu đã đúng vẫn được tính.
    - Làm đúng nhờ gợi ý, hoặc bỏ qua câu hỏi: không tính, hỏi câu khác.
 2. **Khi sai.** Người học luyện tiếp khái niệm đó đến khi qua. Càng sai nhiều ở cùng một khái niệm thì gia sư giúp càng nhiều, và sau mỗi lần giúp lại hỏi một câu mới:
    - Sai lần thứ nhất: chỉ chỗ sai và gợi ý, chưa hiện đáp án để người học tự sửa. Sửa xong mới hiện đáp án.
    - Sai lần thứ hai: giảng lại khái niệm theo cách khác, nhắc lại kiến thức đã học trước đó nếu cần.
    - Sai từ lần thứ ba: đưa lời giải từng bước.
-3. **Câu hỏi cuối phần.** Mọi khái niệm đã qua thì làm một hoặc hai câu tự luận theo mục tiêu của phần, gộp nhiều khái niệm: viết bằng lời, hoặc làm bài có trình bày các bước. Không dùng trắc nghiệm, vì dễ đoán trúng và không cho biết sai ở khái niệm nào. Câu được soạn và chấm như ở pha 2, có kết quả riêng cho từng khái niệm.
-   - Sai khái niệm nào thì luyện lại khái niệm đó như khi sai ở bước 2, bắt đầu từ gợi ý, không giảng lại từ đầu. Đủ hai câu đúng liên tiếp thì làm một câu hỏi cuối phần khác.
-   - Từng ý đúng nhưng chưa nối được với nhau thì gia sư giảng cách nối, rồi cho câu hỏi cuối phần khác.
+3. **Câu hỏi cuối phần.** Mọi khái niệm đã qua thì làm một bài tổng hợp theo mục tiêu của phần, gồm nhiều câu. Gia sư quyết số câu và dạng câu (trắc nghiệm, đáp số, bài tính, tình huống, tự luận) sao cho phủ hết kiến thức của phần: khái niệm nhiều nội dung thì nhiều câu. Hệ thống kiểm khái niệm nào cũng có câu hỏi rồi mới đưa cho người học. Các câu được soạn và chấm như ở pha 2, mỗi câu ghi kết quả cho khái niệm mà nó kiểm.
+   - Sai khái niệm nào thì luyện lại khái niệm đó như khi sai ở bước 2, bắt đầu từ gợi ý, không giảng lại từ đầu. Làm đúng thêm đủ số câu còn thiếu thì làm câu cuối phần mới cho khái niệm đó, không phải làm lại cả bài.
+   - Đúng nhưng thiếu ý thì gia sư giảng thêm ý còn thiếu, rồi cho một câu cuối phần khác về khái niệm đó.
 4. **Nắm vững.** Mọi khái niệm đều đạt ở câu hỏi cuối phần thì phần được tính là nắm vững và được hẹn lịch ôn (mục 5).
 5. **Để sau.** Hệ thống không tự cho đi tiếp khi chưa đạt. Người học muốn học phần khác thì tự chọn để phần này lại sau; phần đó chưa tính là nắm vững và vẫn nằm trong lộ trình.
 
@@ -153,12 +155,12 @@ Dạy và kiểm tra theo từng khái niệm của phần: giảng một khái 
 1. **Lịch ôn.** Học xong thì quên nhanh lúc đầu rồi chậm dần; mỗi lần ôn giúp nhớ lại và lần sau quên chậm hơn. Vì vậy lịch ôn dày lúc đầu rồi thưa dần: ngày 1, 3, 7 và 14, tính từ lúc phần được nắm vững. Mỗi phần có lịch riêng. Ôn trễ thì các mốc sau dời theo; qua mốc 14 thì không hẹn nữa.
 2. **Đến ngày ôn.** Hệ thống mời ôn khi người học bắt đầu học hoặc vừa xong một phần, không chen vào lúc đang học dở. Ôn là một buổi riêng gồm một hai phần, phần quá hạn lâu nhất trước. Người học bỏ qua hoặc tắt nhắc được; muốn ôn trước hạn, như khi sắp thi, thì bắt đầu lúc nào cũng được.
 3. **Hỏi và chấm** như pha 2 của mục 4, nhưng không giảng trước, để biết người học còn nhớ không. Câu hỏi khác với các câu đã hỏi, kiểu câu do gia sư chọn, và mọi khái niệm của phần đều được hỏi. Mỗi khái niệm xét theo luật cho qua ở pha 3 của mục 4:
-   - Tự làm đúng hai câu liên tiếp, chưa sai câu nào: còn nhớ.
+   - Tự làm đúng đủ số câu cần, chưa sai câu nào: còn nhớ.
    - Đúng nhưng thiếu ý: giữ nguyên, nói rõ ý còn thiếu rồi hỏi câu khác.
    - Sai, hoặc người học nói không nhớ: đã quên.
 4. **Kết quả.**
    - Nhớ hết: phần vẫn nắm vững, lịch tiến một mốc.
-   - Quên khái niệm nào: phần tạm chưa tính là nắm vững. Người học luyện lại khái niệm đó ngay trong buổi, như khi sai ở pha 3 của mục 4; nói không nhớ thì được giảng lại ngay. Đủ hai câu đúng liên tiếp thì phần nắm vững trở lại và lịch lùi một mốc, để được ôn sớm hơn: quên ở mốc 14 thì hẹn lại mốc 7, quên ở mốc 1 thì ôn lại mốc 1.
+   - Quên khái niệm nào: phần tạm chưa tính là nắm vững. Người học luyện lại khái niệm đó ngay trong buổi, như khi sai ở pha 3 của mục 4; nói không nhớ thì được giảng lại ngay. Làm đúng đủ số câu còn thiếu thì phần nắm vững trở lại và lịch lùi một mốc, để được ôn sớm hơn: quên ở mốc 14 thì hẹn lại mốc 7, quên ở mốc 1 thì ôn lại mốc 1.
 
 Ôn không phải điều kiện để học xong: lộ trình hoàn thành khi mọi phần đã nắm vững.
 
