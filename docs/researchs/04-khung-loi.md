@@ -22,7 +22,9 @@ Ba giai đoạn:
 | Học và kiểm tra | Một phần của lộ trình | Các khái niệm tạm đạt |
 | Ôn | Các khái niệm đến hạn | Khái niệm nắm vững, ngày ôn sau |
 
-*Hình 1 (sẽ vẽ): ba giai đoạn và hồ sơ khái niệm dùng chung.*
+![Ba giai đoạn của phần lõi](images/tong-quan.png)
+
+*Hình 1: ba giai đoạn của phần lõi.*
 
 Đơn vị nhỏ nhất là khái niệm: một định nghĩa, công thức, quy tắc hoặc cách làm, hỏi riêng được. Lộ trình gồm các phần, mỗi phần gồm các khái niệm.
 
@@ -52,7 +54,9 @@ LLM tách khái niệm, nêu quan hệ, giảng, soạn câu hỏi, chấm từn
 
 ## 2. Lập lộ trình
 
-*Hình 2 (sẽ vẽ): tách khái niệm, dựng đồ thị, dựng lộ trình.*
+![Lập lộ trình](images/lap-lo-trinh.png)
+
+*Hình 2: tách khái niệm, ghép cặp, dựng đồ thị, dựng lộ trình. Mũi tên trong đồ thị đi từ khái niệm học trước sang khái niệm học sau.*
 
 ### 2.1. Nguồn
 
@@ -89,7 +93,7 @@ Một khái niệm chỉ được biến mất khi có lý do ghi lại: câu tr
 
 ### 2.4. Tìm quan hệ cần biết trước
 
-Đồ thị `G = (V, E)`: `V` là các khái niệm đã gộp, cạnh `(A, B)` nghĩa là muốn học A phải biết B trước.
+Đồ thị `G = (V, E)`: `V` là các khái niệm đã gộp, cạnh `(A, B)` nghĩa là muốn học A phải biết B trước. Hình 2 vẽ cạnh này thành mũi tên từ B sang A, theo chiều học.
 
 1. Cặp cần xét lấy từ hai nguồn: hai khái niệm cùng xuất hiện trong một mục; hai khái niệm ở hai mục khác nhau có đoạn gần nghĩa theo embedding. Cặp không thuộc nguồn nào thì không xét.
 2. LLM xét các cặp theo lô, được xem đoạn chứa hai khái niệm, vai trò và thứ tự xuất hiện, trả về:
@@ -147,7 +151,9 @@ Phần người học nói đã biết: hỏi mỗi khái niệm một câu. Đ�
 
 ## 3. Học và kiểm tra
 
-*Hình 3 (sẽ vẽ): giảng, hỏi, chấm, cập nhật, chọn bước tiếp theo.*
+![Học và kiểm tra](images/hoc-va-kiem-tra.png)
+
+*Hình 3: giảng, hỏi, chấm, cập nhật, chọn bước tiếp theo. Hình robot là phần LLM làm, hình chip là phần hệ thống làm; riêng câu trắc nghiệm và đáp án ngắn do hệ thống chấm.*
 
 Học lần lượt từng khái niệm trong phần.
 
@@ -227,7 +233,9 @@ Khái niệm để sau không chặn phần, hiện là còn nợ và người h
 
 ## 4. Ôn
 
-*Hình 4 (sẽ vẽ): khả năng còn nhớ, chọn khái niệm, hỏi lại, hẹn lần sau.*
+![Ôn](images/on.png)
+
+*Hình 4: chọn khái niệm, hỏi lại, đánh giá mức nhớ, hẹn lần sau. Ký hiệu như hình 3.*
 
 ### 4.1. Mô hình trí nhớ
 
