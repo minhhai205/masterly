@@ -1,6 +1,6 @@
 # Tổng hợp tài liệu và hệ thống liên quan
 
-Bản nháp nghiên cứu, chưa chốt. Tài liệu này ghi những gì đã học được từ các bài báo và hệ thống liên quan tới phần lõi của Masterly. Vấn đề và mục tiêu (M1–M6) ở tài liệu `01-van-de-va-muc-tieu.md`.
+Cập nhật 17/12/2026. Tài liệu này ghi những gì đã học được từ các bài báo và hệ thống liên quan tới phần lõi của Masterly. Vấn đề và mục tiêu (M1–M6) ở tài liệu `01-van-de-va-muc-tieu.md`.
 
 ## Cách đọc
 
@@ -20,6 +20,87 @@ Mức đã đọc ghi ở đầu mỗi nguồn:
 - **Kiến thức chung:** nội dung đã biết, chưa đọc lại bản gốc.
 
 Các giai đoạn của vòng học dùng trong tài liệu: lập lộ trình, hỏi và chấm, học từng phần, nắm vững và ôn, đánh giá.
+
+## 0. Các bài chính của thiết kế
+
+Cách dùng trong Masterly ở tài liệu `04-khung-loi.md`.
+
+### 0.1. Bayesian Knowledge Tracing (BKT)
+
+Mức đã đọc: phần mô hình (Corbett và Anderson, 1995, trang 256–261).
+
+**Bài toán.** Theo dõi người học đã nắm từng quy tắc trong hệ dạy lập trình Lisp tới đâu.
+
+**Cách làm.** Người học đọc phần chữ, rồi làm bài tới khi mọi quy tắc của mục đạt ngưỡng 0,95. Mỗi quy tắc ở một trong hai trạng thái: đã nắm hoặc chưa. Bốn tham số: khả năng đã nắm từ đầu, khả năng học được sau mỗi lần làm, đoán trúng, lỡ tay. Sau mỗi câu: `p(Ln) = p(Ln−1 | kết quả) + (1 − p(Ln−1 | kết quả)) · p(T)`.
+
+**Giới hạn.** Mô hình ghi rõ không có quên. Danh sách quy tắc do chuyên gia soạn, tham số ước lượng từ dữ liệu cho từng quy tắc, kết quả chỉ là đúng hoặc sai.
+
+**Gợi ý cho Masterly (M5).** Lấy vòng học và công thức làm lõi. Tham số dùng giá trị mặc định lúc đầu.
+
+### 0.2. InstructKG
+
+Mức đã đọc: toàn văn kèm phụ lục (AlRabah và cộng sự, 2026, bản v2).
+
+**Bài toán.** Từ slide, bài giảng, chương sách của một môn, dựng đồ thị khái niệm gồm hai quan hệ: cần biết trước (`depends_on`) và là một phần của (`part_of`).
+
+**Cách làm.**
+
+- Xếp tài liệu theo thứ tự dạy, cắt đoạn. LLM lấy khái niệm (1–5 từ, không lấy công thức, mã, số) ở từng đoạn.
+- LLM xếp vai trò của khái niệm trong đoạn: định nghĩa, ví dụ, coi như đã biết, hoặc không thuộc loại nào; kèm câu trích nguyên văn.
+- Cặp cần xét lấy từ hai nguồn: cùng đoạn, hoặc cùng cụm đoạn gần nghĩa (embedding, UMAP, HDBSCAN). LLM xét từng cặp với đoạn căn cứ, vai trò, thứ tự xuất hiện.
+
+**Bằng chứng.** Năm môn thật.
+
+- Người chấm thấy 65–98% khái niệm và 58–85% quan hệ đúng, tùy môn.
+- Trên bộ dữ liệu có nhãn sẵn: F1 0,35 và 0,29; phương pháp có huấn luyện đạt 0,59–0,73.
+- Gom cụm cho khoảng nửa số cặp và gấp đôi số quan hệ đúng (466 so với 236, môn Finance). Vai trò và thứ tự gần như không làm từng quan hệ đúng hơn (chênh 0,004).
+- Quan hệ sai: 49% nghe hợp lý nhưng đoạn căn cứ không nói, 28% ngược chiều, 22% nhầm loại. Chỉ giữ quan hệ có nhiều đoạn căn cứ thì cũng không đúng hơn.
+- Một môn mất khoảng 55 phút, trong đó xét 3.373 cặp mất 48 phút.
+
+**Giới hạn.** Không lập lộ trình, không đo người học. Ít người chấm, có môn chỉ một người.
+
+**Gợi ý cho Masterly (M1).** Lấy khái niệm theo từng mục kèm câu trích; tìm cặp ở cả đoạn gần nghĩa; quan hệ chỉ coi là gợi ý.
+
+### 0.3. CoLearn
+
+Mức đã đọc: toàn văn kèm phụ lục (He và cộng sự, 2026, tiền ấn phẩm; bài trình diễn hệ thống).
+
+**Bài toán.** Gia sư LLM nhớ được mức nắm và hiểu sai của từng người qua nhiều buổi.
+
+**Cách làm.** Một vòng lặp: người học trả lời, LLM chấm, cập nhật hồ sơ, soạn câu tiếp theo nhắm vào chỗ yếu nhất.
+
+- LLM chấm câu tự viết ra mức chứng tỏ `o` và độ tin `w`, đều từ 0 đến 1. BKT mềm: trộn kết quả của trường hợp đúng và sai theo `o`, kéo về giá trị cũ theo `w`, rồi cộng phần học được nhân với `o`. Nhờ vậy câu sai rõ ràng không làm mức nắm tăng.
+- Hiểu sai được rút ra từ câu trả lời, kèm câu trích, lưu lại và gộp trùng.
+- Trắc nghiệm: mỗi đáp án nhiễu gắn một hiểu sai, chấm bằng chương trình, không gọi LLM.
+
+**Bằng chứng.**
+
+- 18 người chọn giữa hai câu hỏi giấu nguồn: câu soạn theo hồ sơ được chọn 68–69%.
+- Với 6 người học giả, mức nắm ước lượng lệch so với mức thật 0,12; chọn chủ đề ngẫu nhiên là 0,16.
+- Điểm LLM chấm khớp với mức thật: r = 0,68 tính chung, nhưng trong nhóm yếu chỉ khoảng 0,15.
+
+**Giới hạn.** Tác giả nói rõ không khẳng định người học tiến bộ. Tham số BKT là giá trị chung, không ước lượng. Chấm kém nhất ở đúng nhóm cần nhất.
+
+**Gợi ý cho Masterly (M4, M5).** Cách đưa câu tự viết vào BKT, đáp án nhiễu gắn hiểu sai, câu sau nhắm vào hiểu sai. Không để điểm LLM một mình quyết định nắm vững.
+
+### 0.4. FSRS
+
+Mức đã đọc: tài liệu thuật toán của dự án (bản 4 đến 7). Bài gốc KDD 2022 chưa đọc.
+
+**Cách làm.** Mỗi mục nhớ có độ bền S (số ngày để khả năng nhớ còn 90%), độ khó D (1–10) và khả năng nhớ R giảm theo hàm lũy thừa. Mỗi lần ôn chấm một trong bốn mức: quên, khó, tốt, dễ; S và D cập nhật theo mức đó và R lúc ôn. Bản 6 có 21 tham số, bản 7 có 34 và tính được cả trong ngày.
+
+**Giới hạn.** Làm cho thẻ nhớ giống nhau giữa các lần ôn. Đánh giá công khai đo việc đoán đúng khả năng nhớ, không đo học tốt hơn.
+
+**Gợi ý cho Masterly (M5).** Dùng bản 6, tham số mặc định, mỗi khái niệm là một mục nhớ, mỗi lần hỏi câu mới.
+
+### 0.5. Các bài ảnh hưởng tới quyết định
+
+| Bài | Mức đã đọc | Cho biết |
+|---|---|---|
+| NUMI (Oreopoulos và cộng sự, 2026) | Mở đầu, thiết kế, kết luận | Hơn 6.000 học sinh, chia ngẫu nhiên. Bắt đúng ba câu liền làm tăng số người đạt chuỗi, nhưng tự nó không làm tăng điểm sau một tuần. Kết hợp AI giúp lúc sai thì có dấu hiệu tốt hơn. Tác giả gợi ý, chưa thử: kiểm nhớ lại sau một thời gian trước khi công nhận nắm vững |
+| Chung và cộng sự (2026) | Cách làm, kết quả chính | 770 học sinh, 5 tháng, chia ngẫu nhiên. Thứ tự chương cố định, chỉ chọn độ khó bài luyện theo người học: điểm thi không có AI tăng 0,15 độ lệch chuẩn, người mới học được lợi nhất. Cần 40 bài mỗi chương có người duyệt và dữ liệu thử trước. Với lập trình, chấm đúng sai lần nộp đầu không dùng được cho BKT |
+| Goh (2026) | Toàn văn | Từ tài liệu dựng đồ thị kỹ năng, câu hỏi, rồi xếp chỗ bắt đầu cho người học. Trong 50 quan hệ do LLM sinh, người duyệt giữ nguyên 23, sửa 11, bỏ 16; 35 trên 40 câu hỏi giữ nguyên. Cần giảng viên duyệt, chỉ mô phỏng |
+| Kong và cộng sự (2026), khảo sát | Đọc qua bản tóm lược, đối chiếu vài ý với bản gốc | Hệ gia sư dùng LLM vẫn theo bốn khối: kiến thức môn học, người học, cách dạy, giao diện. Lập lộ trình chỉ được nhắc rất ít; không bàn ôn giãn cách hay tài liệu của người học |
 
 ## 1. Hệ thống gia sư dùng LLM
 
@@ -194,27 +275,6 @@ Mức đã đọc: mục chính (Wang và cộng sự, WWW Companion 2025).
 - Cách đo phần suy kỹ năng bằng recall và precision so với tham chiếu: dùng được để đo độ phủ của dàn ý so với đề cương thật (M1, đánh giá).
 - Dẫn chứng rằng cách đánh giá lộ trình hiện có còn yếu: đây là khoảng trống Masterly có thể lấp (M1).
 
-### 1.5. TutorLLM
-
-Mức đã đọc: mục chính (Li và cộng sự, RecSys 2024).
-
-**Bài toán.** Chatbot LLM chung chung, không biết trình độ người học và nội dung môn học.
-
-**Cách làm.**
-
-- Một mô hình theo dõi kiến thức (MLFBK, dựa trên BERT) ước lượng trạng thái người học.
-- Tài liệu môn học được thu thập và tìm theo kiểu RAG.
-- LLM trả lời dựa trên cả hai, và gợi ý tài liệu, bài tập.
-
-**Bằng chứng.**
-
-- 30 sinh viên năm nhất học đại số tuyến tính, chia ba nhóm, học trong hai tuần.
-- Mức hài lòng cao hơn 10%, điểm bài kiểm tra cao hơn 5%, nhưng **không có ý nghĩa thống kê**. Tác giả tự nêu điều này.
-
-**Giới hạn.** Mẫu nhỏ, thời gian ngắn. LLM vẫn tự quyết dạy gì; mô hình người học chỉ được đưa vào làm ngữ cảnh.
-
-**Gợi ý cho Masterly.** Hướng kết hợp mô hình người học riêng với tài liệu môn học là đúng (M2, M5). Nhưng chỉ đưa thêm ngữ cảnh mà không có bộ máy quyết định thì chưa đủ để thấy khác biệt rõ.
-
 ## 2. Bằng chứng về tác dụng và giới hạn của LLM trong dạy học
 
 ### 2.1. LLM thả tự do làm hại việc học
@@ -287,9 +347,7 @@ Mức đã đọc của cả mục: kiến thức chung, chưa đọc lại bả
 | Nguồn | Ý chính | Masterly dùng ở đâu |
 |---|---|---|
 | Học đến nắm vững (Bloom, 1968, 1984) | Chia nội dung thành đơn vị nhỏ; chỉ sang đơn vị sau khi đã nắm vững đơn vị trước; có kiểm tra để phát hiện chỗ hổng và dạy bổ sung. Giữ mức nắm vững cố định, để thời gian học thay đổi theo từng người | Cổng nắm vững cho từng phần (M5); phạm vi lộ trình theo mục tiêu, không cắt kiến thức cho vừa thời gian người học có (M1) |
-| Theo dõi kiến thức Bayes, BKT (Corbett và Anderson, 1995) | Mỗi kỹ năng có xác suất đã nắm, cập nhật sau mỗi lần trả lời theo bốn tham số: ban đầu, học được, trượt tay, đoán trúng | Mô hình người học cho từng phần (M5) |
 | Theo dõi kiến thức bằng học sâu, DKT (Piech và cộng sự, 2015) | Mạng nơ-ron học trạng thái người học từ chuỗi câu trả lời; cần nhiều dữ liệu | Không dùng được vì Masterly không có dữ liệu để huấn luyện; chỉ để so sánh |
-| Lặp lại ngắt quãng, FSRS (Ye và cộng sự; dự án Open Spaced Repetition) | Ba đại lượng: độ khó, độ ổn định, khả năng nhớ lại theo thời gian. Lịch ôn đặt theo mức nhớ mong muốn. Có bộ dữ liệu và bảng so sánh công khai | Lịch ôn và xử lý khi ôn mà quên (M5) |
 | Dựng ngược từ cách kiểm (Wiggins và McTighe, 2005) | Xác định kết quả mong muốn trước, rồi cách kiểm, cuối cùng mới tới cách dạy | Mỗi phần phải có câu kiểm ngay khi dựng dàn ý (M1, M4) |
 | Khung ICAP (Chi và Wylie, 2014) | Bốn mức tham gia: bị động, chủ động, xây dựng, tương tác. Mức càng sâu thì học càng tốt | Bảo người học tự giải thích; đo mức tham gia (M3, M6) |
 
@@ -359,7 +417,7 @@ Mức đã đọc: tóm tắt; riêng Capture-Calibrate-Coach đã đọc phần
   - ESCO-PrereqSkill: 3.196 kỹ năng, thử 13 LLM.
   - LectureBankCD: khái niệm thuộc xử lý ngôn ngữ tự nhiên, thị giác máy tính, sinh học.
 - So với chuyên gia, trích từ tài liệu môn học bằng LLM đạt F1 khoảng 75 với khái niệm và 70–76 với quan hệ tiên quyết (Capture-Calibrate-Coach).
-- LLM chấm khái niệm, quan hệ và dàn ý đều lệch người chấm đáng kể (InstructKG, Instructional Agents, mục 4.5).
+- LLM chấm khái niệm, quan hệ và dàn ý đều lệch người chấm đáng kể (InstructKG, mục 0.2).
 
 **Gợi ý cho Masterly (M1, lập lộ trình, đánh giá).**
 
@@ -369,23 +427,6 @@ Mức đã đọc: tóm tắt; riêng Capture-Calibrate-Coach đã đọc phần
 ### 4.5. Lấy khái niệm và lập lộ trình từ tài liệu
 
 Chưa bài nào dưới đây chứng minh rằng lộ trình lập từ tài liệu riêng giúp người học học tốt hơn. Các bài đo khái niệm, quan hệ, độ phủ hoặc cảm nhận.
-
-#### InstructKG
-
-Mức đã đọc: toàn văn (AlRabah và cộng sự, 2026).
-
-**Bài toán.** Từ slide, bài giảng của một môn, dựng bản đồ khái niệm: cái nào cần học trước, cái nào là một phần của cái nào.
-
-**Cách làm.** Cắt tài liệu theo thứ tự buổi dạy. LLM lấy khái niệm ở từng đoạn và xếp vai trò (được định nghĩa, làm ví dụ, coi như đã biết). Gom các đoạn gần nghĩa để tìm thêm cặp khái niệm liên quan, rồi LLM xét từng cặp, kèm đoạn làm căn cứ.
-
-**Bằng chứng.** Năm môn học thật, người chấm là giảng viên hoặc người có chuyên môn:
-- 65–98% khái niệm đúng, 58–85% quan hệ đúng, tùy môn.
-- So với một bộ dữ liệu có nhãn sẵn, F1 của quan hệ chỉ 0,29 và 0,35; phương pháp có huấn luyện đạt 0,59–0,73.
-- Trong các quan hệ sai: 49% nghe hợp lý nhưng tài liệu không nói, 28% ngược chiều.
-
-**Giới hạn.** Xét từng cặp rất chậm: một môn 3.373 cặp, gần 55 phút. Không lập lộ trình, không đo người học.
-
-**Gợi ý cho Masterly (M1, lập lộ trình).** Lấy khái niệm theo từng phần tài liệu, kèm căn cứ. Không xét từng cặp; quan hệ tiên quyết do LLM nêu chỉ coi là gợi ý.
 
 #### PersonaPath
 
@@ -440,22 +481,68 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 
 | Bài | Mức đã đọc | Ý liên quan |
 |---|---|---|
-| RPKT (Tang và cộng sự, 2025) | Toàn văn | Từ khái niệm đích lần ngược kiến thức cần có, hỏi người học "biết" hay "không biết". Mới trình diễn, chưa đánh giá. Masterly không dùng: LLM đoán kiến thức nền thì không thể đủ |
-| GraphMASAL (Zeng và cộng sự, 2025) | Toàn văn | Thuật toán tìm đường học trên đồ thị tiên quyết. Lộ trình chuẩn để so là kết quả của chính thuật toán đó nên bằng chứng yếu. Masterly không dùng: thứ tự lấy theo tài liệu |
 | Wang và cộng sự (CIKM 2016) | Phương pháp và kết quả chính | Cách sách giáo khoa sắp xếp giúp đoán khái niệm nào cần học trước |
-| Han và cộng sự (2026) | Thí nghiệm và kết luận | Khi đã đúng tiên quyết, xếp thứ tự tối ưu hơn chỉ lợi dưới 0,2%, tính theo mô hình, trên một môn |
 | STORM (Shao và cộng sự, NAACL 2024) | Phần dựng dàn ý | Dựng dàn ý bài bách khoa từ web: nháp, hỏi và tìm thêm rồi sửa thì phủ mục lục tốt nhất. Đưa thẳng kết quả tìm vào làm model yếu dựng kém đi |
-| PlanGlow (Chun và cộng sự, 2025) | Thân bài | LLM lập kế hoạch học, 24 người thử. Chỉ 2 người sửa kế hoạch trực tiếp, nên không trông vào người học để bắt lỗi |
-| Instructional Agents (Yao và cộng sự, EACL 2026) | Thân bài | LLM chấm tài liệu môn học dồn điểm vào một chỗ, không phân biệt được tốt xấu |
+
+### 4.6. Học thích ứng (đọc thêm)
+
+Hai bài cùng hướng với phần lõi: theo dõi mức nắm từng khái niệm rồi chọn bước tiếp theo. Thiết kế hiện tại chưa dùng hai bài này.
+
+#### AI-PAL
+
+Mức đã đọc: mục chính (Ayasrah và Alasem, 2026).
+
+**Bài toán.** Gia sư LLM thường không nhớ người học đã nắm gì, và dễ đưa luôn đáp án. Bài nhắm tới môn Tin học ở trường trung học.
+
+**Cách làm.**
+
+- Mức nắm tính bằng BKT, đạt khi từ 0,95. Kiến thức nền chỉ cần từ 0,80 là được giao bài mới, để người học chậm không bị đứng lại.
+- Chọn bài bằng công thức có trọng số: chỗ còn yếu, độ khó vừa sức (khả năng làm đúng khoảng 70%), hiểu sai đang có, mục tiêu hiện tại; trừ điểm nếu lặp lại. Khái niệm đã học được đưa lại để ôn.
+- Gợi ý năm mức: câu hỏi gợi mở, nhắc khái niệm, chỉ đúng chỗ, ví dụ tương tự, lời giải. Mức nắm càng thấp thì bắt đầu ở mức càng cụ thể. Phải làm lại bài mới được gợi ý tiếp; muốn xem lời giải phải thử ít nhất hai lần và tự viết giải thích.
+- Gợi ý do LLM viết phải qua bốn phép kiểm: lộ lời giải, an toàn, có căn cứ trong tài liệu, dễ đọc.
+
+**Bằng chứng.** Sáu thí nghiệm mô phỏng, một thí nghiệm với 170 gợi ý thật do LLM viết.
+
+- Người học giả theo BKT: nắm 92% khái niệm, thứ tự cố định được 79%. Với hai kiểu người học giả khác, lợi thế nhỏ, mất hoặc đảo ngược. Tiếp tục ôn sau khi đạt thì tránh được phần lớn chỗ thua này.
+- Tham số BKT mặc định tốt ngang tham số ước lượng, nhưng chỉ khi người học giả theo BKT.
+- Đưa tài liệu vào lời nhắc làm gợi ý lộ lời giải nhiều hơn: 33% so với 9%. Bốn phép kiểm chỉ bắt được 40% gợi ý không đạt.
+
+**Giới hạn.** Chưa thử với người học thật. Gợi ý do chính model đã viết ra chúng chấm. Không mô phỏng hiểu sai. Không nói tới tài liệu người học tự tải lên.
+
+**Gợi ý cho Masterly (học từng phần, xem xét sau).** Gợi ý tăng dần và phải thử lại; kiểm gợi ý có lộ đáp án không, vì gia sư cũng dựa vào tài liệu; luật để coi một hiểu sai là đã hết.
+
+#### TEKS
+
+Mức đã đọc: mục chính, chưa đọc phụ lục (Li và cộng sự, 2026). TEKS là viết tắt của Triadic Educational Knowledge Space.
+
+**Bài toán.** Chọn khái niệm học tiếp theo sao cho hướng tới mục tiêu, khi không biết chắc người học đã nắm gì.
+
+**Cách làm.**
+
+- Có sẵn đồ thị cần biết trước và khái niệm mục tiêu. Chỉ xét mục tiêu và các khái niệm nền của nó.
+- Giữ xác suất cho từng tổ hợp khái niệm người học có thể đã nắm, chỉ tính các tổ hợp hợp với đồ thị; cập nhật sau mỗi câu trả lời, có tính làm sai do sơ suất và đúng do đoán.
+- Mỗi bước chọn khái niệm có khả năng học được ngay cao nhất, nhân thêm hệ số theo độ gần mục tiêu. Nền chưa vững thì điểm của mục tiêu tự giảm, hệ thống quay về dạy nền.
+
+**Bằng chứng.** Chỉ mô phỏng: 200 người học giả, 90 bước, lặp 30 lần, đồ thị 6–8 khái niệm. Tỉ lệ nắm được khái niệm mục tiêu (lịch cố định là lịch chia sẵn, không xét mức nắm):
+
+| Đồ thị | TEKS | Chọn theo chỗ yếu | Lịch cố định |
+|---|---|---|---|
+| Nhiều nhánh, đối xứng | 0,63 | 0,55 | 0,28 |
+| Nhiều nhánh, không đối xứng | 0,49 | 0,42 | 0,16 |
+| Một đường thẳng | 0,41 | 0,40 | 0,13 |
+
+**Giới hạn.** Người học giả dùng đúng mô hình của hệ thống nên kết quả thuận lợi sẵn. Không tính việc quên. Số tổ hợp có thể tăng theo hàm mũ khi có nhiều khái niệm. Đồ thị cho sẵn, không dựng từ tài liệu.
+
+**Gợi ý cho Masterly (lập lộ trình, xem xét sau).** Từ mục tiêu lần ngược ra phần nền còn thiếu để nhắc người học; xem kiến thức nền trước khi vào khái niệm mới. Cả hai cần quan hệ đủ đúng.
 
 ## 5. Bảng chéo: giai đoạn và nguồn
 
 | Giai đoạn | Nguồn có cơ sở | Mức cơ sở |
 |---|---|---|
-| Lập lộ trình | InstructKG, Curriculum Brain, Graphusion, PersonaPath (4.5); GenMentor; bộ dữ liệu tiên quyết (4.4) | **Vừa cho từng bước** (lấy khái niệm, gộp, đối chiếu). **Yếu cho cả quá trình:** chưa có hệ thống nào dựng lộ trình từ tài liệu riêng và chứng minh bằng kết quả học |
-| Hỏi và chấm | Khan (đáp án có trước, tác tử toán, giải trước bằng mô hình suy luận); chấm bằng LLM (4.1); sinh câu hỏi (4.2) | **Vừa.** Có nhiều nghiên cứu, kết quả dao động; chưa có cách làm chung cho câu sinh từ tài liệu riêng |
+| Lập lộ trình | InstructKG (0.2); Curriculum Brain, Graphusion, PersonaPath (4.5); GenMentor; bộ dữ liệu tiên quyết (4.4) | **Vừa cho từng bước** (lấy khái niệm, gộp, đối chiếu). **Yếu cho cả quá trình:** chưa có hệ thống nào dựng lộ trình từ tài liệu riêng và chứng minh bằng kết quả học |
+| Hỏi và chấm | CoLearn (0.3); Khan (đáp án có trước, tác tử toán, giải trước bằng mô hình suy luận); chấm bằng LLM (4.1); sinh câu hỏi (4.2) | **Vừa.** Có nhiều nghiên cứu, kết quả dao động; chưa có cách làm chung cho câu sinh từ tài liệu riêng |
 | Học từng phần | ES-LLMs; Khan (ngữ cảnh người học); Bastani; ICAP | **Khá.** Mẫu kiến trúc rõ, nhưng mới thử trong một bài, một buổi |
-| Nắm vững và ôn | Khan (mức nắm vững theo luật); BKT; Hooshyar; FSRS; học đến nắm vững | **Khá.** Nền tảng lâu đời; thiếu tham số cho người học mới |
+| Nắm vững và ôn | BKT (0.1); CoLearn (0.3); FSRS (0.4); Khan (mức nắm vững theo luật); Hooshyar; học đến nắm vững | **Khá.** Nền tảng lâu đời; thiếu tham số cho người học mới; chưa có bằng chứng FSRS hơn lịch cố định khi ôn ít lần |
 | Đánh giá | Khan (chỉ số, bộ chấm có hiệu chỉnh); ES-LLMs (mô phỏng); Scarlatos; nghiên cứu Khanmigo độc lập | **Vừa.** Biết cần đo gì; mô phỏng còn yếu |
 
 ## 6. Rút ra chung
@@ -465,7 +552,7 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 3. **Mức nắm vững phải tính bằng một mô hình riêng, không để LLM ước lượng** (Hooshyar, BKT).
 4. **Mọi bộ chấm bằng LLM phải được đo độ khớp với người chấm và công bố** (Khan, mục 4.1, 4.5). Độ khớp dao động mạnh giữa các model. Có đáp án mẫu giúp nhiều hơn là đổi model mạnh hơn.
 5. **Chỉ số đáng tin là kết quả tự làm, không có trợ giúp, tốt nhất là đo sau một thời gian** (Khan, Bastani, nghiên cứu Khanmigo độc lập).
-6. **Cách đánh giá lộ trình hiện có còn yếu** (GenMentor dùng LLM chấm và bảng hỏi, GraphMASAL so với chính mình). Lập lộ trình từ tài liệu riêng của người học là chỗ ít cơ sở nhất, và cũng là chỗ Masterly có thể đóng góp.
+6. **Cách đánh giá lộ trình hiện có còn yếu** (GenMentor dùng LLM chấm và bảng hỏi). Lập lộ trình từ tài liệu riêng của người học là chỗ ít cơ sở nhất, và cũng là chỗ Masterly có thể đóng góp.
 7. **Học sinh giả do LLM đóng chỉ bằng prompt thì kém** (Scarlatos). Kết quả mô phỏng chỉ là bằng chứng mức đầu, phải nói rõ giới hạn (ES-LLMs cũng tự nhận như vậy).
 
 ## 7. Còn thiếu, cần tra tiếp
@@ -474,11 +561,22 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 - Gia sư AI **nhiều buổi**, có lộ trình dài, đo khả năng giữ kiến thức: chưa tìm được hệ thống nào có kết quả.
 - Đo độ trung thành của gia sư dạy từ tài liệu môn học: chưa tìm thấy.
 - Các bài ở mục 2 và mục 4.1–4.4 phần lớn mới đọc tóm tắt; cần đọc toàn văn trước khi trích số liệu vào báo cáo.
-- Bản gốc các nguồn ở mục 3 (Bloom, Corbett và Anderson, FSRS, Wiggins và McTighe, ICAP): cần đọc lại để trích đúng.
+- Bản gốc các nguồn ở mục 3 (Bloom, Wiggins và McTighe, ICAP): cần đọc lại để trích đúng.
 - Kiểm xem đã có ai làm đúng hướng "tài liệu của người học thay cho nội dung chuẩn, bộ máy quyết, đo bằng khả năng giữ kiến thức" chưa, trước khi coi đó là đóng góp.
 - Lấy khái niệm từ tài liệu **tiếng Việt**: chưa tìm được nghiên cứu nào.
 
 ## Tài liệu tham khảo
+
+**Các bài chính (mục 0)**
+
+- Corbett, A. T., Anderson, J. R. (1995). Knowledge tracing: Modeling the acquisition of procedural knowledge. *User Modeling and User-Adapted Interaction* 4, 253–278. https://doi.org/10.1007/BF01099821
+- AlRabah, A. và cộng sự (2026). Instructor-Aligned Knowledge Graphs for Personalized Learning (InstructKG). https://arxiv.org/abs/2602.17111
+- He, K. và cộng sự (2026). CoLearn: An Agentic Tutor that Learns its Learner in a Human–AI Co-Learning Loop. https://arxiv.org/abs/2609.21154
+- Open Spaced Repetition. The Algorithm (FSRS). https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm
+- Oreopoulos, P. và cộng sự (2026). Making AI Tutoring Productive: Evidence from a Mastery-Based Math Practice Experiment. EdWorkingPaper 26-1552. https://doi.org/10.26300/01qv-6c22
+- Chung, A. T.-H. và cộng sự (2026). Effective Personalized AI Tutors via LLM-Guided Reinforcement Learning. https://arxiv.org/abs/2608.16907
+- Goh, C. A. D. (2026). Finding Your Mastery Frontier: Prerequisite Graphs for Shorter Cold-Start Placement on Generated Course Ontologies. https://arxiv.org/abs/2612.15994
+- Kong, L. và cộng sự (2026). LLM-Based Intelligent Tutoring Systems: A Survey. *IJCAI 2026*. https://www.ijcai.org/proceedings/2026/875
 
 **Hệ thống gia sư**
 
@@ -490,7 +588,6 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 - Oreopoulos, P. và Low (2026). One Click Away: AI Tutoring with Khanmigo in a Two-Year School Experiment. NBER w35620. https://www.nber.org/papers/w35620
 - Kadir, N. (2026). From Untamed Black Box to Interpretable Pedagogical Orchestration: The Ensemble of Specialized LLMs Architecture for Adaptive Tutoring. *AIED 2026*. https://arxiv.org/abs/2603.23990 ; mã nguồn: https://github.com/nizamkadirteach/aied2026-es-llms
 - Wang, T. và cộng sự (2025). LLM-powered Multi-agent Framework for Goal-oriented Learning in Intelligent Tutoring System. *WWW Companion 2025*. https://arxiv.org/abs/2501.15749
-- Li, Z. và cộng sự (2024). TutorLLM: Customizing Learning Recommendations with Knowledge Tracing and Retrieval-Augmented Generation. *RecSys 2024*. https://arxiv.org/abs/2502.15709
 
 **Tác dụng và giới hạn của LLM**
 
@@ -502,7 +599,6 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 
 - Bloom, B. S. (1968). Learning for Mastery. *Evaluation Comment* 1(2).
 - Bloom, B. S. (1984). The 2 Sigma Problem. *Educational Researcher* 13(6).
-- Corbett, A. T., Anderson, J. R. (1995). Knowledge tracing: Modeling the acquisition of procedural knowledge. *User Modeling and User-Adapted Interaction* 4.
 - Piech, C. và cộng sự (2015). Deep Knowledge Tracing. *NeurIPS 2015*.
 - Ye, J. và cộng sự (2022). A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling. *KDD 2022*. Chưa kiểm lại tên bài.
 - Open Spaced Repetition. Benchmark of Spaced Repetition Algorithms. https://expertium.github.io/Benchmark.html
@@ -525,15 +621,14 @@ Mức đã đọc: gần toàn văn (Tamboli và cộng sự, 2026).
 
 **Lấy khái niệm và lập lộ trình (mục 4.4, 4.5)**
 
-- AlRabah, A. và cộng sự (2026). Instructor-Aligned Knowledge Graphs for Personalized Learning (InstructKG). https://arxiv.org/abs/2602.17111
 - Liu, Y. và cộng sự (2026). PersonaPath: Towards Knowledge-Centric Personalized Learning Path Planning. *AACL 2026*. https://arxiv.org/abs/2609.18861
 - Yang, R. và cộng sự (2024). Graphusion: Leveraging Large Language Models for Scientific Knowledge Graph Fusion and Construction in NLP Education. https://arxiv.org/abs/2407.10794
 - Tamboli, S. và cộng sự (2026). Curriculum Brain: Constructing Curriculum Knowledge Graphs as a Substrate for Cognitive Diagnosis. https://arxiv.org/abs/2610.05860
 - Li, G. và cộng sự (2026). Capture-Calibrate-Coach: A Graph-Based Framework for Knowledge Monitoring Estimation and Adaptive Feedback. *AIED 2026*. https://arxiv.org/abs/2605.25419
-- Tang, J. và cộng sự (2025). RPKT: Learning What You Don't Know. https://arxiv.org/abs/2508.11892
-- Zeng, B. và cộng sự (2025). GraphMASAL: A Graph-based Multi-Agent System for Adaptive Learning. *AAMAS 2026*. https://arxiv.org/abs/2511.11035
 - Wang, S. và cộng sự (2016). Using Prerequisites to Extract Concept Maps from Textbooks. *CIKM 2016*. https://clgiles.ist.psu.edu/pubs/CIKM2016-textbooks.pdf
-- Han, Z. và cộng sự (2026). Stochasticity Is Not the Hard Part: Reduction and Complexity in Instructional Sequencing over Prerequisite DAGs. https://arxiv.org/abs/2608.05455
 - Shao, Y. và cộng sự (2024). Assisting in Writing Wikipedia-like Articles From Scratch with Large Language Models (STORM). *NAACL 2024*. https://arxiv.org/abs/2402.14207
-- Chun, J. và cộng sự (2025). PlanGlow: Personalized Study Planning with an Explainable and Controllable LLM-Driven System. https://arxiv.org/abs/2504.12452
-- Yao, H. và cộng sự (2026). Instructional Agents: Reducing Teaching Faculty Workload through Multi-Agent Instructional Design. *EACL 2026*. https://aclanthology.org/2026.eacl-long.191/
+
+**Học thích ứng (mục 4.6)**
+
+- Ayasrah, K., Alasem, R. (2026). AI-PAL: A Knowledge-Tracing-Driven Adaptive Learning Framework with Guardrailed Generative Feedback—Design and Simulation-Based Evaluation. *Applied Sciences* 16(23), 11954. https://doi.org/10.3390/app162311954
+- Li, B., Guo, H., Hao, J., Jiang, X., Niu, H. (2026). A Knowledge–Scenario–Learner Framework for Target-Oriented Adaptive Sequencing: A Simulation-Based Proof-of-Concept Study. *Education Sciences* 16(8), 1344. https://doi.org/10.3390/educsci16081344

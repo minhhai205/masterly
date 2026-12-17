@@ -1,6 +1,6 @@
 # Phần lõi của Masterly: vấn đề và mục tiêu
 
-Bản nháp nghiên cứu, chưa chốt. Tài liệu này chỉ xác định vấn đề cần giải và mục tiêu cần đạt. Giải pháp viết ở tài liệu sau.
+Cập nhật 17/12/2026. Tài liệu này chỉ xác định vấn đề cần giải và mục tiêu cần đạt. Cách làm ở tài liệu `04-khung-loi.md`.
 
 ## 1. Phạm vi
 
@@ -26,11 +26,11 @@ Giảng hay chưa đủ. Phải có thứ giữ cho người học tự làm và
 - Khan cải thiện được khi gắn gia sư vào bài tập, cho gia sư biết đáp án, lịch sử làm bài và các kỹ năng tiên quyết còn hổng (Udeshi và cộng sự, AIED 2026).
 - ES-LLMs (Kadir, AIED 2026) tách việc quyết định hành động sư phạm (bằng luật và BKT) khỏi việc viết câu (bằng LLM). Nhưng hệ này cũng dựa trên ngân hàng bài có sẵn đáp án và gợi ý, chỉ làm trong một bài và một buổi, và chỉ thử bằng học sinh giả.
 
-**Khoảng trống.** Người tự học và sinh viên thường có mục tiêu riêng và tài liệu riêng: giáo trình, slide môn học, tài liệu công việc, tài liệu tiếng Việt. Ở đó không có lộ trình soạn sẵn, không có ngân hàng câu hỏi, không có đáp án đã kiểm. Đây là chỗ Masterly đứng. Đây cũng là chỗ các hệ thống trên chưa giải.
+**Khoảng trống.** Người tự học và sinh viên thường có mục tiêu riêng và tài liệu riêng: giáo trình, slide môn học, tài liệu công việc, tài liệu tiếng Việt. Ở đó không có lộ trình soạn sẵn, không có ngân hàng câu hỏi, không có đáp án đã kiểm. Đây là chỗ Masterly đứng. Các hệ thống trên chưa giải chỗ này; một số sản phẩm và nghiên cứu khác đã lập kế hoạch học từ tài liệu riêng, nên đây không phải ý tưởng mới hoàn toàn.
 
 ## 3. Hiện trạng phần lõi
 
-Những điểm dưới đây quan sát từ cách hệ thống đang chạy.
+Những điểm dưới đây quan sát từ cách hệ thống đang chạy, trước khi có thiết kế mới.
 
 ### 3.1. Lộ trình
 
@@ -96,10 +96,10 @@ Mỗi mục tiêu đi kèm cách nhận biết đã đạt. Các con số cụ t
 |---|---|---|
 | M1 | Lộ trình phủ đúng mục tiêu và tài liệu, thứ tự tôn trọng tiên quyết, vừa trình độ của người học. Phạm vi theo mục tiêu: không bỏ kiến thức mục tiêu cần chỉ vì người học có ít thời gian. Dàn ý được kiểm trước khi người học duyệt; chỗ không vừa với người học được xử lý khi học. | Độ phủ và số phần thừa so với đề cương tham chiếu; số cặp sai thứ tự học trước; độ ổn định khi dựng lại |
 | M2 | Dạy trên tài liệu người học chọn: dạy đúng như tài liệu viết, không bịa thêm, không nói trái; dạy đủ phần tài liệu liên quan tới mục tiêu; dùng thuật ngữ, ký hiệu, ví dụ của tài liệu; câu hỏi kiểm tra và đáp án lấy từ tài liệu; người học thấy đoạn, trang để tự đọc lại. Không có tài liệu thì nói rõ đang dạy từ nguồn web hay từ kiến thức của model. | Tỉ lệ nhận định trong lời dạy được tài liệu hỗ trợ; tỉ lệ mục tài liệu liên quan đã được dạy; tỉ lệ câu hỏi kiểm tra có đáp án nằm trong tài liệu; tỉ lệ lượt dạy dẫn đoạn, trang. Phần chấm bằng LLM được đối chiếu với người chấm trên một mẫu |
-| M3 | Trình tự sư phạm do hệ thống giữ, theo luật nêu được. Mỗi quyết định có lý do ghi lại. | Tỉ lệ tuân thủ luật (không đưa đáp án trước khi người học thử, không qua cổng khi thiếu bằng chứng); mọi lượt có bản ghi quyết định |
+| M3 | Trình tự sư phạm do hệ thống giữ, theo luật nêu được. Mỗi quyết định có lý do ghi lại. | Tỉ lệ tuân thủ luật (không đưa đáp án trước khi người học trả lời, không cho qua khi thiếu bằng chứng); mọi lượt có bản ghi quyết định |
 | M4 | Câu hỏi đúng, trả lời được, kiểm đúng nội dung của phần. Chấm độc lập với gia sư đang dạy. | Tỉ lệ câu hỏi lỗi khi kiểm; độ khớp của bộ chấm với người chấm |
-| M5 | Nắm vững dựa trên bằng chứng tự làm qua nhiều lần, có kiểm lại sau một thời gian. Ôn đúng lúc để giữ được. | Tỉ lệ làm đúng câu kế tiếp khi tự làm; kết quả bài kiểm tra trễ không có trợ giúp |
-| M6 | Chứng minh được: có bộ đánh giá chạy lại được, có mốc so sánh, có thí nghiệm bỏ từng thành phần. | Kết quả so với gia sư LLM thuần và với phần lõi hiện tại; kết quả khi bỏ từng thành phần |
+| M5 | Nắm vững tính theo từng khái niệm, dựa trên bằng chứng tự làm qua nhiều lần, và chỉ công nhận sau khi kiểm lại ở một lần ôn sau. Ôn đúng lúc để giữ được. | Tỉ lệ làm đúng câu kế tiếp khi tự làm; kết quả bài kiểm tra trễ không có trợ giúp |
+| M6 | Chứng minh được: có bộ đánh giá chạy lại được, có mốc so sánh, có thí nghiệm bỏ từng thành phần. | Kết quả so với cách đơn giản (đếm đủ câu đúng, ôn theo mốc cố định) và với gia sư LLM thuần; kết quả khi bỏ từng thành phần |
 
 ## 6. Giả định tạm, cần chốt
 
