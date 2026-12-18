@@ -1,0 +1,323 @@
+\chapter{Thiết kế hệ thống}\label{ch:thiet-ke}
+
+Chương này trình bày kiến trúc tổng thể, cách xử lý tài liệu, ba quy trình của phần lõi và cơ sở dữ liệu. Một số ngưỡng và tham số trong chương do đề tài tự đặt, sẽ chỉnh lại sau khi thử trên dữ liệu thật.
+
+\section{Kiến trúc tổng thể}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{gon-6-kien-truc.png}
+  \caption{Kiến trúc hệ thống}\label{hinh:kien-truc}
+\end{figure}
+
+Hệ thống gồm các khối sau:
+
+\begin{itemize}
+  \item Web, viết bằng Next.js, là giao diện người dùng truy cập qua trình duyệt.
+  \item Máy chủ, viết bằng Python với FastAPI, xử lý toàn bộ nghiệp vụ. Các luật tính mức nắm vững, chọn bước tiếp theo và hẹn ôn nằm ở khối này.
+  \item Cơ sở dữ liệu PostgreSQL lưu toàn bộ dữ liệu; phần mở rộng pgvector lưu các vectơ embedding để tìm đoạn gần nghĩa ngay trong cùng cơ sở dữ liệu.
+  \item Kho tệp S3 lưu tệp gốc và ảnh.
+  \item Dịch vụ bên ngoài gồm LLM, embedding và tìm kiếm web. Mỗi nhóm tự cấu hình nhà cung cấp và khóa truy cập.
+\end{itemize}
+
+Web gọi máy chủ qua REST để đọc, ghi dữ liệu và qua WebSocket cho các lượt hỏi đáp với AI, nhờ đó câu trả lời hiện dần trong lúc được tạo.
+
+\section{Xử lý và tìm kiếm tài liệu}\label{muc:tai-lieu}
+
+\subsection{Xử lý tài liệu}
+
+Tài liệu tải lên được xử lý nền qua bốn bước:
+
+\begin{enumerate}
+  \item Đọc chữ và số trang từ PDF, Word, PowerPoint hoặc tệp văn bản. Hình và trang quét được LLM đọc thành chữ, để nội dung nằm trong ảnh cũng tìm được.
+  \item Chia tài liệu thành các mục theo đề mục; không có đề mục thì theo cụm trang liền nhau.
+  \item Cắt chữ trong mỗi mục thành các đoạn và tính embedding cho từng đoạn.
+  \item Tách khái niệm, trình bày ở mục~\ref{muc:lap-lo-trinh}.
+\end{enumerate}
+
+Mỗi đoạn dài tối đa 512 token và lặp lại khoảng 50 token cuối của đoạn trước, để một ý bị cắt đôi vẫn đọc được trọn vẹn ở một trong hai đoạn. Chữ được xếp theo đoạn văn; đoạn văn quá dài mới tách theo câu. Mỗi đoạn ghi trang đầu và trang cuối để dẫn nguồn.
+
+Mục và đoạn phục vụ hai việc khác nhau. Mục đủ dài để LLM đọc trọn một nội dung khi tách khái niệm; đoạn đủ ngắn để tìm đúng chỗ cần dùng.
+
+\subsection{Tìm đoạn liên quan}
+
+Khi trả lời câu hỏi dựa trên tài liệu, hệ thống tìm theo hai cách cùng lúc: theo nghĩa, bằng độ gần giữa các embedding, và theo từ khóa, bằng cách xếp hạng BM25. Hai cách bù cho nhau: tìm theo nghĩa bắt được câu hỏi diễn đạt khác tài liệu, tìm theo từ khóa bắt được tên riêng, ký hiệu và thuật ngữ.
+
+Điểm số của hai cách không cùng thang nên không cộng trực tiếp được. Hệ thống gộp theo thứ hạng bằng phương pháp Reciprocal Rank Fusion~\cite{rrf}. Điểm của đoạn $d$ là:
+
+\begin{equation}
+\mathrm{RRF}(d) = \sum_{r} \frac{1}{k + r(d)}, \qquad k = 60
+\end{equation}
+
+Trong đó tổng lấy trên các bảng xếp hạng có chứa $d$, $r(d)$ là thứ hạng của $d$ trong bảng $r$, và $k = 60$ là giá trị các tác giả dùng. Đoạn được cả hai cách tìm thấy sẽ lên đầu. Hệ thống lấy năm đoạn đầu gửi cho LLM.
+
+\section{Quy trình học theo lộ trình}
+
+Đây là phần lõi của hệ thống, gồm ba bước: lập lộ trình, học và kiểm tra nắm vững, ôn tập. Ba bước nối với nhau qua từng khái niệm: bước đầu cho biết cần học khái niệm nào và ở trang nào, bước hai xác định đã nắm vững chưa, bước ba giữ cho không quên.
+
+\subsection{Lập lộ trình}\label{muc:lap-lo-trinh}
+
+Đầu vào là mục tiêu, điều đã biết và tài liệu của người học. Đầu ra là lộ trình đã duyệt, trong đó mỗi khái niệm đều có nguồn. Quy trình gồm bốn giai đoạn như Hình~\ref{hinh:lap-lo-trinh}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{lap-lo-trinh.png}
+  \caption{Quy trình lập lộ trình}\label{hinh:lap-lo-trinh}
+\end{figure}
+
+\subsubsection{Tách khái niệm}
+
+Với mỗi mục của tài liệu, LLM trả về danh sách khái niệm, mỗi khái niệm gồm tên, vai trò và một câu chép nguyên văn:
+
+\begin{Verbatim}[fontsize=\footnotesize]
+[{"name": "Danh sách liên kết", "role": "definition",
+  "quote": "Danh sách liên kết là dãy các nút nối với nhau bằng con trỏ."},
+ {"name": "Con trỏ", "role": "assumption",
+  "quote": "Danh sách liên kết là dãy các nút nối với nhau bằng con trỏ."}]
+\end{Verbatim}
+
+Vai trò là một trong ba giá trị: definition khi mục này dạy khái niệm đó, example khi mục minh họa nó, assumption khi mục dùng nó như điều đã biết~\cite{instructkg}.
+
+Hệ thống tìm câu chép trong mục để lấy số trang. Không thấy thì LLM được sửa một lần, vẫn không thấy thì bỏ khái niệm đó. Bước này chặn được câu trích bịa, nhưng không bảo đảm khái niệm hay vai trò là đúng.
+
+Khi lập một lộ trình cụ thể, LLM so từng mục với mục tiêu. Mục hợp thì lấy mọi khái niệm được định nghĩa trong mục; mục lệch thì hỏi người học. Các khái niệm trùng nhau giữa nhiều mục hoặc nhiều tài liệu được gộp lại và giữ mọi nguồn.
+
+\subsubsection{Ghép cặp và xét quan hệ}
+
+Xét mọi cặp khái niệm thì quá nhiều. Hệ thống chỉ lấy những cặp có khả năng liên quan từ hai nguồn: hai khái niệm cùng xuất hiện trong một mục, và hai khái niệm ở hai mục có đoạn gần nghĩa theo embedding.
+
+LLM xét các cặp theo từng lô, được xem đoạn văn chứa hai khái niệm, vai trò và thứ tự xuất hiện của chúng. Với mỗi cặp, LLM trả lời khái niệm nào cần học trước hoặc không có quan hệ, kèm câu trích làm căn cứ. Kết quả là đồ thị kiến thức $G = (V, E)$ như ở mục~\ref{muc:do-thi}. Hệ thống kiểm câu trích, bỏ các quan hệ tạo thành vòng lặp và không dùng quan hệ trái với trình tự tài liệu.
+
+\subsubsection{Dựng và duyệt lộ trình}
+
+LLM gom các khái niệm thành từng phần, mỗi phần có tên và mục tiêu. Thứ tự các phần theo trình tự của tài liệu:
+
+\begin{bang}{|L{.36}|L{.64}|}
+\caption{Thứ tự của lộ trình theo loại nguồn}\label{bang:thu-tu}\\ \hline
+\tieudecot{Nguồn} & \tieudecot{Thứ tự} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Nguồn} & \tieudecot{Thứ tự} \\ \hline
+\endhead
+\hline
+\endlastfoot
+Một tài liệu có trình tự & Giữ thứ tự tài liệu \\ \hline
+Nhiều tài liệu trùng nội dung & Tài liệu đầy đủ nhất làm trục, phần mới chèn vào chỗ tương ứng \\ \hline
+Nhiều tài liệu nối tiếp & Nối theo nội dung \\ \hline
+Tài liệu không liên quan nhau & Mỗi tài liệu thành các phần riêng \\ \hline
+Không có trình tự & LLM đề xuất thứ tự kèm lý do, hiện rõ là do AI đề xuất \\
+\end{bang}
+
+Lộ trình không xếp theo đồ thị kiến thức vì quan hệ do LLM xét còn sai đáng kể, như đã nêu ở mục~\ref{muc:do-thi}. Một quan hệ sai sẽ làm sai thứ tự học mà người tự học khó nhận ra. Đồ thị được dùng ở chỗ sai cũng ít hại hơn: tìm kiến thức nền khi người học bị kẹt và ưu tiên khái niệm khi ôn.
+
+Trước khi người học xem, hệ thống kiểm ba điều: mọi khái niệm đã chọn đều nằm trong đúng một phần, thứ tự đúng theo tài liệu, khái niệm nào cũng có nguồn. Lỗi được báo bằng tên cụ thể để LLM sửa, sửa xong kiểm lại từ đầu.
+
+\subsection{Học và kiểm tra nắm vững}
+
+Người học học lần lượt từng khái niệm trong phần. Mỗi khái niệm đi qua một vòng lặp gồm giảng, hỏi, chấm, cập nhật mức nắm vững và chọn bước tiếp theo, như Hình~\ref{hinh:hoc-va-kiem-tra}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{hoc-va-kiem-tra.png}
+  \caption{Quy trình học và kiểm tra nắm vững}\label{hinh:hoc-va-kiem-tra}
+\end{figure}
+
+Trong hình, biểu tượng robot là phần LLM làm, biểu tượng con chip là phần hệ thống làm. Riêng câu trắc nghiệm và đáp án ngắn do hệ thống chấm.
+
+\subsubsection{Giảng và soạn câu hỏi}
+
+Hệ thống lấy các đoạn nguồn của khái niệm, mục tiêu của phần và những chỗ hiểu sai đã ghi, đưa cho LLM để giảng ngắn, có ghi số trang. Chỗ nào tài liệu không có thì nói rõ.
+
+Sau đó LLM soạn câu hỏi thuộc một trong ba loại: trắc nghiệm, đáp án ngắn hoặc tự luận, tùy nội dung khái niệm. Mỗi lựa chọn sai của câu trắc nghiệm gắn với một chỗ hiểu sai, nên khi người học chọn nó thì biết ngay họ sai ở đâu~\cite{colearn}. Câu tự luận có sẵn danh sách các ý cần có. Câu mới phải khác các câu đã hỏi và nhắm vào chỗ hiểu sai đã ghi, nếu có.
+
+Trước khi hỏi, hệ thống kiểm câu hỏi có đủ thành phần, câu trích có thật và không trùng câu cũ. Phép kiểm này không biết đáp án có đúng không. Vì vậy khi người học trả lời sai, LLM đối chiếu lại đáp án với nguồn trước khi nhận xét; câu có lỗi thì hủy và không tính.
+
+\subsubsection{Chấm câu trả lời}
+
+Câu trắc nghiệm và đáp án ngắn được hệ thống so với đáp án. Với câu tự luận, một lượt LLM riêng xét từng ý là có, thiếu, sai hoặc chưa chắc, kèm đoạn người học đã viết, và rút ra chỗ hiểu sai. Hệ thống gộp lại thành một trong ba kết quả:
+
+\begin{itemize}
+  \item đúng, khi đủ ý;
+  \item thiếu ý, khi có ý đúng nhưng còn thiếu;
+  \item sai, trong các trường hợp còn lại.
+\end{itemize}
+
+Ý chưa chắc thì hỏi lại cho rõ rồi mới kết luận. Chấm theo từng ý thay vì cho một điểm chung giúp người học xem được mình thiếu gì và yêu cầu chấm lại khi không đồng ý.
+
+\subsubsection{Cập nhật mức nắm vững}
+
+Mức nắm vững được tính bằng BKT ở mục~\ref{muc:bkt}, điều chỉnh ở hai chỗ: có thêm kết quả thiếu ý cho câu tự luận, và phần tiến bộ sau mỗi câu phụ thuộc vào kết quả. Gọi $P$ là xác suất người học đã nắm khái niệm, ban đầu $P = 0{,}25$. Sau mỗi câu có kết quả $o$:
+\begin{equation}
+Q = \frac{P \cdot a}{P \cdot a + (1 - P) \cdot b}
+\end{equation}
+\begin{equation}
+P_{\text{mới}} = Q + g \cdot (1 - Q) \cdot T, \qquad T = 0{,}10
+\end{equation}
+
+Trong đó $a$ và $b$ là xác suất có kết quả $o$ khi đã nắm và khi chưa nắm khái niệm; $g$ bằng 1 nếu trả lời đúng, 0,5 nếu thiếu ý và 0 nếu sai. Mô hình gốc luôn cộng phần tiến bộ, kể cả khi trả lời sai; nhân với $g$ để câu sai không làm $P$ tăng~\cite{colearn}.
+
+\begin{bang}{|L{.34}|C{.22}|C{.22}|C{.22}|}
+\caption{Giá trị $a$ / $b$ theo loại câu và kết quả}\label{bang:a-b}\\ \hline
+\tieudecot{Loại câu} & \tieudecot{Đúng} & \tieudecot{Thiếu ý} & \tieudecot{Sai} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Loại câu} & \tieudecot{Đúng} & \tieudecot{Thiếu ý} & \tieudecot{Sai} \\ \hline
+\endhead
+\hline
+\endlastfoot
+Trắc nghiệm bốn lựa chọn & 0,90 / 0,25 &  & 0,10 / 0,75 \\ \hline
+Đáp án ngắn & 0,90 / 0,10 &  & 0,10 / 0,90 \\ \hline
+Tự luận & 0,705 / 0,185 & 0,187 / 0,296 & 0,109 / 0,519 \\
+\end{bang}
+
+Với câu trắc nghiệm, người chưa nắm vẫn đoán trúng một trong bốn lựa chọn nên $b = 0{,}25$; vì vậy một câu trắc nghiệm đúng làm $P$ tăng ít hơn một câu đáp án ngắn đúng. Các giá trị của câu tự luận được tính từ hai giả định: người đã nắm và chưa nắm thường trả lời thế nào, và LLM chấm nhầm bao nhiêu. Chúng sẽ được thay bằng số đo từ câu trả lời thật có người chấm.
+
+Khái niệm được coi là tạm đạt khi $Q \geq 0{,}95$ và có ít nhất hai câu tự làm đúng. Điều kiện xét bằng $Q$, không bằng $P$, vì phần cộng thêm trong $P$ chỉ là giả định. Câu làm đúng nhờ gợi ý thì không tính. Bảng~\ref{bang:vi-du} tính một trường hợp cụ thể.
+
+\begin{bang}{|L{.08}|C{.18}|C{.12}|C{.11}|C{.1}|C{.1}|L{.31}|}
+\caption{Ví dụ cập nhật mức nắm vững}\label{bang:vi-du}\\ \hline
+\tieudecot{Câu} & \tieudecot{Loại} & \tieudecot{Kết quả} & \tieudecot{$P$ trước} & \tieudecot{$Q$} & \tieudecot{$P$ sau} & \tieudecot{Kết luận} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Câu} & \tieudecot{Loại} & \tieudecot{Kết quả} & \tieudecot{$P$ trước} & \tieudecot{$Q$} & \tieudecot{$P$ sau} & \tieudecot{Kết luận} \\ \hline
+\endhead
+\hline
+\endlastfoot
+1 & Đáp án ngắn & Đúng & 0,250 & 0,750 & 0,775 & Chưa đạt \\ \hline
+2 & Tự luận & Sai & 0,775 & 0,420 & 0,420 & Giải thích chỗ sai, hỏi câu mới \\ \hline
+3 & Tự luận & Đúng & 0,420 & 0,734 & 0,760 & Chưa đạt \\ \hline
+4 & Đáp án ngắn & Đúng & 0,760 & 0,966 & 0,970 & Tạm đạt \\
+\end{bang}
+
+\subsubsection{Chọn bước tiếp theo}
+
+Hệ thống chọn bước tiếp theo bằng luật cố định, xét từ trên xuống:
+
+\begin{bang}{|L{.42}|L{.58}|}
+\caption{Luật chọn bước tiếp theo}\label{bang:buoc-tiep-theo}\\ \hline
+\tieudecot{Điều kiện} & \tieudecot{Bước tiếp theo} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Điều kiện} & \tieudecot{Bước tiếp theo} \\ \hline
+\endhead
+\hline
+\endlastfoot
+Đã tạm đạt & Sang khái niệm kế tiếp \\ \hline
+Đã giúp 3 lần mà chưa đạt & Nói lời giải, để khái niệm lại sau, không tính là đạt \\ \hline
+Sai hai lần liên tiếp, có khái niệm cần biết trước & Hỏi thử khái niệm đó một câu; sai thì học bù rồi quay lại \\ \hline
+Sai hoặc thiếu ý & Giải thích đúng chỗ hiểu sai hoặc ý còn thiếu, hỏi câu mới nhắm vào chỗ đó \\ \hline
+Nói không biết & Giảng lại khái niệm, hỏi câu mới \\ \hline
+Đúng nhưng chưa đạt & Hỏi câu mới \\
+\end{bang}
+
+Khi mọi khái niệm của phần đã tạm đạt hoặc để sau, người học làm bài cuối phần gồm nhiều câu, mỗi khái niệm tạm đạt có ít nhất một câu. Khái niệm nào làm chưa đúng thì luyện lại rồi làm câu cuối phần mới cho riêng khái niệm đó. Đúng hết thì sang phần sau.
+
+\subsubsection{Trình tự xử lý một câu trả lời}
+
+Hình~\ref{hinh:tuan-tu} cho thấy các khối của hệ thống phối hợp thế nào khi người học trả lời một câu hỏi.
+
+\input{chuong/hinh-tuan-tu}
+
+Với câu tự luận, hai lượt gọi LLM được tách riêng. Lượt đầu chỉ chấm, không tham gia trò chuyện, để lời khích lệ của gia sư không ảnh hưởng tới kết quả. Lượt sau chỉ chạy khi hệ thống đã tính xong mức nắm vững và chọn xong bước tiếp theo, nên LLM giảng hoặc hỏi theo đúng bước đã chọn. Câu trắc nghiệm và đáp án ngắn không cần lượt chấm vì hệ thống tự so với đáp án.
+
+\subsection{Ôn tập}
+
+Làm đúng ngay trong buổi học chưa chứng tỏ nhớ lâu. Một thử nghiệm trên hơn 6.000 học sinh cho thấy bắt làm đúng ba câu liền giúp nhiều người đạt chuỗi hơn, nhưng tự nó không làm tăng điểm sau một tuần~\cite{oreopoulos}. Vì vậy hệ thống tách hai mức: tạm đạt khi đạt trong buổi học, và nắm vững khi còn nhớ ở một lần ôn cách ít nhất một ngày.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{on.png}
+  \caption{Quy trình ôn}\label{hinh:on}
+\end{figure}
+
+Mỗi khái niệm là một mục nhớ của FSRS. Khái niệm vừa tạm đạt có $S = 2{,}31$ ngày; nếu người học đã học chật vật, tức phải giảng lại hoặc cần trên 7 câu, thì $S = 1{,}29$ ngày. Lần ôn sau được hẹn đúng sau $S$ ngày, là lúc khả năng còn nhớ giảm tới 0,9. Nếu lần nào cũng nhớ tốt, các lần ôn cách nhau khoảng 2, 11 rồi 46 ngày. Khi $S$ từ 60 ngày thì không hẹn nữa.
+
+Mỗi buổi ôn lấy tối đa 10 khái niệm đến hạn, ưu tiên khái niệm có khả năng còn nhớ thấp nhất và khái niệm mà phần sắp học cần biết trước, rồi hỏi theo trình tự tài liệu. Câu hỏi luôn là câu mới, để tránh nhớ vẹt câu cũ.
+
+\begin{bang}{|L{.3}|L{.14}|L{.17}|L{.39}|}
+\caption{Đánh giá mức nhớ}\label{bang:muc-nho}\\ \hline
+\tieudecot{Kết quả} & \tieudecot{Mức nhớ} & \tieudecot{Trạng thái} & \tieudecot{Việc tiếp theo} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Kết quả} & \tieudecot{Mức nhớ} & \tieudecot{Trạng thái} & \tieudecot{Việc tiếp theo} \\ \hline
+\endhead
+\hline
+\endlastfoot
+Tự làm đúng câu đầu & Nhớ tốt & Nắm vững & $S$ tăng nhiều, hẹn ôn xa hơn \\ \hline
+Thiếu ý hoặc sai câu đầu, tự làm đúng câu thứ hai & Nhớ khó & Nắm vững & $S$ tăng ít hơn \\ \hline
+Sai cả hai câu, nói không nhớ, hoặc cần gợi ý & Quên & Cần học lại & $S$ giảm; mức nắm vững tính lại từ đầu và luyện ngay khái niệm đó \\
+\end{bang}
+
+Buổi ôn tách riêng khỏi việc học bài mới. Lộ trình hoàn thành khi mọi phần đã qua bài cuối phần, ôn không phải điều kiện.
+
+\section{Thiết kế cơ sở dữ liệu}
+
+Hệ thống dùng một cơ sở dữ liệu PostgreSQL, phần chính gồm 17 bảng. Các bảng được chia thành ba cụm: tài liệu, lộ trình, và cụm tài khoản, trò chuyện, ghi chép. Trong các hình dưới đây, biểu tượng chìa khóa chỉ khóa chính, biểu tượng mắt xích chỉ khóa ngoại; đầu đường nối xòe ba nhánh là phía nhiều của quan hệ, đầu kia là phía một, có vòng tròn nếu quan hệ có thể trống. Khóa ngoại không có đường nối là khóa trỏ tới bảng ở cụm khác, ví dụ \tencot{workspace\_id} trỏ tới \tencot{workspaces}.
+
+Thiết kế theo hai nguyên tắc. Dữ liệu của mỗi người tách nhau bằng khóa ngoại, xóa tài khoản thì xóa theo mọi dữ liệu của tài khoản đó. Thứ tính được từ dữ liệu khác thì không lưu, trừ trạng thái, mức nắm vững và lịch ôn của khái niệm; các cột này lưu sẵn để hiện tiến độ cho nhanh và luôn tính lại được từ các câu đã trả lời.
+
+\subsection{Cụm tài liệu}
+
+Cụm này cho biết tài liệu của người học dạy những gì và ở trang nào.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{csdl-tai-lieu.png}
+  \caption{Mô hình dữ liệu của cụm tài liệu}\label{hinh:csdl-tai-lieu}
+\end{figure}
+
+\begin{itemize}
+  \item \tencot{document\_libraries} là kho tài liệu, thuộc một không gian học. \tencot{embedding\_model} ghi mô hình đã dùng cho kho; đổi mô hình thì phải tính lại embedding.
+  \item \tencot{documents} là một tệp tải lên hoặc một trang web. \tencot{storage\_key} là khóa của tệp gốc ở kho tệp; \tencot{status}, \tencot{stage} và \tencot{progress} theo dõi việc xử lý.
+  \item \tencot{document\_sections} là các mục của tài liệu theo thứ tự. \tencot{concepts\_status} cho biết mục đã tách khái niệm xong chưa, để phân biệt mục chưa đọc với mục không có khái niệm nào.
+  \item \tencot{document\_concepts} là các khái niệm có trong mục, kèm vai trò, trang và câu trích đã đối chiếu với tài liệu.
+  \item \tencot{chunks} là các đoạn chữ để tìm kiếm: \tencot{embedding} dùng để tìm theo nghĩa, \tencot{search\_text} và \tencot{term\_count} dùng để tìm theo từ khóa.
+  \item \tencot{document\_images} là hình trong tài liệu. Mô tả của hình cũng được lưu thành một đoạn trong \tencot{chunks} để tìm được.
+\end{itemize}
+
+Khái niệm của tài liệu không phụ thuộc mục tiêu của ai, nên mỗi tài liệu chỉ phải tách khái niệm một lần và dùng được cho nhiều lộ trình.
+
+\subsection{Cụm lộ trình}
+
+Cụm này cho biết người học phải học gì, đã học tới đâu và trả lời ra sao.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{csdl-lo-trinh.png}
+  \caption{Mô hình dữ liệu của cụm lộ trình}\label{hinh:csdl-lo-trinh}
+\end{figure}
+
+\begin{itemize}
+  \item \tencot{learning\_paths} lưu mục tiêu, điều đã biết và trạng thái đang lập hay đã duyệt. \tencot{ai\_ordered} đánh dấu lộ trình có thứ tự do AI đề xuất.
+  \item \tencot{path\_parts} là các phần của lộ trình theo thứ tự, mỗi phần có mục tiêu riêng.
+  \item \tencot{path\_concepts} là các khái niệm phải học. \tencot{mastery} là xác suất đã nắm $P$; \tencot{stability} và \tencot{difficulty} là $S$ và $D$ của FSRS; \tencot{next\_review\_at} là ngày ôn tới. \tencot{status} nhận một trong sáu giá trị: chưa học, đang học, tạm đạt, nắm vững, cần học lại, để sau.
+  \item \tencot{questions} lưu từng câu hỏi cùng câu trả lời và kết quả chấm. \tencot{purpose} cho biết câu dùng để luyện, làm bài cuối phần, ôn hay hỏi thử; \tencot{options} kèm chỗ hiểu sai của từng lựa chọn; \tencot{ideas} là các ý cần có; \tencot{detail} là kết quả từng ý. \tencot{assisted} đánh dấu câu đã được gợi ý.
+\end{itemize}
+
+Ngoài các quan hệ trong hình còn ba quan hệ nhiều--nhiều. Một lộ trình lập từ nhiều tài liệu. Một khái niệm phải học lấy từ một hoặc nhiều khái niệm trong tài liệu, nhờ đó gia sư biết trang nào để giảng và người học mở được đúng chỗ. Một khái niệm có thể cần học trước vài khái niệm khác trong cùng lộ trình.
+
+Mức nắm vững được tính từ bảng \tencot{questions} theo thứ tự trả lời. Vì lưu đủ từng câu, khi hủy câu lỗi, chấm lại hoặc đổi tham số, hệ thống tính lại được từ đầu.
+
+\subsection{Cụm tài khoản, trò chuyện và ghi chép}
+
+Cụm này lưu người dùng và các nội dung ngoài lộ trình.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{csdl-tai-khoan-tro-chuyen.png}
+  \caption{Mô hình dữ liệu của cụm tài khoản, trò chuyện và ghi chép}\label{hinh:csdl-tai-khoan}
+\end{figure}
+
+\begin{itemize}
+  \item \tencot{groups} là nhóm. \tencot{model\_catalog} lưu cấu hình dịch vụ AI của nhóm, trong đó khóa truy cập được mã hóa.
+  \item \tencot{accounts} là tài khoản; \tencot{role} phân biệt chủ nhóm và người học; mật khẩu chỉ lưu ở dạng đã băm.
+  \item \tencot{workspaces} là không gian học. Kho tài liệu, lộ trình, cuộc trò chuyện và ghi chép đều thuộc một không gian học.
+  \item \tencot{memories} lưu những gì AI ghi nhớ về người học, chia theo từng phần.
+  \item \tencot{sessions} là cuộc trò chuyện. Buổi học theo lộ trình cũng là một cuộc trò chuyện, có \tencot{path\_id} trỏ tới lộ trình.
+  \item \tencot{messages} là tin nhắn; \tencot{parent\_id} trỏ tới tin nhắn đứng trước, nhờ đó sửa một tin nhắn thì rẽ thành nhánh mới.
+  \item \tencot{notes} là ghi chép dạng Markdown của người học.
+\end{itemize}
+
+\section{Tổng kết chương}
+
+Chương này đã trình bày kiến trúc, cách xử lý tài liệu, ba quy trình của phần lõi và cơ sở dữ liệu của Masterly. LLM đảm nhận việc cần hiểu ngôn ngữ, còn mức nắm vững, bước tiếp theo và ngày ôn đều do hệ thống tính theo luật cố định. Cơ sở dữ liệu lưu đủ nguồn của từng khái niệm và từng câu trả lời, nên mọi kết luận của hệ thống đều truy lại được căn cứ.

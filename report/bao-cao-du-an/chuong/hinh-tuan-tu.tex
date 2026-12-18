@@ -1,0 +1,32 @@
+% Biểu đồ tuần tự: xử lý một câu trả lời. Đổi chữ hoặc thứ tự thì sửa các dòng \gui, \tra, \tuxuly.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.82cm,font=\fontsize{9.5}{11}\selectfont,>=Stealth,
+  khoi/.style={draw,rounded corners=2pt,fill=black!4,minimum width=2.3cm,minimum height=0.75cm,align=center},
+  chu/.style={midway,above=1.5pt,fill=white,inner sep=1.5pt}]
+\newcommand{\gui}[4]{\draw[->] (#1,#3) -- node[chu]{#4} (#2,#3);}
+\newcommand{\tra}[4]{\draw[->,dashed] (#1,#3) -- node[chu]{#4} (#2,#3);}
+\newcommand{\tuxuly}[2]{\draw[->] (N|-0,#1) -- ++(0.45,0) -- ++(0,0.45) node[midway,right=1pt,fill=white,inner sep=1.5pt,align=left]{#2} -- ++(-0.45,0);}
+\coordinate (N) at (7.1,0);
+\foreach \x/\t in {1.1/Người học,3.9/Web,7.1/Máy chủ,11.2/LLM,14.7/Cơ sở dữ liệu}{
+  \draw[densely dashed,black!55] (\x,0.4) -- (\x,15.5);
+  \node[khoi] at (\x,0) {\t};}
+\gui{1.1}{3.9}{1.3}{trả lời câu hỏi}
+\gui{3.9}{7.1}{2.0}{câu trả lời}
+\gui{7.1}{14.7}{2.8}{đọc câu hỏi, đáp án, các ý cần có}
+\draw[black!60] (6.2,3.5) rectangle (12.6,5.9);
+\node[draw=black!60,fill=white,anchor=north west,inner sep=3pt] at (6.2,3.5) {tùy chọn: câu tự luận};
+\gui{7.1}{11.2}{4.8}{các ý cần có, câu trả lời}
+\tra{11.2}{7.1}{5.6}{từng ý, chỗ hiểu sai}
+\tuxuly{6.4}{kết luận đúng, thiếu ý hoặc sai; tính $Q$ và $P$}
+\tuxuly{7.5}{chọn bước tiếp theo}
+\gui{7.1}{14.7}{8.8}{lưu câu trả lời, kết quả, mức nắm vững}
+\gui{7.1}{11.2}{9.8}{bước đã chọn, đoạn nguồn}
+\tra{11.2}{7.1}{10.7}{lời giảng, câu hỏi mới}
+\tuxuly{11.5}{kiểm câu hỏi}
+\gui{7.1}{14.7}{12.8}{lưu câu hỏi mới}
+\tra{7.1}{3.9}{13.8}{kết quả, câu hỏi mới}
+\tra{3.9}{1.1}{14.7}{hiển thị}
+\end{tikzpicture}
+\caption{Biểu đồ tuần tự xử lý một câu trả lời}\label{hinh:tuan-tu}
+\end{figure}

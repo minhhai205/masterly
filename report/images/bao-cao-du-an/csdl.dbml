@@ -1,0 +1,221 @@
+// Tài liệu
+
+Table document_libraries {
+  id uuid [pk]
+  workspace_id uuid [not null, ref: > workspaces.id]
+  name text [not null]
+  embedding_model text [not null]
+  folders jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table documents {
+  id uuid [pk]
+  library_id uuid [not null, ref: > document_libraries.id]
+  folder text [not null]
+  file_name text [not null]
+  storage_key text [not null]
+  size_bytes bigint [not null]
+  pages int
+  source_url text
+  status text [not null]
+  stage text
+  progress int [not null]
+  error text
+  notes jsonb
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table document_sections {
+  id uuid [pk]
+  document_id uuid [not null, ref: > documents.id]
+  ordinal int [not null]
+  title text [not null]
+  page_from int
+  page_to int
+  concepts_status text [not null]
+}
+
+Table document_concepts {
+  id uuid [pk]
+  section_id uuid [not null, ref: > document_sections.id]
+  ordinal int [not null]
+  name text [not null]
+  role text [not null]
+  page int
+  quote text [not null]
+}
+
+Table chunks {
+  id uuid [pk]
+  section_id uuid [not null, ref: > document_sections.id]
+  ordinal int [not null]
+  content text [not null]
+  page_from int
+  page_to int
+  image_id uuid [ref: > document_images.id]
+  embedding vector [not null]
+  search_text tsvector [not null]
+  term_count int [not null]
+}
+
+Table document_images {
+  id uuid [pk]
+  document_id uuid [not null, ref: > documents.id]
+  kind text [not null]
+  page int
+  ordinal int [not null]
+  sha256 text [not null]
+  storage_key text
+  mime text [not null]
+  text text
+  created_at timestamptz [not null]
+}
+
+// Lộ trình
+
+Table learning_paths {
+  id uuid [pk]
+  workspace_id uuid [not null, ref: > workspaces.id]
+  name text [not null]
+  emoji text [not null]
+  goal text [not null]
+  prior_knowledge text [not null]
+  ai_ordered bool [not null]
+  review_reminders bool [not null]
+  status text [not null]
+  revision int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table path_parts {
+  id uuid [pk]
+  path_id uuid [not null, ref: > learning_paths.id]
+  position int [not null]
+  name text [not null]
+  objective text [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table path_concepts {
+  id uuid [pk]
+  part_id uuid [not null, ref: > path_parts.id]
+  position int [not null]
+  name text [not null]
+  status text [not null]
+  mastery real [not null]
+  stability real
+  difficulty real
+  last_review_at timestamptz
+  next_review_at timestamptz
+}
+
+Table questions {
+  id uuid [pk]
+  concept_id uuid [not null, ref: > path_concepts.id]
+  purpose text [not null]
+  type text [not null]
+  prompt text [not null]
+  options jsonb
+  answer text [not null]
+  ideas jsonb [not null]
+  quote text [not null]
+  page int
+  status text [not null]
+  response text
+  assisted bool [not null]
+  result text
+  detail jsonb [not null]
+  review_no int
+  answered_at timestamptz
+  created_at timestamptz [not null]
+}
+
+// Tài khoản, trò chuyện, ghi chép
+
+Table groups {
+  id uuid [pk]
+  model_catalog jsonb [not null]
+  catalog_revision int [not null]
+  codex_session bytea
+  created_at timestamptz [not null]
+}
+
+Table accounts {
+  id uuid [pk]
+  group_id uuid [not null, ref: > groups.id]
+  role text [not null]
+  email text [unique, not null]
+  password_hash text [not null]
+  display_name text [not null]
+  avatar text [not null]
+  theme text [not null]
+  language text [not null]
+  memory_enabled bool [not null]
+  disabled bool [not null]
+  created_at timestamptz [not null]
+}
+
+Table memories {
+  account_id uuid [ref: > accounts.id]
+  slot text
+  content text [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (account_id, slot) [pk]
+  }
+}
+
+Table workspaces {
+  id uuid [pk]
+  account_id uuid [not null, ref: > accounts.id]
+  name text [not null]
+  is_default bool [not null]
+  archived_at timestamptz
+  note_folders jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table notes {
+  id uuid [pk]
+  workspace_id uuid [not null, ref: > workspaces.id]
+  folder text [not null]
+  title text [not null]
+  content text [not null]
+  revision int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table sessions {
+  id uuid [pk]
+  workspace_id uuid [not null, ref: > workspaces.id]
+  path_id uuid [ref: > learning_paths.id]
+  title text [not null]
+  summary jsonb
+  preferences jsonb [not null]
+  archived_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table messages {
+  id bigint [pk]
+  session_id uuid [not null, ref: > sessions.id]
+  parent_id bigint [ref: > messages.id]
+  role text [not null]
+  content text [not null]
+  extra jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+// Quan hệ nhiều-nhiều
+
+Ref: learning_paths.id <> documents.id
+Ref: path_concepts.id <> document_concepts.id
+Ref: path_concepts.id <> path_concepts.id
