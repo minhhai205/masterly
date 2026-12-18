@@ -150,7 +150,9 @@ Trắc nghiệm bốn lựa chọn & 0,90 / 0,25 &  & 0,10 / 0,75 \\ \hline
 Tự luận & 0,705 / 0,185 & 0,187 / 0,296 & 0,109 / 0,519 \\
 \end{bang}
 
-Với câu trắc nghiệm, người chưa nắm vẫn đoán trúng một trong bốn lựa chọn nên $b = 0{,}25$; vì vậy một câu trắc nghiệm đúng làm $P$ tăng ít hơn một câu đáp án ngắn đúng. Các giá trị của câu tự luận được tính từ hai giả định: người đã nắm và chưa nắm thường trả lời thế nào, và LLM chấm nhầm bao nhiêu. Chúng sẽ được thay bằng số đo từ câu trả lời thật có người chấm.
+Xác suất lỡ tay 0,10, xác suất đoán trúng 0,10 của câu đáp án ngắn và $T = 0{,}10$ là giá trị mặc định theo OATutor~\cite{oatutor}. Câu trắc nghiệm có bốn lựa chọn nên xác suất đoán trúng là $b = 0{,}25$; vì vậy một câu trắc nghiệm đúng làm $P$ tăng ít hơn một câu đáp án ngắn đúng.
+
+Với câu tự luận, đề tài đề xuất cách tính riêng vì LLM có thể chấm nhầm. Đề tài giả định tỉ lệ trả lời đúng, thiếu ý và sai của người đã nắm và người chưa nắm, cùng tỉ lệ LLM chấm nhầm giữa ba mức này, rồi kết hợp hai giả định để tính $a$ và $b$. Đây là các giá trị khởi đầu, sẽ được hiệu chỉnh bằng câu trả lời thật có người chấm.
 
 Khái niệm được coi là tạm đạt khi $Q \geq 0{,}95$ và có ít nhất hai câu tự làm đúng. Điều kiện xét bằng $Q$, không bằng $P$, vì phần cộng thêm trong $P$ chỉ là giả định. Câu làm đúng nhờ gợi ý thì không tính. Bảng~\ref{bang:vi-du} tính một trường hợp cụ thể.
 
