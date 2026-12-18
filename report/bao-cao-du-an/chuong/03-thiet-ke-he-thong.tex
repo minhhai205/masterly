@@ -1,30 +1,14 @@
-\chapter{Thiết kế hệ thống}\label{ch:thiet-ke}
+\chapter{Thiết kế và triển khai hệ thống}\label{ch:thiet-ke}
 
-Chương này trình bày kiến trúc tổng thể, cách xử lý tài liệu, ba quy trình của phần lõi và cơ sở dữ liệu. Một số ngưỡng và tham số trong chương do đề tài tự đặt, sẽ chỉnh lại sau khi thử trên dữ liệu thật.
+Chương này trình bày thiết kế phần lõi, cơ sở dữ liệu, rồi kiến trúc và công nghệ của hệ thống. Một số ngưỡng và tham số trong chương do đề tài tự đặt, sẽ chỉnh lại sau khi thử trên dữ liệu thật.
 
-\section{Kiến trúc tổng thể}
+\section{Thiết kế phần lõi}\label{muc:loi}
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\linewidth]{gon-6-kien-truc.png}
-  \caption{Kiến trúc hệ thống}\label{hinh:kien-truc}
-\end{figure}
+Phần lõi là quy trình học theo lộ trình, gồm ba bước: lập lộ trình, học và kiểm tra nắm vững, ôn tập. Ba bước nối với nhau qua từng khái niệm: bước đầu cho biết cần học khái niệm nào và ở trang nào, bước hai xác định đã nắm vững chưa, bước ba giữ cho không quên. Đầu vào của cả quy trình là tài liệu đã được xử lý, nên phần này trình bày cách xử lý tài liệu trước, rồi tới từng bước.
 
-Hệ thống gồm các khối sau:
+\subsection{Xử lý và tìm kiếm tài liệu}\label{muc:tai-lieu}
 
-\begin{itemize}
-  \item Web, viết bằng Next.js, là giao diện người dùng truy cập qua trình duyệt.
-  \item Máy chủ, viết bằng Python với FastAPI, xử lý toàn bộ nghiệp vụ. Các luật tính mức nắm vững, chọn bước tiếp theo và hẹn ôn nằm ở khối này.
-  \item Cơ sở dữ liệu PostgreSQL lưu toàn bộ dữ liệu; phần mở rộng pgvector lưu các vectơ embedding để tìm đoạn gần nghĩa ngay trong cùng cơ sở dữ liệu.
-  \item Kho tệp S3 lưu tệp gốc và ảnh.
-  \item Dịch vụ bên ngoài gồm LLM, embedding và tìm kiếm web. Mỗi nhóm tự cấu hình nhà cung cấp và khóa truy cập.
-\end{itemize}
-
-Web gọi máy chủ qua REST để đọc, ghi dữ liệu và qua WebSocket cho các lượt hỏi đáp với AI, nhờ đó câu trả lời hiện dần trong lúc được tạo.
-
-\section{Xử lý và tìm kiếm tài liệu}\label{muc:tai-lieu}
-
-\subsection{Xử lý tài liệu}
+\subsubsection{Xử lý tài liệu}
 
 Tài liệu tải lên được xử lý nền qua bốn bước:
 
@@ -39,7 +23,7 @@ Mỗi đoạn dài tối đa 512 token và lặp lại khoảng 50 token cuối 
 
 Mục và đoạn phục vụ hai việc khác nhau. Mục đủ dài để LLM đọc trọn một nội dung khi tách khái niệm; đoạn đủ ngắn để tìm đúng chỗ cần dùng.
 
-\subsection{Tìm đoạn liên quan}
+\subsubsection{Tìm đoạn liên quan}
 
 Khi trả lời câu hỏi dựa trên tài liệu, hệ thống tìm theo hai cách cùng lúc: theo nghĩa, bằng độ gần giữa các embedding, và theo từ khóa, bằng cách xếp hạng BM25. Hai cách bù cho nhau: tìm theo nghĩa bắt được câu hỏi diễn đạt khác tài liệu, tìm theo từ khóa bắt được tên riêng, ký hiệu và thuật ngữ.
 
@@ -50,10 +34,6 @@ Khi trả lời câu hỏi dựa trên tài liệu, hệ thống tìm theo hai c
 \end{equation}
 
 Trong đó tổng lấy trên các bảng xếp hạng có chứa $d$, $r(d)$ là thứ hạng của $d$ trong bảng $r$, và $k = 60$ là giá trị các tác giả dùng. Đoạn được cả hai cách tìm thấy sẽ lên đầu. Hệ thống lấy năm đoạn đầu gửi cho LLM.
-
-\section{Quy trình học theo lộ trình}
-
-Đây là phần lõi của hệ thống, gồm ba bước: lập lộ trình, học và kiểm tra nắm vững, ôn tập. Ba bước nối với nhau qua từng khái niệm: bước đầu cho biết cần học khái niệm nào và ở trang nào, bước hai xác định đã nắm vững chưa, bước ba giữ cho không quên.
 
 \subsection{Lập lộ trình}\label{muc:lap-lo-trinh}
 
@@ -252,7 +232,7 @@ Buổi ôn tách riêng khỏi việc học bài mới. Lộ trình hoàn thành
 
 \section{Thiết kế cơ sở dữ liệu}
 
-Hệ thống dùng một cơ sở dữ liệu PostgreSQL, phần chính gồm 17 bảng. Các bảng được chia thành ba cụm: tài liệu, lộ trình, và cụm tài khoản, trò chuyện, ghi chép. Trong các hình dưới đây, biểu tượng chìa khóa chỉ khóa chính, biểu tượng mắt xích chỉ khóa ngoại; đầu đường nối xòe ba nhánh là phía nhiều của quan hệ, đầu kia là phía một, có vòng tròn nếu quan hệ có thể trống. Khóa ngoại không có đường nối là khóa trỏ tới bảng ở cụm khác, ví dụ \tencot{workspace\_id} trỏ tới \tencot{workspaces}.
+Cơ sở dữ liệu dùng PostgreSQL, được thiết kế với 17 bảng chính. Các bảng được chia thành ba cụm: tài liệu, lộ trình, và cụm tài khoản, trò chuyện, ghi chép. Trong các hình dưới đây, biểu tượng chìa khóa chỉ khóa chính, biểu tượng mắt xích chỉ khóa ngoại; đầu đường nối xòe ba nhánh là phía nhiều của quan hệ, đầu kia là phía một, có vòng tròn nếu quan hệ có thể trống. Khóa ngoại không có đường nối là khóa trỏ tới bảng ở cụm khác, ví dụ \tencot{workspace\_id} trỏ tới \tencot{workspaces}.
 
 Thiết kế theo hai nguyên tắc. Dữ liệu của mỗi người tách nhau bằng khóa ngoại, xóa tài khoản thì xóa theo mọi dữ liệu của tài khoản đó. Thứ tính được từ dữ liệu khác thì không lưu, trừ trạng thái, mức nắm vững và lịch ôn của khái niệm; các cột này lưu sẵn để hiện tiến độ cho nhanh và luôn tính lại được từ các câu đã trả lời.
 
@@ -318,6 +298,53 @@ Cụm này lưu người dùng và các nội dung ngoài lộ trình.
   \item \tencot{notes} là ghi chép dạng Markdown của người học.
 \end{itemize}
 
+\section{Kiến trúc và triển khai hệ thống}
+
+\subsection{Kiến trúc hệ thống}
+
+Hệ thống chia thành năm tầng như Hình~\ref{hinh:phan-tang}. Từ tầng hai tới tầng bốn, tên trong ô là tên lớp hoặc gói trong mã nguồn.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{kien-truc-phan-tang.png}
+  \caption{Kiến trúc hệ thống}\label{hinh:phan-tang}
+\end{figure}
+
+\begin{enumerate}
+  \item Giao diện là ứng dụng web cho người học và chủ nhóm, gồm các màn hình trò chuyện, tài liệu, ghi chép, lộ trình và quản lý nhóm.
+  \item Giao tiếp và điều phối kiểm tra đăng nhập, quyền truy cập rồi chuyển yêu cầu tới nơi xử lý. Với một lượt hỏi đáp, \tencot{ContextBuilder} dựng ngữ cảnh từ các tin nhắn trước, \tencot{TurnRuntime} theo dõi lượt đó tới khi trả lời xong và lưu lại kết quả.
+  \item Tác tử quyết định cách trả lời. Tác tử trò chuyện \tencot{ChatCapability} và gia sư lộ trình \tencot{LearningPathCapability} khác nhau về lời dẫn và công cụ, nhưng dùng chung vòng gọi mô hình \tencot{AgentLoop}.
+  \item Công cụ và nghiệp vụ gồm ba nhóm. Các lớp có đuôi \tencot{Tool} là công cụ tác tử được gọi: tìm tài liệu, tìm web, sửa ghi chép, đặt câu hỏi. Các lớp có đuôi \tencot{Store} quản lý dữ liệu tài liệu, ghi chép và lộ trình. Gói \tencot{masterly.learning} chứa các luật học và ôn, không gọi LLM, nên cùng một đầu vào luôn cho cùng kết quả.
+  \item Lưu trữ gồm cơ sở dữ liệu PostgreSQL và kho tệp S3 giữ tệp gốc, ảnh.
+\end{enumerate}
+
+LLM, embedding và tìm kiếm web là dịch vụ bên ngoài; mỗi nhóm tự cấu hình nhà cung cấp và khóa truy cập.
+
+Yêu cầu từ giao diện đi theo hai đường. Việc đọc, ghi thông thường như mở lộ trình hay lưu ghi chép dùng REST, đi từ tầng điều phối thẳng tới lớp nghiệp vụ. Lượt hỏi đáp và buổi học dùng WebSocket và đi qua tầng tác tử: tác tử gọi LLM, LLM yêu cầu công cụ nào thì hệ thống chạy công cụ đó rồi đưa kết quả lại, lặp tới khi có câu trả lời. Nhờ WebSocket, câu trả lời hiện dần trong lúc được tạo.
+
+\subsection{Công nghệ sử dụng}
+
+Bảng~\ref{bang:cong-nghe} liệt kê công nghệ dùng ở từng tầng và khi triển khai.
+
+\begin{bang}{|L{.26}|L{.36}|L{.38}|}
+\caption{Công nghệ sử dụng}\label{bang:cong-nghe}\\ \hline
+Tầng & Công nghệ & Vai trò \\ \hline
+\endfirsthead
+\hline
+Tầng & Công nghệ & Vai trò \\ \hline
+\endhead
+\hline
+\endlastfoot
+Giao diện & Next.js, React, TypeScript, Tailwind CSS & Các màn hình trên trình duyệt \\ \hline
+Giao tiếp và điều phối & Python, FastAPI & REST, WebSocket và xử lý yêu cầu \\ \hline
+Tác tử & Thư viện của OpenAI và Anthropic & Gọi LLM của nhiều nhà cung cấp \\ \hline
+Công cụ và nghiệp vụ & pypdf, pypdfium2, SQLAlchemy & Đọc chữ và hình từ PDF, truy cập cơ sở dữ liệu \\ \hline
+Lưu trữ & PostgreSQL, pgvector, Amazon S3 & Lưu dữ liệu, vectơ embedding và tệp gốc \\ \hline
+Triển khai & AWS EC2, Docker, Nginx & Máy chủ chạy hệ thống, đóng gói các thành phần, nhận yêu cầu từ ngoài \\
+\end{bang}
+
+Python được chọn cho máy chủ vì có sẵn thư viện xử lý tài liệu và gọi mô hình. Vectơ embedding lưu bằng pgvector ngay trong PostgreSQL, không dùng cơ sở dữ liệu vectơ riêng, nên xóa một tài liệu thì các đoạn và vectơ của nó mất theo trong cùng một thao tác.
+
 \section{Tổng kết chương}
 
-Chương này đã trình bày kiến trúc, cách xử lý tài liệu, ba quy trình của phần lõi và cơ sở dữ liệu của Masterly. LLM đảm nhận việc cần hiểu ngôn ngữ, còn mức nắm vững, bước tiếp theo và ngày ôn đều do hệ thống tính theo luật cố định. Cơ sở dữ liệu lưu đủ nguồn của từng khái niệm và từng câu trả lời, nên mọi kết luận của hệ thống đều truy lại được căn cứ.
+Chương này đã trình bày thiết kế phần lõi, cơ sở dữ liệu, kiến trúc và công nghệ của Masterly. LLM đảm nhận việc cần hiểu ngôn ngữ, còn mức nắm vững, bước tiếp theo và ngày ôn đều do hệ thống tính theo luật cố định. Cơ sở dữ liệu lưu đủ nguồn của từng khái niệm và từng câu trả lời, nên mọi kết luận của hệ thống đều truy lại được căn cứ.
