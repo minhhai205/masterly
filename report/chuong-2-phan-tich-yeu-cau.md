@@ -155,7 +155,7 @@ Bảng 2.4. Luồng cơ bản của UC1.1
 
 Luồng thay thế:
 
-- Luồng thay thế 1 (Chọn nguồn cho lộ trình): tại bước 1, người học chọn thêm tài liệu, ghi chép hoặc cuộc trò chuyện cũ làm nguồn. Gia sư dựa vào các nguồn này khi hỏi và đề xuất dàn ý.
+- Luồng thay thế 1 (Chọn nguồn cho lộ trình): tại bước 1, người học chọn thêm tài liệu hoặc ghi chép làm nguồn. Gia sư dựa vào các nguồn này khi hỏi và đề xuất dàn ý.
 - Luồng thay thế 2 (Chỉnh sửa dàn ý): tại bước 5, người học yêu cầu thêm, bớt hoặc đổi thứ tự các điểm kiến thức. Hệ thống quay lại bước 4 với dàn ý đã chỉnh.
 
 Tiền điều kiện: Người học đã đăng nhập.
@@ -299,7 +299,7 @@ Bảng 2.9. Luồng cơ bản của UC2.2
 
 | Hành động của tác nhân | Phản ứng của hệ thống | Dữ liệu liên quan |
 |---|---|---|
-| 1. Mở một kho tài liệu; mỗi người học có sẵn một kho mặc định. | 2. Hiển thị các tài liệu trong kho, mỗi tài liệu kèm trạng thái xử lý. | Danh sách tài liệu |
+| 1. Mở một kho tài liệu. | 2. Hiển thị các tài liệu trong kho, mỗi tài liệu kèm trạng thái xử lý. | Danh sách tài liệu |
 | 3. Chọn tệp để tải lên. | 4. Tải tệp lên, xử lý nội dung và hiển thị tiến độ xử lý. | Tệp tài liệu, trạng thái xử lý |
 | | 5. Báo tài liệu đã sẵn sàng để AI dùng. | Tài liệu đã xử lý |
 
