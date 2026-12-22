@@ -41,6 +41,7 @@ import {
   workspaceCardClass,
 } from "./WorkspaceShell";
 
+import { fitsModelType, type ListedModel } from "@/lib/model-kinds";
 import { randomUuid } from "@/lib/random-uuid";
 type ModelPage = "llm" | "embedding" | "search";
 const PAGE_SERVICES: Record<ModelPage, ServiceName[]> = {
@@ -127,13 +128,10 @@ export function ModelsWorkspace({
       (service !== "search" && source.provider === "custom"),
     );
   };
-  // Not being on record is not a veto for any service. Whether a vendor serves
-  // a given model type is not knowable from its registry entry — plenty of
-  // OpenAI-compatible endpoints serve embeddings or speech without appearing in
-  // that service's table — so every provider is selectable, the ones with no
-  // adapter on record are only grouped apart, and a wrong pick is reported by
-  // the model test rather than pre-empted here. Managed credentials stay out:
-  // that is not a capability judgement, their models arrive with them.
+  // Each model type offers only the providers on record for it (a custom
+  // OpenAI-compatible provider counts for every type but search), so a wrong
+  // pairing is not offered rather than reported by a failed test. Managed
+  // credentials stay out: their models arrive with them.
   const selectable = sources.filter(
     (source) => !("managed_by" in source.source && source.source.managed_by),
   );
@@ -363,11 +361,7 @@ export function ModelsWorkspace({
   );
 }
 
-/**
- * Provider options for one service. Vendors with no adapter on record are
- * offered rather than hidden — they are only separated out, so the list still
- * says which ones are a known quantity without deciding for you.
- */
+/** Provider options for one service: only those on record for it. */
 function ProviderOptions({
   sources,
   declared,
@@ -376,24 +370,20 @@ function ProviderOptions({
   declared: (source: ProviderSource) => boolean;
 }) {
   const { t } = useTranslation();
-  const option = (p: ProviderSource) => (
-    <option key={p.id} value={p.id}>
-      {p.name}
-    </option>
-  );
-  const unverified = sources.filter((source) => !declared(source));
-  if (!unverified.length) return <>{sources.map(option)}</>;
-  const known = sources.filter(declared);
+  const fitting = sources.filter(declared);
+  if (!fitting.length)
+    return (
+      <option value="" disabled>
+        {t("No saved provider offers this model type")}
+      </option>
+    );
   return (
     <>
-      {known.length > 0 && (
-        <optgroup label={t("Supported for this model type")}>
-          {known.map(option)}
-        </optgroup>
-      )}
-      <optgroup label={t("Not on record — verify with the model test")}>
-        {unverified.map(option)}
-      </optgroup>
+      {fitting.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
     </>
   );
 }
@@ -456,8 +446,8 @@ function AddModelPanel({
       <p className="mt-3 text-xs leading-relaxed text-[var(--muted-foreground)]">
         {t(
           service === "search"
-            ? "Every provider is selectable. Search has no generic adapter, so a provider without a search API of its own is rejected by the search test — that is where a wrong pick shows up."
-            : "Every provider is selectable. One with no adapter on record for this model type is called as an OpenAI-compatible endpoint derived from its provider URL — add the model, then run the model test to see whether it answers.",
+            ? "Only search providers are listed. Add one under Providers if yours is missing."
+            : "Only providers that offer this model type are listed, along with custom OpenAI-compatible providers. Add one under Providers if yours is missing.",
         )}
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[color-mix(in_srgb,var(--border)_70%,transparent)] pt-4">
@@ -503,7 +493,7 @@ function ModelEditor({
   const provider = modelProvider(draft, service, profile, model);
   const [listed, setListed] = useState<{
     provider: string;
-    models: { id: string }[];
+    models: ListedModel[];
   } | null>(null);
   const name = model
     ? model.name || model.model || t("New model")
@@ -564,10 +554,13 @@ function ModelEditor({
     else updateSearch("provider_ref", ref);
     setListed(null);
   };
-  const list =
+  const everyListed =
     listed && listed.provider === provider?.id
       ? listed.models
       : provider?.source.discovery?.models || [];
+  // Only models of this type are offered: an embedding page listing speech
+  // models invites a pick that can only fail its test.
+  const list = everyListed.filter((item) => fitsModelType(item, service));
   const save = () =>
     void saveRegistry(
       service === "search"
@@ -654,14 +647,15 @@ function ModelEditor({
                 <option value="" disabled>
                   {t("Choose a provider")}
                 </option>
-                {provider && !sources.some((p) => p.id === provider.id) && (
+                {provider &&
+                  !(sources.some((p) => p.id === provider.id) && declared(provider)) && (
                   <option value={provider.id}>{provider.name}</option>
                 )}
                 <ProviderOptions sources={sources} declared={declared} />
               </select>
             </label>
-            {/* Why the test below matters more here: nothing vouches for this
-                pairing yet, so say what request it will actually make. */}
+            {/* A model saved before providers were filtered can still point at
+                one not on record for its type: say so, and what the test does. */}
             {provider && !declared(provider) && (
               <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
                 {t(
@@ -688,6 +682,13 @@ function ModelEditor({
                 onChange={(value) => update("model", value)}
                 placeholder={t("Choose a listed model or enter a model ID")}
               />
+              {everyListed.length > list.length && (
+                <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+                  {t(
+                    "Only models of this type are listed. A model that is missing can still be entered by its ID.",
+                  )}
+                </p>
+              )}
               <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
                 {t(
                   "The display name is used in chat. Double-click the name above or use the edit button to rename it.",

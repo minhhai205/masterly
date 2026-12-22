@@ -60,6 +60,27 @@ class LLMResponse:
         return len(self.tool_calls) > 0
 
 
+def error_status(exc: Exception) -> int | None:
+    """The HTTP status a provider call failed with, when it had one."""
+    for value in (
+        getattr(exc, "status_code", None),
+        getattr(getattr(exc, "response", None), "status_code", None),
+    ):
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def failed_response(message: str, exc: Exception) -> LLMResponse:
+    """A failed call as a response; its HTTP status says what kind of failure."""
+    status = error_status(exc)
+    return LLMResponse(
+        content=message,
+        finish_reason="error",
+        provider_specific_fields={"status_code": status} if status is not None else {},
+    )
+
+
 @dataclass(frozen=True)
 class GenerationSettings:
     """Default generation parameters for LLM calls."""

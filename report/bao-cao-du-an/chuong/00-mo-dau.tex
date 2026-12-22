@@ -1,0 +1,47 @@
+\chuongphu{Mở đầu}
+
+\mucphu{Bối cảnh và lý do chọn đề tài}
+
+AI tạo sinh giúp người học đưa tài liệu lên, đặt câu hỏi và nhận lời giải thích ngay. Ngày càng nhiều người tự học theo cách này, nhưng họ thường gặp ba khó khăn.
+
+\begin{itemize}
+  \item Không có lộ trình. AI được hỏi gì thì trả lời nấy, người học không biết nên học gì trước, học gì sau và còn thiếu gì. Khó khăn này rõ nhất với nội dung chưa có ai soạn sẵn thứ tự học, như giáo trình riêng của một môn, một cuốn sách hay tài liệu nơi làm việc.
+  \item Ngộ nhận đã hiểu. Lời giải thích trôi chảy dễ tạo cảm giác đã hiểu, trong khi người học chưa tự trả lời câu hỏi nào.
+  \item Học xong rồi quên. Kiến thức phai nhanh sau khi học mà không có ai nhắc ôn lại đúng lúc.
+\end{itemize}
+
+Một thử nghiệm trên gần một nghìn học sinh trung học cho thấy khó khăn thứ hai có hậu quả thật~\cite{bastani}. Nhóm được dùng GPT-4 tự do làm bài luyện tập tốt hơn 48\% so với nhóm không dùng, nhưng khi thi không có AI lại kém hơn 17\%. Nhóm dùng bản chỉ gợi ý, không đưa đáp án thì gần như không bị tụt. Như vậy giảng hay chưa đủ; hệ thống phải giữ cho người học tự làm và tự nhớ.
+
+Các nền tảng có lộ trình và đánh giá chặt chẽ thì lại dựa trên bài học, câu hỏi và đáp án do chuyên gia soạn sẵn, nên không dùng được cho tài liệu riêng của người học. Đề tài hướng tới khoảng trống này.
+
+\mucphu{Mô tả bài toán}
+
+Bài toán đặt ra là xây dựng hệ thống giúp người học tự học trên tài liệu, nội dung riêng, có lộ trình theo mục tiêu, được đánh giá nắm vững và ôn tập theo lịch.
+
+Đầu vào là mục tiêu học, điều người học đã biết và tài liệu của họ, như giáo trình, slide hoặc bài giảng. Từ đó hệ thống lập một lộ trình gồm các phần, mỗi phần gồm vài khái niệm; dạy và kiểm tra từng khái niệm; rồi hẹn ngày ôn cho những khái niệm đã đạt.
+
+Yêu cầu cốt lõi là việc xét người học đã nắm vững hay chưa phải dựa trên kết quả làm bài, theo quy tắc nhất quán, không dựa vào cảm nhận của người học hay nhận xét chung của AI.
+
+\mucphu{Mục tiêu và phạm vi}
+
+Đề tài có ba mục tiêu:
+
+\begin{itemize}
+  \item lập được lộ trình từ tài liệu của người học, trong đó mỗi khái niệm chỉ được về đúng trang nguồn;
+  \item đánh giá mức nắm vững của từng khái niệm từ kết quả làm bài, kể cả câu trả lời tự viết, và chỉ cho học tiếp khi đã đạt;
+  \item hẹn ôn theo khả năng còn nhớ của từng người với từng khái niệm.
+\end{itemize}
+
+Hệ thống là ứng dụng web cho sinh viên và người tự học, giao diện tiếng Việt và tiếng Anh. Việc sinh câu trả lời, xử lý tài liệu và tìm kiếm web dùng dịch vụ AI bên ngoài; đề tài không huấn luyện mô hình riêng.
+
+Báo cáo này trình bày cơ sở lý thuyết, phân tích yêu cầu, thiết kế và triển khai hệ thống, trọng tâm là phần lõi học theo lộ trình. Khóa luận sẽ hoàn thiện phần lõi và đánh giá hệ thống.
+
+\mucphu{Điểm chính của đề tài}
+
+So với việc hỏi đáp tự do với AI, hệ thống có ba điểm khác:
+
+\begin{itemize}
+  \item Lộ trình dựng từ tài liệu của chính người học. Mỗi khái niệm đi kèm câu trích và số trang, câu trích được đối chiếu lại với tài liệu.
+  \item Tách việc của LLM và việc của hệ thống. LLM giảng, soạn câu hỏi và đọc câu trả lời; việc kết luận đã nắm vững hay chưa do hệ thống tính theo công thức.
+  \item Nối việc học với việc ôn. Mức nắm vững trong buổi học và khả năng còn nhớ về sau được theo dõi riêng, trên cùng một khái niệm.
+\end{itemize}

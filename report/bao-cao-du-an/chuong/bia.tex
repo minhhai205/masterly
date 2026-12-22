@@ -1,0 +1,26 @@
+% Trang bìa, cỡ chữ theo quy định trình bày của trường:
+% tên trường, năm 12; họ tên, loại báo cáo, ngành, cán bộ hướng dẫn 14; tên đề tài 18; đều đậm.
+\newcommand{\nganh}{Công nghệ thông tin}
+
+% \dongbia{khoảng cách từ mép trên}{cỡ chữ}{nội dung}
+\newcommand{\dongbia}[3]{\node at ([xshift=0.49cm,yshift=-#1]current page.north)
+  {\bfseries\fontsize{#2bp}{#2bp}\selectfont #3};}
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[line width=2.4pt] ([xshift=2.48cm,yshift=-2.48cm]current page.north west) rectangle ([xshift=-1.5cm,yshift=2.48cm]current page.south east);
+  \draw[line width=0.8pt] ([xshift=2.65cm,yshift=-2.65cm]current page.north west) rectangle ([xshift=-1.67cm,yshift=2.65cm]current page.south east);
+  \dongbia{3.55cm}{12}{ĐẠI HỌC QUỐC GIA HÀ NỘI}
+  \dongbia{4.2cm}{12}{TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}
+  \node at ([xshift=0.49cm,yshift=-7.1cm]current page.north) {\includegraphics[width=3.2cm]{logo-uet}};
+  \dongbia{9.6cm}{14}{Nguyễn Minh Hải}
+  \dongbia{11.9cm}{18}{XÂY DỰNG HỆ THỐNG HỌC TẬP}
+  \dongbia{12.9cm}{18}{CÁ NHÂN HÓA THEO LỘ TRÌNH}
+  \dongbia{13.9cm}{18}{TỪ TÀI LIỆU NGƯỜI HỌC,}
+  \dongbia{14.9cm}{18}{ỨNG DỤNG MÔ HÌNH NGÔN NGỮ LỚN}
+  \dongbia{17.6cm}{14}{BÁO CÁO DỰ ÁN}
+  \ifx\nganh\empty\else\dongbia{18.4cm}{14}{Ngành: \nganh}\fi
+  \node[anchor=west] at ([xshift=4.25cm,yshift=-21.3cm]current page.north west)
+    {\bfseries\fontsize{14bp}{14bp}\selectfont Cán bộ hướng dẫn: PGS. TS. Đặng Đức Hạnh};
+  \dongbia{25.3cm}{12}{HÀ NỘI - 2026}
+\end{tikzpicture}
+\end{titlepage}

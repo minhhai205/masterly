@@ -394,9 +394,7 @@ async def _complete_with_resolved_config(
         raise map_error(exc, provider=config.provider_name) from exc
 
     if response.finish_reason == "error":
-        raise map_error(
-            RuntimeError(response.content or "LLM request failed"), provider=config.provider_name
-        )
+        raise map_error(_failure(response), provider=config.provider_name)
     # Provider adapters keep hidden reasoning in ``reasoning_content``.  A
     # few gateways duplicate that field into ``content`` when no visible
     # answer is present; never let that duplicate become user-facing text.
@@ -404,6 +402,22 @@ async def _complete_with_resolved_config(
         if response.content == response.reasoning_content:
             return ""
     return response.content or ""
+
+
+
+class _FailedCall(RuntimeError):
+    """A failed provider call, keeping the HTTP status it failed with."""
+
+    def __init__(self, message: str, status_code: int | None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _failure(response: Any) -> _FailedCall:
+    status = (response.provider_specific_fields or {}).get("status_code")
+    return _FailedCall(
+        response.content or "LLM request failed", status if isinstance(status, int) else None
+    )
 
 
 async def complete(
@@ -636,12 +650,7 @@ async def stream(
                 saw_output = True
                 await queue.put(response.content)
             if response.finish_reason == "error" and not saw_output:
-                await queue.put(
-                    map_error(
-                        RuntimeError(response.content or "LLM request failed"),
-                        provider=config.provider_name,
-                    )
-                )
+                await queue.put(map_error(_failure(response), provider=config.provider_name))
         except Exception as exc:
             await queue.put(map_error(exc, provider=config.provider_name))
         finally:

@@ -76,3 +76,26 @@ async def test_configured_task_probe_preserves_the_selected_wire_format(
     assert any(key in captured["kwargs"] for key in ("max_tokens", "max_completion_tokens"))
     assert not any(event["type"] == "context_window" for event in run.events)
     assert any(event["type"] == "response" for event in run.events)
+
+
+def test_a_failed_test_names_the_kind_of_model_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from masterly.services.llm.exceptions import LLMAuthenticationError
+
+    service = ModelCatalogService(path=tmp_path / "model_catalog.json")
+    monkeypatch.setattr(test_runner_module, "get_model_catalog_service", lambda: service)
+
+    async def rejected(_run: TestRun, _catalog: dict) -> None:
+        raise LLMAuthenticationError("raw provider text")
+
+    runner = ConfigTestRunner()
+    monkeypatch.setattr(runner, "_test_llm", rejected)
+    run = TestRun(id="llm-rejected", service="llm")
+
+    runner._run_sync(run, service.load())
+
+    failed = run.events[-1]
+    assert (failed["type"], failed["code"]) == ("failed", "model_auth")
+    # The provider's text is kept for the test details.
+    assert "raw provider text" in failed["message"]

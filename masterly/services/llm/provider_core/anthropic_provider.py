@@ -15,7 +15,12 @@ from typing import Any
 
 import json_repair
 
-from masterly.services.llm.provider_core.base import LLMProvider, LLMResponse, ToolCallRequest
+from masterly.services.llm.provider_core.base import (
+    LLMProvider,
+    LLMResponse,
+    ToolCallRequest,
+    failed_response,
+)
 from masterly.services.provider_registry import ANTHROPIC_EFFORT_BASED_FAMILIES
 from masterly.services.session.provider_response_state import (
     normalize_provider_response_state,
@@ -86,7 +91,7 @@ class AnthropicProvider(LLMProvider):
             if payload_text.strip()
             else f"Error calling LLM: {e}"
         )
-        return LLMResponse(content=msg, finish_reason="error")
+        return failed_response(msg, e)
 
     @staticmethod
     def _strip_prefix(model: str) -> str:

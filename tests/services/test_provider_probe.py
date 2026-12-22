@@ -228,3 +228,91 @@ def test_voice_and_visual_generation_detection_are_independent(inputs, outputs, 
         [{"architecture": {"input_modalities": inputs, "output_modalities": outputs}}]
     )
     assert {item["category"] for item in result} == expected
+
+
+class Routes(Session):
+    """A session answering each URL with its own response."""
+
+    def __init__(self, routes):
+        super().__init__(None)
+        self.routes = routes
+
+    def get(self, url, **kwargs):
+        self.requests.append((url, kwargs))
+        return self.routes[url]
+
+
+@pytest.mark.asyncio
+async def test_listed_models_say_what_they_are_for_when_the_provider_does(monkeypatch):
+    install(
+        monkeypatch,
+        Response(
+            payload={
+                "data": [
+                    {"id": "chat", "architecture": {"output_modalities": ["text"]}},
+                    {"id": "vectors", "type": "embedding"},
+                    {"id": "plain"},
+                ]
+            }
+        ),
+    )
+    result = await provider_probe.probe_provider("openrouter", "https://example.test/v1", "key")
+    assert result["models"] == [
+        {"id": "chat", "kinds": ["llm"]},
+        {"id": "vectors", "kinds": ["embedding"]},
+        {"id": "plain"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_gemini_models_are_typed_from_its_own_list(monkeypatch):
+    base = "https://generativelanguage.googleapis.com/v1beta/openai"
+    native = "https://generativelanguage.googleapis.com/v1beta/models"
+    compatible = {
+        "data": [
+            {"id": "models/gemini-2.5-flash"},
+            {"id": "models/gemini-embedding-001"},
+            {"id": "models/gemini-2.5-pro-preview-tts"},
+        ]
+    }
+    own = {
+        "models": [
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"]},
+            {
+                "name": "models/gemini-2.5-pro-preview-tts",
+                "supportedGenerationMethods": ["countTokens", "generateContent"],
+            },
+        ]
+    }
+    session = Routes(
+        {f"{base}/models": Response(payload=compatible), native: Response(payload=own)}
+    )
+    monkeypatch.setattr(provider_probe.aiohttp, "ClientSession", lambda **kw: session)
+    monkeypatch.setattr(provider_probe, "_get_aiohttp_connector", lambda: None)
+
+    result = await provider_probe.probe_provider("gemini", base, "gemini-key")
+
+    assert result["models"] == [
+        {"id": "models/gemini-2.5-flash", "kinds": ["llm"]},
+        {"id": "models/gemini-embedding-001", "kinds": ["embedding"]},
+        {"id": "models/gemini-2.5-pro-preview-tts", "kinds": ["llm"]},
+    ]
+    url, kwargs = session.requests[1]
+    assert url == native
+    assert kwargs["headers"] == {"x-goog-api-key": "gemini-key"}
+
+
+@pytest.mark.asyncio
+async def test_gemini_still_lists_its_models_when_its_own_list_fails(monkeypatch):
+    base = "https://generativelanguage.googleapis.com/v1beta/openai"
+    session = Routes(
+        {
+            f"{base}/models": Response(payload={"data": [{"id": "models/gemini-2.5-flash"}]}),
+            "https://generativelanguage.googleapis.com/v1beta/models": Response(403, {}),
+        }
+    )
+    monkeypatch.setattr(provider_probe.aiohttp, "ClientSession", lambda **kw: session)
+    monkeypatch.setattr(provider_probe, "_get_aiohttp_connector", lambda: None)
+    result = await provider_probe.probe_provider("gemini", base, "gemini-key")
+    assert result == {"status": "connected", "models": [{"id": "models/gemini-2.5-flash"}]}

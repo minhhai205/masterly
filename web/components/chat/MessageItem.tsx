@@ -9,6 +9,7 @@ import type { ChatMessage, Failure } from "@/features/chat/conversation";
 import type { SourceMap } from "@/features/chat/citations";
 import type { ToolStep } from "@/features/chat/steps";
 import { useReveal } from "@/features/chat/useReveal";
+import { MODEL_FAILURES, SETTINGS_FAILURES } from "@/lib/model-failures";
 import { AnswerBody } from "./AnswerBody";
 import { SentAttachments } from "./Attachments";
 import { CopyButton } from "./Markdown";
@@ -70,6 +71,8 @@ export function FailureNotice({
 }) {
   const { t } = useTranslation();
   const missingModel = failure.code === "model_not_configured";
+  // Fixed in the model settings rather than by trying again.
+  const settings = SETTINGS_FAILURES.has(failure.code);
   const known: Record<string, string> = {
     server_shutdown: t("The server restarted while answering."),
     empty_answer: t("The model returned an empty answer."),
@@ -77,24 +80,33 @@ export function FailureNotice({
       ? t("No language model is configured for your group yet.")
       : t("No language model is configured yet. Please ask your group owner."),
   };
+  // The provider's own text is not shown: it is in the server log.
+  const said =
+    known[failure.code] ??
+    (MODEL_FAILURES[failure.code]
+      ? t(MODEL_FAILURES[failure.code])
+      : t("The answer could not be completed."));
   return (
     <div
       role="alert"
       className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--destructive)_35%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_6%,transparent)] px-4 py-3 text-sm"
     >
-      <p className="font-medium">
-        {known[failure.code] ?? t("The answer could not be completed.")}
-      </p>
-      {!known[failure.code] && failure.message && (
-        <p className="mt-1 break-words text-[13px] text-[var(--muted-foreground)]">
-          {failure.message.slice(0, 400)}
+      <p className="font-medium">{said}</p>
+      {settings && !isOwner && (
+        <p className="mt-1 text-[13px] text-[var(--muted-foreground)]">
+          {t("Please tell your group owner.")}
         </p>
       )}
-      {(onRetry || (missingModel && isOwner)) && (
+      {(onRetry || ((missingModel || settings) && isOwner)) && (
         <div className="mt-3 flex gap-2">
           {missingModel && isOwner && (
             <Link href="/settings/connections" className={TEXT_BUTTON}>
               {t("Configure a model")}
+            </Link>
+          )}
+          {settings && isOwner && (
+            <Link href="/settings/llm" className={TEXT_BUTTON}>
+              {t("Check the model settings")}
             </Link>
           )}
           {onRetry && (

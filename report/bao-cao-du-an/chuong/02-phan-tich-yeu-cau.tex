@@ -1,0 +1,94 @@
+\chapter{Phân tích yêu cầu}\label{ch:yeu-cau}
+
+Chương này trình bày giải pháp đề xuất, các tác nhân, ca sử dụng và các yêu cầu phi chức năng của hệ thống, gọi là Masterly.
+
+\section{Giải pháp đề xuất}\label{muc:giai-phap}
+
+Masterly là một vòng học khép kín gồm ba giai đoạn, mỗi giai đoạn giải quyết một khó khăn đã nêu.
+
+\begin{bang}{|L{.2}|L{.26}|L{.54}|}
+\caption{Ba giai đoạn của giải pháp}\label{bang:ba-giai-doan}\\ \hline
+\tieudecot{Khó khăn} & \tieudecot{Giai đoạn} & \tieudecot{Cách làm} \\ \hline
+\endfirsthead
+\hline
+\tieudecot{Khó khăn} & \tieudecot{Giai đoạn} & \tieudecot{Cách làm} \\ \hline
+\endhead
+\hline
+\endlastfoot
+Không có lộ trình & Lập lộ trình & Tách khái niệm từ tài liệu, xếp thành các phần theo trình tự tài liệu \\ \hline
+Ngộ nhận đã hiểu & Học và kiểm tra nắm vững & Học từng khái niệm, đạt mức nắm vững mới sang khái niệm sau \\ \hline
+Học xong rồi quên & Ôn & Hỏi lại khi sắp quên, quên khái niệm nào thì học lại khái niệm đó \\
+\end{bang}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{tong-quan.png}
+  \caption{Vòng học của Masterly}\label{hinh:vong-hoc}
+\end{figure}
+
+Lộ trình gồm các phần, mỗi phần gồm vài khái niệm. Khái niệm là đơn vị nhỏ nhất, hỏi riêng được, như một định nghĩa, một công thức, một quy tắc hoặc một cách làm. Ví dụ, lộ trình học Đạo hàm có phần Đạo hàm tại một điểm, gồm các khái niệm định nghĩa, cách tính và ý nghĩa hình học.
+
+Giải pháp tách hai vai trò:
+
+\begin{itemize}
+  \item LLM làm những việc cần hiểu ngôn ngữ: tách khái niệm, nêu quan hệ giữa chúng, giảng, soạn câu hỏi, chấm câu tự luận.
+  \item Hệ thống, là phần chương trình chạy theo luật cố định, làm những việc cần nhất quán: kiểm câu trích, tính mức nắm vững, quyết định cho qua, chọn bước tiếp theo, hẹn ngày ôn.
+\end{itemize}
+
+LLM không tự kết luận người học đã nắm vững. Nhờ vậy cùng một kết quả làm bài luôn cho cùng một kết luận, và hệ thống giải thích được vì sao.
+
+\section{Tác nhân và ca sử dụng}
+
+Hệ thống có hai tác nhân. Người học dùng tài khoản do chủ nhóm cấp và học trên dữ liệu của riêng mình. Chủ nhóm tự đăng ký tài khoản, học như người học, thêm quyền quản lý tài khoản người học trong nhóm và cấu hình các dịch vụ bên ngoài. Các nhóm tách biệt nhau.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{gon-7-ca-su-dung.png}
+  \caption{Biểu đồ ca sử dụng chính}\label{hinh:ca-su-dung}
+\end{figure}
+
+Các ca sử dụng được chia thành ba nhóm:
+
+\begin{itemize}
+  \item Học theo lộ trình: lập lộ trình, học và kiểm tra, ôn, theo dõi tiến độ. Đây là vòng học chính của hệ thống.
+  \item Hỗ trợ học tập: trò chuyện với AI, tài liệu, ghi chép, bộ nhớ của AI và không gian học.
+  \item Quản lý nhóm: tài khoản người học và các dịch vụ AI của nhóm.
+\end{itemize}
+
+Bảng~\ref{bang:ca-su-dung} mô tả ngắn từng ca sử dụng. Ba ca đầu là phần lõi của hệ thống, cách làm được trình bày ở chương~\ref{ch:thiet-ke}.
+
+\begin{bang}{|L{.10}|L{.26}|L{.15}|L{.49}|}
+\caption{Các ca sử dụng của hệ thống}\label{bang:ca-su-dung}\\ \hline
+Mã & Ca sử dụng & Tác nhân & Mô tả \\ \hline
+\endfirsthead
+\hline
+Mã & Ca sử dụng & Tác nhân & Mô tả \\ \hline
+\endhead
+\hline
+\endlastfoot
+UC1.1 & Lập lộ trình & Người học & Nêu mục tiêu, điều đã biết và đưa tài liệu; hệ thống dựng lộ trình để người học xem, yêu cầu sửa và duyệt. \\ \hline
+UC1.2 & Học và kiểm tra nắm vững & Người học & Học lần lượt từng khái niệm: nghe giảng, trả lời câu hỏi, đạt mức nắm vững mới sang khái niệm sau. \\ \hline
+UC1.3 & Ôn tập theo lịch & Người học & Trả lời câu hỏi mới về các khái niệm đến hạn; khái niệm đã quên thì học lại. \\ \hline
+UC1.4 & Theo dõi tiến độ lộ trình & Người học & Xem khái niệm nào đã nắm vững, khái niệm nào sắp quên, nên học hoặc ôn gì tiếp theo. \\ \hline
+UC2.1 & Trò chuyện với AI & Người học & Hỏi đáp tự do, có thể dựa trên tài liệu của mình hoặc thông tin trên web, kèm nguồn. \\ \hline
+UC2.2 & Tải và quản lý tài liệu học & Người học & Đưa tài liệu lên các kho để AI dùng khi trò chuyện và khi lập lộ trình. \\ \hline
+UC2.3 & Ghi chép có AI hỗ trợ & Người học & Ghi chép cạnh cuộc trò chuyện hoặc buổi học, tự viết hoặc nhờ AI ghi lại, chỉnh sửa. \\ \hline
+UC2.4 & Điều chỉnh bộ nhớ của AI & Người học & Xem, sửa, xóa những thông tin AI ghi nhớ về mình, hoặc tắt bộ nhớ. \\ \hline
+UC2.5 & Tổ chức không gian học & Người học & Chia việc học thành các không gian, ví dụ mỗi môn một không gian, để nội dung không lẫn nhau. \\ \hline
+UC3.1 & Cấp và thu hồi tài khoản & Chủ nhóm & Tạo tài khoản cho người học trong nhóm và thu hồi tài khoản không còn dùng. \\ \hline
+UC3.2 & Cấu hình dịch vụ bên ngoài & Chủ nhóm & Khai báo nhà cung cấp và chọn mô hình cho LLM, embedding và tìm kiếm web của nhóm. \\
+\end{bang}
+
+\section{Yêu cầu phi chức năng}
+
+\begin{itemize}
+  \item Bảo mật: dữ liệu của mỗi người tách riêng, các nhóm tách biệt nhau; khóa truy cập dịch vụ bên ngoài không bao giờ hiển thị đầy đủ.
+  \item Tin cậy: dịch vụ bên ngoài gặp lỗi thì báo rõ, cho thử lại và không làm mất dữ liệu đã có.
+  \item Nhất quán: cùng một kết quả làm bài luôn cho cùng một kết luận nắm vững; người học xem được lý do.
+  \item Dễ dùng: giao diện tiếng Việt và tiếng Anh; câu trả lời hiện dần trong lúc được tạo; AI trả lời bằng ngôn ngữ người học dùng để hỏi.
+  \item Dễ thay thế: đổi nhà cung cấp hoặc mô hình AI chỉ cần cấu hình lại, không phải sửa hệ thống.
+\end{itemize}
+
+\section{Tổng kết chương}
+
+Chương này đã xác định Masterly là vòng học khép kín gồm lập lộ trình, học và kiểm tra nắm vững, ôn. Hệ thống có hai tác nhân và 11 ca sử dụng, trong đó phần lõi là lập lộ trình, học và kiểm tra nắm vững, ôn tập. Chương~\ref{ch:thiet-ke} trình bày thiết kế và triển khai đáp ứng các yêu cầu này.

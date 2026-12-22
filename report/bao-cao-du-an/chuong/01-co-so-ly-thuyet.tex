@@ -1,0 +1,72 @@
+\chapter{Cơ sở lý thuyết}\label{ch:co-so-ly-thuyet}
+
+Chương này giới thiệu các cơ sở của hệ thống: sinh có tăng cường truy xuất để bám tài liệu, đồ thị kiến thức, cách dùng LLM chấm câu tự luận, mô hình ước lượng mức nắm vững và thuật toán hẹn ngày ôn.
+
+\section{Mô hình ngôn ngữ lớn và sinh có tăng cường truy xuất}\label{muc:rag}
+
+Mô hình ngôn ngữ lớn (Large Language Model, LLM) là mô hình học sâu được huấn luyện trên lượng văn bản rất lớn để hiểu và sinh ngôn ngữ tự nhiên. Trong dạy học, LLM giảng giải, đặt câu hỏi và đọc hiểu câu trả lời tự viết, là những việc mà chương trình thông thường khó làm được.
+
+LLM có hai hạn chế ảnh hưởng trực tiếp tới đề tài. Thứ nhất, LLM có thể nói sai mà vẫn trôi chảy, và không biết nội dung tài liệu riêng của người học. Thứ hai, cùng một đầu vào có thể cho kết quả khác nhau giữa các lần gọi, nên không phù hợp để tự quyết định những việc cần nhất quán.
+
+Sinh có tăng cường truy xuất (Retrieval-Augmented Generation, RAG) khắc phục hạn chế thứ nhất bằng cách tìm nội dung liên quan rồi đưa cho LLM làm căn cứ~\cite{rag}. Tài liệu được cắt thành các đoạn; mỗi đoạn được một mô hình embedding đổi thành một vectơ, sao cho hai đoạn gần nghĩa thì có vectơ gần nhau. Độ gần nghĩa giữa câu hỏi có vectơ $u$ và đoạn văn có vectơ $v$ được đo bằng cosin của góc giữa hai vectơ:
+
+\begin{equation}
+\cos(u, v) = \frac{u \cdot v}{\lVert u \rVert \, \lVert v \rVert}
+\end{equation}
+
+Các đoạn có giá trị cao nhất được gửi kèm câu hỏi cho LLM. Cách này cũng cho phép dẫn nguồn tới đúng đoạn đã dùng.
+
+Hạn chế thứ hai được xử lý ở mức thiết kế: những việc cần nhất quán do chương trình chạy theo luật cố định đảm nhận, như trình bày ở mục~\ref{muc:giai-phap}.
+
+\section{Đồ thị kiến thức}\label{muc:do-thi}
+
+Đồ thị kiến thức biểu diễn các khái niệm của một môn học và quan hệ giữa chúng. Trong báo cáo này, đồ thị được viết là $G = (V, E)$, trong đó $V$ là tập khái niệm và mỗi cạnh trong $E$ cho biết khái niệm nào cần học trước khái niệm nào. Khi người học mắc ở một khái niệm, đồ thị chỉ ra những khái niệm nền có thể đang hổng.
+
+Lập đồ thị bằng tay cần người có chuyên môn cho từng môn. InstructKG~\cite{instructkg} dùng LLM để lập đồ thị từ tài liệu giảng dạy. Phương pháp này tách khái niệm trong từng đoạn kèm vai trò của khái niệm ở đoạn đó, chọn những cặp khái niệm có khả năng liên quan, rồi để LLM xét quan hệ của từng cặp. Cặp được chọn khi hai khái niệm cùng nằm trong một đoạn hoặc trong những đoạn gần nghĩa, nhờ vậy không phải xét mọi cặp.
+
+Theo đánh giá của các tác giả trên năm môn, người chấm thấy 65--98\% khái niệm và 58--85\% quan hệ là đúng, tùy môn. Quan hệ do LLM xét còn sai đáng kể, nên hệ thống không dùng đồ thị để quyết định thứ tự học, như trình bày ở mục~\ref{muc:lap-lo-trinh}.
+
+\section{Chấm câu tự luận bằng mô hình ngôn ngữ lớn}\label{muc:cham}
+
+Câu tự luận cho thấy người học hiểu tới đâu rõ hơn câu trắc nghiệm, nhưng không so trực tiếp được với đáp án. LLM đọc hiểu được câu trả lời viết tự do nên có thể làm việc này. Henkel và cộng sự~\cite{henkel} thử GPT-4 trên câu trả lời ngắn của học sinh 5--16 tuổi ở môn khoa học và lịch sử. Độ khớp đo bằng hệ số Kappa đạt 0,70, gần với mức 0,75 của người chấm.
+
+CoLearn~\cite{colearn} dùng kết quả chấm để theo dõi người học: LLM ước lượng câu trả lời chứng tỏ đã nắm kiến thức tới mức nào, nêu chỗ hiểu sai, rồi đưa các giá trị đó vào mô hình theo dõi mức nắm vững. Đề tài theo hướng này nhưng đổi cách chấm. Thay vì để LLM cho một con số chung, mỗi câu tự luận có sẵn danh sách ý cần có; LLM xét từng ý, còn hệ thống gộp thành kết quả. Nhờ vậy người học biết mình thiếu ý nào và có thể yêu cầu chấm lại.
+
+Đề tài chưa kiểm các kết quả này với câu trả lời tiếng Việt. Vì vậy hệ thống không kết luận từ một lần chấm duy nhất mà cộng dồn nhiều câu bằng mô hình ở mục sau.
+
+\section{Mô hình Bayesian Knowledge Tracing}\label{muc:bkt}
+
+Bayesian Knowledge Tracing (BKT) là mô hình ước lượng mức nắm kiến thức từ chuỗi câu trả lời~\cite{bkt}. Mô hình coi mỗi đơn vị kiến thức ở một trong hai trạng thái: đã nắm hoặc chưa nắm. Trạng thái này không quan sát được trực tiếp; mô hình chỉ thấy kết quả làm bài, trong đó người đã nắm vẫn có thể lỡ tay và người chưa nắm vẫn có thể đoán trúng.
+
+BKT có bốn tham số: xác suất đã nắm từ đầu, xác suất học được sau mỗi lần làm $T$, xác suất đoán trúng và xác suất lỡ tay. Gọi $P$ là xác suất đã nắm trước câu trả lời có kết quả $o$. Mô hình tính lại theo hai bước. Bước thứ nhất dùng công thức Bayes để cập nhật theo kết quả vừa quan sát:
+\begin{equation}
+Q = \frac{P \cdot \Pr(o \mid \text{đã nắm})}{P \cdot \Pr(o \mid \text{đã nắm}) + (1 - P) \cdot \Pr(o \mid \text{chưa nắm})}
+\end{equation}
+
+Với câu trả lời đúng, hai xác suất trên lần lượt là 1 trừ xác suất lỡ tay và xác suất đoán trúng; với câu sai, chúng là xác suất lỡ tay và 1 trừ xác suất đoán trúng. Ví dụ, $P = 0{,}25$, xác suất lỡ tay và đoán trúng đều là 0,10 thì sau một câu đúng:
+
+\begin{equation*}
+Q = \frac{0{,}25 \cdot 0{,}90}{0{,}25 \cdot 0{,}90 + 0{,}75 \cdot 0{,}10} = 0{,}75
+\end{equation*}
+
+Bước thứ hai cộng khả năng người học vừa học được thêm nhờ làm câu đó:
+\begin{equation}
+P_{\text{mới}} = Q + (1 - Q) \cdot T
+\end{equation}
+
+Trong hệ thống của hai tác giả, người học làm bài tới khi mọi đơn vị kiến thức của một mục đạt ngưỡng 0,95 rồi mới học mục sau. BKT phù hợp với đề tài vì không cần dữ liệu của người học trước đó mới chạy được, tính nhanh và giải thích được vì sao mức nắm tăng hay giảm. Mô hình gốc có ba giới hạn: danh sách kiến thức do chuyên gia soạn, kết quả chỉ có đúng hoặc sai, và không tính việc quên. Cách xử lý ba giới hạn này trình bày ở chương~\ref{ch:thiet-ke}.
+
+\section{Thuật toán FSRS}\label{muc:fsrs}
+
+Ôn giãn cách là cách ôn lại kiến thức vào những lúc cách nhau xa dần. Free Spaced Repetition Scheduler (FSRS) là thuật toán mã nguồn mở tính thời điểm ôn cho từng mục nhớ~\cite{fsrs}. Đề tài dùng phiên bản 6.
+
+Mỗi mục nhớ có hai đại lượng: độ bền $S$ là số ngày để khả năng còn nhớ giảm xuống 0,9, và độ khó $D$ từ 1 đến 10. Khả năng còn nhớ sau $t$ ngày kể từ lần ôn gần nhất là:
+\begin{equation}
+R(t) = \left(1 + F \cdot \frac{t}{S}\right)^{-w}, \qquad F = 0{,}9^{-1/w} - 1
+\end{equation}
+
+Trong đó $w$ là tham số quyết định hình dạng đường quên, giá trị mặc định là 0,1542; $F$ được chọn để $R(S) = 0{,}9$, với $w$ mặc định thì $F \approx 0{,}98$. Sau mỗi lần ôn, $S$ và $D$ được tính lại theo mức nhớ: nhớ tốt thì $S$ tăng nên lần ôn sau xa hơn, quên thì $S$ giảm. Nhờ vậy lịch ôn riêng cho từng người với từng nội dung, thay vì các mốc ngày cố định.
+
+\section{Tổng kết chương}
+
+Chương này đã trình bày RAG để câu trả lời của LLM bám tài liệu, đồ thị kiến thức để biết khái niệm nào cần học trước, cách dùng LLM chấm câu tự luận, BKT để ước lượng mức nắm vững từ kết quả làm bài và FSRS để hẹn ngày ôn. Chương~\ref{ch:thiet-ke} trình bày cách kết hợp chúng thành quy trình học của hệ thống.
