@@ -121,8 +121,8 @@ Hỏi gia sư về ghi chép:
    trong ô.
 
 Dùng lại ghi chép bằng cách đính kèm vào câu hỏi: trong bảng Tài nguyên của ô chat, người học mở mục "Ghi chép", tìm và
-   bấm chọn một hay nhiều ghi chép. Chữ đang gõ dở trong ghi chép được lưu trước, rồi một bản chép
-   thành tệp Markdown nằm trên ô chat như tệp đính kèm khác. Bấm lại thì bỏ.
+bấm chọn một hay nhiều ghi chép. Chữ đang gõ dở trong ghi chép được lưu trước, rồi một bản chép
+thành tệp Markdown nằm trên ô chat như tệp đính kèm khác. Bấm lại thì bỏ.
 
 ## 5. Quyết định thiết kế
 
