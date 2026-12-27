@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu, bản 2
 
-Bản nháp, chờ duyệt. Cập nhật 17/12/2026 theo phần lõi mới. Vòng học mà thiết kế này phục vụ: `docs/researchs/04-khung-loi.md`.
+Bản nháp, chờ duyệt. Cập nhật 26/12/2026 theo phần lõi mới. Vòng học mà thiết kế này phục vụ: `docs/researchs/04-khung-loi.md`.
 
 ## 1. Tổng quan
 
@@ -204,11 +204,16 @@ hoặc `known`. Lịch ôn nằm ở từng khái niệm; phần `known` không 
 | position | int | Thứ tự dạy trong phần |
 | name | text | |
 | status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, cần học lại, `later` để sau |
-| mastery | real | Xác suất đã nắm P, từ 0 đến 1; ban đầu 0,25 |
+| ideas | jsonb | Các ý cần nắm của khái niệm, tối đa 4, mỗi ý kèm câu trích và trang; trống khi chưa học hay hỏi tới |
+| mastery | real | Xác suất đã nắm P, từ 0 đến 1; ban đầu 0,10 |
 | stability | real, có thể trống | Độ bền trí nhớ S, tính bằng ngày; trống khi chưa tạm đạt lần nào |
 | difficulty | real, có thể trống | Độ khó D, từ 1 đến 10 |
 | last_review_at | timestamptz, có thể trống | Lần tạm đạt hoặc ôn gần nhất, để tính khả năng còn nhớ hôm nay |
 | next_review_at | timestamptz, có thể trống | Ngày ôn tới; trống khi không hẹn |
+
+`ideas` được lập một lần, lúc khái niệm được dạy hoặc hỏi tới lần đầu, rồi giữ nguyên để giảng, soạn câu
+hỏi, chấm và xét đạt theo cùng một danh sách. Ý nào đã được trả lời đúng thì tính từ `questions`, không lưu
+riêng.
 
 Mỗi khái niệm chỉ thuộc một phần, để tiến độ không bị đếm ở hai nơi. Trong lúc lập, danh sách khái
 niệm đã chọn và gộp được giữ tạm để đối chiếu dàn ý có thiếu gì không; đối chiếu xong mới ghi phần và
@@ -244,18 +249,19 @@ nhiều tài liệu. Quan hệ chỉ dùng để tìm kiến thức hổng và �
 | id | uuid, PK | |
 | concept_id | uuid, FK `path_concepts` | Khái niệm mà câu hỏi kiểm |
 | purpose | text | `practice` luyện, `final` cuối phần, `review` ôn, `probe` hỏi thử khái niệm nền hoặc phần đã biết |
-| type | text | `choice` trắc nghiệm, `short` đáp số, `open` tự luận |
+| type | text | `choice` trắc nghiệm, `short` đáp án ngắn, `open` tự luận |
 | prompt | text | Đề |
 | options | jsonb, có thể trống | Các lựa chọn, với câu trắc nghiệm; mỗi lựa chọn sai kèm hiểu sai mà nó thể hiện |
+| explanation | text | Lời giải dựa trên đoạn nguồn, hiện cho người học sau khi chấm |
 | answer | text | Đáp án |
-| ideas | jsonb | Các ý cần có trong câu trả lời |
+| ideas | jsonb | Số thứ tự các ý được hỏi, trong `ideas` của khái niệm; trắc nghiệm và đáp án ngắn hỏi một ý |
 | quote | text | Câu trích từ tài liệu làm căn cứ |
 | page | int, có thể trống | Trang của câu trích |
 | status | text | `waiting` đang chờ trả lời hoặc chấm, `done` đã chấm, `skipped` bỏ qua, `void` hủy vì câu có lỗi |
 | response | text, có thể trống | Câu trả lời của người học; trống khi người học nói không nhớ |
 | assisted | bool | Người học đã được gợi ý trước khi trả lời |
 | result | text, có thể trống | `correct` đúng, `partial` thiếu ý, `incorrect` sai; trống khi chưa chấm |
-| detail | jsonb | Từng ý có, thiếu, sai hay chưa chắc, kèm chỗ người học đã viết; hiểu sai rút ra; kết quả cũ nếu đã chấm lại |
+| detail | jsonb | Từng ý có, thiếu, sai hay chưa chắc, kèm chỗ người học đã viết; hiểu sai rút ra; kết quả cũ nếu đã chấm lại; lý do nếu câu bị hủy |
 | review_no | int, có thể trống | Câu thuộc lần ôn thứ mấy của khái niệm; trống với câu không phải câu ôn |
 | answered_at | timestamptz, có thể trống | Lúc trả lời; trống khi chưa trả lời |
 | created_at | timestamptz | |
@@ -303,7 +309,7 @@ sửa; phần sửa nằm trong cuộc trò chuyện, không tính thêm là đ�
 | parent_id | bigint, FK `messages` | Tin nhắn trước trên cùng nhánh (sửa tin nhắn thì rẽ nhánh) |
 | role | text | `user` hoặc `assistant` |
 | content | text | |
-| extra | jsonb | Nguồn trích dẫn, bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
+| extra | jsonb | Nguồn trích dẫn, mã câu hỏi hiện trong tin nhắn (để mở đúng cuộc trò chuyện có câu đang chờ), bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
 | created_at | timestamptz | |
 
 #### `turns`: một lượt hỏi đáp
@@ -404,7 +410,7 @@ sửa; phần sửa nằm trong cuộc trò chuyện, không tính thêm là đ�
 | Chọn và gộp khái niệm, tìm quan hệ | Mục, khái niệm và đoạn của các tài liệu đó | Chưa ghi, danh sách giữ tạm |
 | Dựng và đối chiếu dàn ý | Danh sách khái niệm và quan hệ vừa tìm | `path_parts`, `path_concepts`, nguồn và khái niệm cần biết trước của chúng |
 | Duyệt dàn ý | Dàn ý kèm nguồn | Câu `probe` cho phần người học nói đã biết, phần `known`, phần hay khái niệm người học bỏ, thứ tự người học đổi; đồng ý thì lộ trình thành `active` |
-| Dạy một khái niệm | Khái niệm chưa tạm đạt đầu tiên của phần → nguồn → mục → các đoạn của mục; hiểu sai đã ghi | |
+| Dạy một khái niệm | Khái niệm chưa tạm đạt đầu tiên của phần → nguồn → mục → các đoạn của mục; hiểu sai đã ghi | `ideas` của khái niệm, chỉ lần đầu |
 | Hỏi và chấm | Các câu đã hỏi về khái niệm, để không hỏi trùng | `questions` |
 | Cập nhật khái niệm | Các câu của khái niệm, theo thứ tự | `mastery`; tạm đạt thì `passed`, `stability`, `difficulty`, `next_review_at` |
 | Người học bị kẹt | Khái niệm cần biết trước | Câu `probe` |
@@ -420,8 +426,10 @@ sư sửa thì so với dàn ý trước khi sửa: chỉ khác ở chỗ ngư�
 cập nhật tiếp; hủy câu hoặc chấm lại thì tính lại từ đầu, xét các câu theo `answered_at`.
 
 - Không tính câu `void`, câu `skipped`, và câu `assisted` mà đúng. Câu `assisted` mà sai thì tính là sai.
-- Khái niệm từng bị quên khi ôn thì tính lại từ 0,25, chỉ xét các câu sau lần quên gần nhất.
-- Khái niệm thành `passed` khi đạt luật ở mục 3.4 của tài liệu phần lõi. Số câu tự làm đúng, số lần sai
+- Tỉ lệ ý đúng của một câu đếm từ `detail`; trắc nghiệm và đáp án ngắn thì theo `result`.
+- Khái niệm từng bị quên khi ôn thì tính lại từ 0,10, chỉ xét các câu sau lần quên gần nhất, kể cả khi xét
+  các ý đã trả lời đúng.
+- Khái niệm thành `passed` khi đạt luật ở mục 3.4 của tài liệu phần lõi. Các ý đã trả lời đúng, số lần sai
   liên tiếp và số lần đã giúp đếm từ `questions`, không lưu thành cột.
 - Câu cuối phần và câu ôn cập nhật `mastery` cùng cách. Câu cuối phần trả lời chưa đúng
   thì khái niệm về `learning` để luyện lại, rồi làm câu cuối phần mới.
@@ -437,8 +445,9 @@ Lịch ôn theo từng khái niệm, tính bằng FSRS-6. Khả năng còn nhớ
 | Lúc | `stability`, `difficulty` | `next_review_at` | Trạng thái |
 |---|---|---|---|
 | Vừa tạm đạt | Khởi tạo theo mức Good, học chật vật thì mức Hard | Hôm nay cộng `stability` ngày | `passed` |
-| Ôn: đúng câu đầu, hoặc đúng câu thứ hai | FSRS cập nhật theo mức Good hoặc Hard | Hôm ôn cộng `stability` ngày | `mastered` |
-| Ôn: quên | FSRS cập nhật theo mức Again | Hôm ôn cộng `stability` ngày | `relearn`; luyện đạt lại thì về `passed` |
+| Ôn: đúng câu đầu | FSRS cập nhật theo mức Good | Hôm ôn cộng `stability` ngày | `mastered` |
+| Ôn: thiếu ý ở câu đầu, đúng câu thứ hai | FSRS cập nhật theo mức Hard | Hôm ôn cộng `stability` ngày | `mastered` |
+| Ôn: sai câu đầu, chưa đúng ở câu thứ hai, không nhớ, hoặc cần gợi ý | FSRS cập nhật theo mức Again | Hôm ôn cộng `stability` ngày | `relearn`; luyện đạt lại thì về `passed` |
 | `stability` từ 60 ngày | Giữ nguyên | Trống, không hẹn nữa | `mastered` |
 
 Ôn trễ hay ôn sớm đều tính đúng, vì FSRS dùng số ngày thật đã qua. Học lại không khởi tạo lại trí nhớ, chỉ
@@ -491,6 +500,7 @@ dùng tiếp giá trị sau khi quên.
 - Lúc đối chiếu dàn ý, khái niệm phải học nào cũng có ít nhất một nguồn; trừ lộ trình lập khi
   không có tài liệu mà cũng không tìm được trên web.
 - Cả lộ trình chỉ có một câu đang chờ, hoặc một bộ câu cuối phần.
+- Câu hỏi chỉ hỏi các ý có trong `ideas` của khái niệm; câu ôn không dùng `choice`.
 - Bài cuối phần có câu cho mọi khái niệm của phần, trừ khái niệm `later`.
 - Cuộc trò chuyện, lộ trình và tài liệu nối với nhau phải cùng không gian học.
 - Mỗi thay đổi trong một lộ trình khóa dòng `learning_paths` của nó trước khi ghi, để hai thay đổi
