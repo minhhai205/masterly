@@ -120,7 +120,9 @@ def _find(letters: _Letters, quote: Any) -> tuple[int, int | None] | None:
 
 
 def _clean(text: Any, limit: int) -> str:
-    return " ".join(unicodedata.normalize("NFC", str(text or "")).split())[:limit].strip()
+    """One line of plain text: Markdown's bold and code marks in a document are not part of a name."""
+    plain = re.sub(r"\*\*|`", "", unicodedata.normalize("NFC", str(text or "")))
+    return " ".join(plain.split())[:limit].strip()
 
 
 @dataclass

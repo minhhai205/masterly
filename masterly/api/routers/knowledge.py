@@ -24,6 +24,7 @@ from masterly.services.knowledge.store import (
     KnowledgeError,
     KnowledgeStore,
 )
+from masterly.services.learning_paths.paths import PathStore
 
 router = APIRouter()
 
@@ -148,10 +149,15 @@ async def get_base(base_id: str):
     store = _store()
     base = await _own_base(store, base_id)
     documents = await store.list_documents(base_id) or []
+    # Named on the page before a document is deleted: a path loses its sources with it.
+    used_by = await PathStore(store.account_id).paths_using([document.id for document in documents])
     current = _current_model()
     return {
         "base": _base_out(base, current),
-        "documents": [document.to_dict() for document in documents],
+        "documents": [
+            {**document.to_dict(), "used_by": used_by.get(document.id, [])}
+            for document in documents
+        ],
         "embedding_ready": current is not None,
     }
 

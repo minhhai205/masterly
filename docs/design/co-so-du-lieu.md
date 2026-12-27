@@ -40,6 +40,11 @@ erDiagram
     document_images |o--o{ chunks : "đọc thành"
     documents ||--o{ document_images : "có ảnh"
     workspaces ||--o{ learning_paths : "chứa"
+    learning_paths }o--o{ documents : "lập từ"
+    learning_paths ||--o{ path_parts : "gồm"
+    path_parts ||--o{ path_concepts : "dạy"
+    path_concepts }o--o{ document_concepts : "lấy từ"
+    path_concepts }o--o{ path_concepts : "cần biết trước"
     learning_paths ||--o{ assessments : "có"
     learning_paths |o--o{ sessions : "học qua"
     workspaces ||--o{ sessions : "chứa"
@@ -53,12 +58,13 @@ erDiagram
     workspaces ||--o{ notes : "chứa"
 ```
 
-17 bảng, chia ba vùng:
+22 bảng, chia ba vùng:
 
 - Nhóm và tài khoản: `groups`, `accounts`.
 - Theo tài khoản: `workspaces`, `memories`.
 - Theo không gian học: trò chuyện (`sessions`, `messages`, `turns`, `turn_events`),
-  lộ trình (`learning_paths`, `assessments`), tài liệu (`document_libraries`,
+  lộ trình (`learning_paths`, `path_documents`, `path_parts`, `path_concepts`,
+  `path_concept_sources`, `path_concept_prerequisites`, `assessments`), tài liệu (`document_libraries`,
   `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks`), ghi chép (`notes`).
 
 ## 3. Các bảng
@@ -203,17 +209,65 @@ nối.
 
 ### 3.4. Lộ trình
 
+Lộ trình gồm các phần, mỗi phần dạy vài khái niệm. Phần, khái niệm và quan hệ của chúng chỉ được
+ghi khi đã lập xong cả lộ trình.
+
 `learning_paths`
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
 | id | uuid, PK | |
 | workspace_id | uuid, FK `workspaces` | |
+| name, emoji | text | Tên và biểu tượng hiển thị |
 | goal | text | Mục tiêu học |
-| status | text | `active` hoặc `archived` |
-| state | jsonb | Học phần, điểm kiến thức, mức nắm vững, lịch ôn và hàng đợi ôn, điểm hoãn, câu hỏi đang chờ trả lời, nguồn của lộ trình |
+| prior_knowledge | text | Điều người học cho biết đã biết |
+| review_reminders | bool | Có nhắc ôn không; chưa dùng |
+| status | text | `draft` chưa duyệt, `active` đã duyệt |
+| stage, progress | text, int | Bước đang chạy khi lập lộ trình và tiến độ 0–100; `stage` trống khi không chạy |
+| error | text | Vì sao lần lập gần nhất dừng (mã, trang tự dịch) |
+| candidates | jsonb | Khái niệm tìm thấy mà không đưa vào lộ trình, kèm quan hệ và thứ tự gốc, để người học thêm lại; duyệt xong thì bỏ |
+| state | jsonb | Trạng thái theo cách học cũ; lộ trình mới để trống |
 | revision | int | Tăng mỗi lần ghi; thay đổi gửi kèm revision lúc đọc thì bị từ chối khi không còn khớp, tránh ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
+
+`path_documents`: bảng nối lộ trình với các tài liệu nó lập từ đó (`path_id`, `document_id`).
+
+`path_parts`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| id | uuid, PK | |
+| path_id | uuid, FK `learning_paths` | |
+| position | int | Thứ tự trong lộ trình |
+| name, objective | text | Tên và điều làm được sau khi học |
+| status | text | `new`, `learning`, `passed`, `later`, `known`; lúc lập là `new` |
+| created_at, updated_at | timestamptz | |
+
+`path_concepts`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| id | uuid, PK | |
+| part_id | uuid, FK `path_parts` | |
+| position | int | Thứ tự trong phần |
+| name | text | |
+| status | text | `new`, `learning`, `passed`, `mastered`, `relearn`, `later`; lúc lập là `new` |
+| ideas | jsonb | Các ý cần nắm, tối đa 4: nội dung, câu trích, trang, khái niệm của tài liệu mà ý lấy từ |
+| mastery | real | Xác suất đã nắm, ban đầu 0,10 |
+| stability, difficulty | real, có thể trống | Độ bền (ngày) và độ khó của trí nhớ, để hẹn ôn |
+| last_review_at, next_review_at | timestamptz, có thể trống | Lần ôn gần nhất và ngày ôn tới |
+
+`path_concept_sources`: bảng nối khái niệm của lộ trình với các khái niệm của tài liệu mà nó gộp
+từ đó (`concept_id`, `document_concept_id`). Xóa tài liệu thì mất các dòng này, khái niệm vẫn còn.
+
+`path_concept_prerequisites`: khái niệm cần biết trước.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| concept_id | uuid, PK, FK `path_concepts` | Khái niệm đang xét |
+| requires_id | uuid, PK, FK `path_concepts` | Khái niệm cần biết trước |
+| reason | text | Vì sao cần |
+| moved_up | bool | Vì quan hệ này mà khái niệm cần biết trước được thêm vào, hoặc đứng sớm hơn so với tài liệu |
 
 `assessments`: mỗi câu trả lời đã chấm là một dòng; là căn cứ để xét nắm vững và
 xếp lịch ôn. Câu sai chưa làm đúng lại là lỗi đang mở; không có bảng lỗi riêng. Điểm bị
@@ -412,6 +466,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | 0005 | F07 | `knowledge_bases`: bỏ `is_default`; các kho từng là mặc định giữ lại như kho thường |
 | 0006 | F14 | `notes`: thêm `folder`, `revision`; `workspaces`: thêm `note_folders` |
 | 0007 | Phần lõi | `knowledge_bases` đổi tên thành `document_libraries`; thêm `document_sections`, `document_concepts`; `chunks` thuộc về mục, ghi trang và ảnh bằng cột riêng; `documents`: thêm `source_url`. Đoạn cũ bị xóa, tài liệu được xử lý lại từ tệp gốc |
+| 0008 | Phần lõi | Thêm `path_documents`, `path_parts`, `path_concepts`, `path_concept_sources`, `path_concept_prerequisites`; `learning_paths`: thêm tên, biểu tượng, điều đã biết, bước lập, tiến độ, lỗi, khái niệm chưa chọn, trạng thái `draft`. Lộ trình cũ và cuộc trò chuyện của chúng bị xóa |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|
@@ -422,7 +477,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F05 Tổ chức không gian học | `workspaces`, `sessions` | |
 | F06 Điều chỉnh bộ nhớ người học | `memories` | `messages` |
 | F07 Tải lên và sắp xếp tài liệu học | `document_libraries`, `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks` | `groups` |
-| F08 Lập lộ trình | `learning_paths`, `sessions` | `messages`, `documents`, `notes` |
+| F08 Lập lộ trình | `learning_paths`, `path_*`, `document_libraries`, `documents` (trang tìm trên web), `document_concepts` | `document_sections` |
 | F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
 | F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |
 | F11 Theo dõi tiến độ lộ trình | `learning_paths`, `assessments` (học lại từ đầu) | |

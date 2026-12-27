@@ -1,138 +1,115 @@
+import type { DocumentStage, DocumentStatus } from "@/features/knowledge/api";
 import { apiFetch, apiUrl } from "@/lib/api";
 
-export type KnowledgeType = "memory" | "procedure" | "concept" | "design";
-export type PointStatus = "new" | "learning" | "mastered";
+/** What building a path is doing, in this order; "" when it is not being built. */
+export const BUILD_STAGES = [
+  "searching",
+  "documents",
+  "concepts",
+  "merging",
+  "relating",
+  "choosing",
+  "arranging",
+] as const;
+export type BuildStage = (typeof BUILD_STAGES)[number];
 
-export interface MapPoint {
-  id: string;
-  name: string;
-  type: KnowledgeType;
-  status: PointStatus;
-  mastery: number;
-  prerequisite_ids: string[];
-  topic_source_ids: string[];
-  /** When the point comes up for review, in epoch seconds; null before its first answer. */
-  next_review_at: number | null;
-}
-
-export interface MapModule {
-  id: string;
-  name: string;
-  /** What the learner can do after it. */
-  objective: string;
-  order: number;
-  mastered: number;
-  total: number;
-  knowledge_points: MapPoint[];
-}
-
-export interface PathMap {
-  name: string;
-  counts: { mastered: number; learning: number; new: number; total: number };
-  /** Reviews whose time has come. */
-  due_reviews: number;
-  complete: boolean;
-  modules: MapModule[];
-}
-
-/** One point's place in the review plan, as of the moment the path was read. */
-export interface PathReview {
-  knowledge_point_id: string;
-  knowledge_point_name: string;
-  knowledge_type: KnowledgeType;
-  /** Epoch seconds. */
-  due_at: number;
-  due: boolean;
-  forgetting_risk: number;
-  retrievability: number;
-  desired_retention: number;
-  lapse_count: number;
-  /** A wrong answer not yet answered right again. */
-  recent_failure: boolean;
-}
-
-export interface NextStep {
-  action: "answer_pending" | "review" | "teach" | "practice" | "assess" | "complete";
-  module_name: string;
-  knowledge_point_id: string;
-  knowledge_point_name: string;
-  reason: string;
-  /** On `answer_pending`: the conversation the open question was posed in. */
-  session_id?: string;
-}
-
-/** What a conversation of a path is doing: designing, learning or reviewing. */
-/** Designing the outline, or studying it; reviews are done while studying. */
-export type LearningMode = "outline" | "study";
-export const LEARNING_MODES: LearningMode[] = ["outline", "study"];
-
-export function asLearningMode(value: unknown): LearningMode {
-  // A conversation saved while reviewing was a mode of its own.
-  if (value === "review") return "study";
-  return LEARNING_MODES.includes(value as LearningMode) ? (value as LearningMode) : "outline";
-}
-
-/** Why the mode was not changed, in the words the server gave. */
-export class ModeRefused extends Error {}
-
-/** Change what a conversation of the path is doing. */
-export async function setSessionMode(
-  pathId: string,
-  sessionId: string,
-  mode: LearningMode,
-): Promise<void> {
-  const response = await apiFetch(
-    apiUrl(`${BASE}/${encodeURIComponent(pathId)}/sessions/${encodeURIComponent(sessionId)}/mode`),
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    },
-  );
-  if (response.status === 409) {
-    const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-    throw new ModeRefused(typeof body.detail === "string" ? body.detail : "");
-  }
-  await json(response);
-}
-
-export interface LearnerProfile {
-  prior_knowledge: string;
-  target_level: string;
-  time_budget: string;
-  preferences: string;
-  notes: string;
-}
-
-export interface PathSource {
-  id: string;
-  kind: string;
-  /** What it refers to: an attachment, a knowledge base or a note, by its id. */
-  source_id: string;
-  label: string;
-  available: boolean;
-  /** For a knowledge base: its name, and the one document used of it, if so. */
-  metadata?: { knowledge_base?: string; document_id?: string; path?: string };
-}
-
+/** A path without its outline, as lists show it. */
 export interface LearningPath {
   id: string;
   name: string;
   goal: string;
+  prior_knowledge: string;
   emoji: string;
+  /** A draft waits for the learner to agree to its outline. */
+  status: "draft" | "active";
+  stage: BuildStage | "";
+  /** How far the stage is, 0–100; 0 when the stage does not say. */
+  progress: number;
+  /** Why the last build stopped: a code the page translates. */
+  error: string;
+  /** Raised by every change; sent back so that an older page cannot undo a newer one. */
   revision: number;
-  sources: PathSource[];
-  map: PathMap;
-  next: NextStep;
-  /** Due ones first by forgetting risk, then the rest by date. */
-  reviews: PathReview[];
-  review_settings: { desired_retention: number };
-  learner_profile: LearnerProfile | null;
+  parts: number;
+  concepts: number;
   session_count: number;
+  created_at: number;
   updated_at: number;
 }
 
-/** A conversation of a path, as its page lists it. */
+export interface PathDocument {
+  id: string;
+  library_id: string;
+  library: string;
+  name: string;
+  status: DocumentStatus;
+  stage: DocumentStage;
+  progress: number;
+  error: string;
+  /** Where a page found on the web came from; "" for an upload. */
+  source_url: string;
+}
+
+/** What to grasp of a concept, with the words of the document that say it. */
+export interface PathIdea {
+  text: string;
+  quote: string;
+  page: number | null;
+}
+
+/** Where the documents teach a concept. */
+export interface ConceptSource {
+  document_id: string;
+  library_id: string;
+  document: string;
+  source_url: string;
+  section: string;
+  page: number | null;
+  quote: string;
+}
+
+/** A concept that must be known first, and why. */
+export interface Requirement {
+  id: string;
+  name: string;
+  reason: string;
+  /** It was put before its place in the documents for this. */
+  moved_up: boolean;
+}
+
+export interface PathConcept {
+  id: string;
+  name: string;
+  ideas: PathIdea[];
+  sources: ConceptSource[];
+  requires: Requirement[];
+}
+
+export interface PathPart {
+  id: string;
+  name: string;
+  /** What the learner can do after it. */
+  objective: string;
+  concepts: PathConcept[];
+}
+
+/** A concept of the documents left out of the outline; a draft can take it in. */
+export interface Candidate {
+  id: string;
+  name: string;
+  ideas: PathIdea[];
+  sources: ConceptSource[];
+  /** The learner said they know it already. */
+  known: boolean;
+  /** The names of the concepts in the outline that need it first. */
+  needed_by: string[];
+}
+
+export interface PathDetail extends LearningPath {
+  documents: PathDocument[];
+  outline: { parts: PathPart[]; candidates: Candidate[] };
+}
+
+/** A conversation of a path, as the sidebar lists it. */
 export interface PathSession {
   id: string;
   title: string;
@@ -144,151 +121,114 @@ export interface PathSession {
 
 export class PathNotFound extends Error {}
 
+/** Refused by the server; `code` is the reason it gave. */
+export class PathRefused extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
 const BASE = "/api/v1/learning-paths";
+const pathUrl = (id: string, rest = "") => apiUrl(`${BASE}/${encodeURIComponent(id)}${rest}`);
 
 async function json<T>(response: Response): Promise<T> {
+  if (response.ok) return (await response.json()) as T;
   if (response.status === 404) throw new PathNotFound();
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()) as T;
+  const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+  throw new PathRefused(typeof body.detail === "string" ? body.detail : `http_${response.status}`);
+}
+
+async function send<T>(url: string, method: string, body?: unknown): Promise<T> {
+  return json<T>(
+    await apiFetch(url, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    }),
+  );
 }
 
 export async function listPaths(): Promise<LearningPath[]> {
   return (await json<{ paths: LearningPath[] }>(await apiFetch(apiUrl(BASE)))).paths;
 }
 
-export async function getPath(id: string): Promise<LearningPath> {
-  return json(await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`)));
+export async function getPath(id: string): Promise<PathDetail> {
+  return json(await apiFetch(pathUrl(id)));
 }
 
-/** One counted answer on a point: to a question, or an explanation the tutor judged. */
-export interface PointAttempt {
-  id: string;
-  kind: "quiz" | "review" | "qualitative";
-  prompt: string;
-  question_type: string;
-  answer: string;
-  result: "correct" | "incorrect" | "partial";
-  correct: boolean;
-  error_type: string;
-  corrected: boolean;
-  at: number;
+export interface NewPath {
+  goal: string;
+  prior_knowledge: string;
+  emoji: string;
+  /** Documents of the learner's libraries, by id. */
+  documents: string[];
+  /** False when files are still to be uploaded to it. */
+  build: boolean;
 }
 
-/** A question answered wrong at least once; `cleared` once its last answer was right. */
-export interface PointMistake {
-  question_id: string;
-  prompt: string;
-  error_type: string;
-  retries: number;
-  cleared: boolean;
-  at: number;
+/** As many documents as a path is built from. */
+export const MAX_PATH_DOCUMENTS = 50;
+
+export function createPath(path: NewPath): Promise<PathDetail> {
+  return send(apiUrl(BASE), "POST", path);
 }
 
-export interface PointReport {
-  id: string;
+/** Keep one file for the path, in the library *libraryId* or a new one. */
+export async function uploadToPath(
+  id: string,
+  file: File,
+  libraryId: string,
+): Promise<{ library_id: string; documents: string[]; refused: { name: string; code: string }[] }> {
+  const form = new FormData();
+  form.append("files", file);
+  form.append("library_id", libraryId);
+  return json(await apiFetch(pathUrl(id, "/documents"), { method: "POST", body: form }));
+}
+
+/** Build the path, or build it again with what the learner changed. */
+export function buildPath(
+  id: string,
+  change: { goal?: string; prior_knowledge?: string; skip_failed?: boolean } = {},
+): Promise<PathDetail> {
+  return send(pathUrl(id, "/build"), "POST", change);
+}
+
+export function stopBuilding(id: string): Promise<PathDetail> {
+  return send(pathUrl(id, "/stop"), "POST");
+}
+
+/** A part as the learner leaves it; a new one has no id. */
+export interface ArrangedPart {
+  id: string | null;
   name: string;
-  type: KnowledgeType;
-  module_id: string;
-  module_name: string;
-  status: PointStatus;
-  gate: "quantitative" | "qualitative";
-  mastered: boolean;
-  mastery: number;
-  threshold: number;
-  deferred: boolean;
-  attempts: PointAttempt[];
-  answered_count: number;
-  correct_count: number;
-  errors: PointMistake[];
-  review: {
-    due_at: number;
-    due: boolean;
-    retrievability: number;
-    forgetting_risk: number;
-    desired_retention: number;
-    lapse_count: number;
-    stability: number;
-  } | null;
+  objective: string;
+  concepts: string[];
 }
 
-export async function getPoint(pathId: string, pointId: string): Promise<PointReport> {
-  const url = `${BASE}/${encodeURIComponent(pathId)}/points/${encodeURIComponent(pointId)}`;
-  return (await json<{ point: PointReport }>(await apiFetch(apiUrl(url)))).point;
+export function arrangeOutline(
+  id: string,
+  revision: number,
+  parts: ArrangedPart[],
+): Promise<PathDetail> {
+  return send(pathUrl(id, "/outline"), "PUT", { revision, parts });
 }
 
-/** A file uploaded for the path, or a knowledge base: whole, or one `document` in it. */
-export interface SourceChoice {
-  kind: "file" | "knowledge_base" | "note";
-  id: string;
-  document?: string;
-  /** Shown while choosing; not sent. */
-  label?: string;
+/** Take concepts that were left out into the outline, with what they need. */
+export function addConcepts(id: string, revision: number, concepts: string[]): Promise<PathDetail> {
+  return send(pathUrl(id, "/concepts"), "POST", { revision, concepts });
 }
 
-/** As many as a path keeps. */
-export const MAX_SOURCES = 16;
-
-export async function createPath(
-  goal: string,
-  emoji: string,
-  sources: SourceChoice[] = [],
-): Promise<LearningPath> {
-  return json(
-    await apiFetch(apiUrl(BASE), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        goal,
-        emoji,
-        sources: sources.map(({ kind, id, document }) =>
-          document ? { kind, id, document } : { kind, id },
-        ),
-      }),
-    }),
-  );
+export function approvePath(id: string, revision: number): Promise<PathDetail> {
+  return send(pathUrl(id, "/approve"), "POST", { revision });
 }
 
-/** An empty name gives the path back its derived one. */
-export async function renamePath(id: string, name: string): Promise<LearningPath> {
-  return json(
-    await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    }),
-  );
+export function renamePath(id: string, name: string): Promise<PathDetail> {
+  return send(pathUrl(id), "PATCH", { name });
 }
 
-/** The recall targets a learner can pick; a higher one brings reviews sooner. */
-export const RECALL_TARGETS = [0.7, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99];
-
-export async function setRecallTarget(id: string, desiredRetention: number): Promise<LearningPath> {
-  return json(
-    await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/review-settings`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ desired_retention: desiredRetention }),
-    }),
-  );
-}
-
-/** Refused (409) while one of the path's conversations is being answered. */
-export class PathBusy extends Error {}
-
-/** Learn the path again: the outline stays, progress, answers and reviews go. */
-export async function resetPath(id: string): Promise<LearningPath> {
-  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}/reset`), {
-    method: "POST",
-  });
-  if (response.status === 409) throw new PathBusy();
-  return json(response);
-}
-
-/** Deletes the path with its conversations; refused while one is being answered. */
 export async function deletePath(id: string): Promise<void> {
-  const response = await apiFetch(apiUrl(`${BASE}/${encodeURIComponent(id)}`), { method: "DELETE" });
-  if (response.status === 409) throw new PathBusy();
-  await json(response);
+  await send(pathUrl(id), "DELETE");
 }
 
 interface StoredSession {
@@ -321,19 +261,5 @@ export function announcePathsChanged(): void {
 }
 
 export const pathRoute = (id: string) => `/paths/${id}`;
-/** A new conversation on the path; it opens to design the outline unless told otherwise. */
-export const newSessionRoute = (pathId: string, mode: LearningMode = "outline") =>
-  `/paths/${pathId}/sessions/new${mode === "outline" ? "" : `?mode=${mode}`}`;
-/** What a learning or review button asks the path's conversation for. */
-export type LearningRequest = "learn" | "review";
-/**
- * The path's latest conversation, asked for *request*: to review what is due or
- * *pointId*, or to teach *pointId*; plain "learn" only brings it to studying.
- * A path with no conversation opens a new one that studies.
- */
-export const continueRoute = (pathId: string, request: LearningRequest = "learn", pointId = "") =>
-  `/paths/${pathId}/sessions/continue?ask=${request}${pointId ? `&point=${encodeURIComponent(pointId)}` : ""}`;
-export const asLearningRequest = (value: unknown): LearningRequest | "" =>
-  value === "learn" || value === "review" ? value : "";
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;

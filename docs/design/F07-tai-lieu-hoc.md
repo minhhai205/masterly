@@ -312,7 +312,8 @@ Một kho có ba thẻ:
   con giữ nguyên dưới thư mục đích.
 - Chuyển tài liệu hay thư mục bằng kéo thả vào thư mục (hoặc ra ngoài cùng), hoặc bằng menu
   "Chuyển đến". Menu chỉ liệt kê những nơi chuyển được, không có chính thư mục đó và thư mục con
-  của nó. Xóa tài liệu cần xác nhận ngay trên dòng.
+  của nó. Xóa tài liệu cần xác nhận ngay trên dòng; tài liệu
+  đang được lộ trình nào dùng thì dòng đó nêu tên các lộ trình sẽ mất liên kết tới nó.
 - Xem trước PDF bằng trình xem PDF của trình duyệt; văn bản hiện nguyên dạng; Markdown hiện như
   tin nhắn của gia sư (có công thức); ảnh hiện nguyên ảnh. Văn bản dài chỉ hiện phần đầu. Word,
   PowerPoint không có bản xem trước, chỉ có nút tải về: dựng lại đúng bố cục của chúng cần thêm

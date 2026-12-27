@@ -71,13 +71,17 @@ export function useKnowledgeText() {
       Object.entries(document.notes ?? {})
         .filter(([code, count]) => NOTES[code] && count > 0)
         .map(([code, count]) => t(NOTES[code], { count })),
-    stage: (document: KnowledgeDocument) =>
+    stage: (document: Pick<KnowledgeDocument, "stage">) =>
       document.stage ? t(STAGES[document.stage] ?? "Processing") : t("Waiting"),
   };
 }
 
 /** A document's state: processing with its progress, ready, or failed. */
-export function DocumentBadge({ document }: { document: KnowledgeDocument }) {
+export function DocumentBadge({
+  document,
+}: {
+  document: Pick<KnowledgeDocument, "status" | "stage" | "progress">;
+}) {
   const { t } = useTranslation();
   const text = useKnowledgeText();
   if (document.status === "processing" || document.stage === "concepts") {
