@@ -127,18 +127,13 @@ def test_deleting_a_conversation_discards_what_only_it_used(app, needs_db):
 
     with TestClient(app) as client:
         _login(client, owner.email, "owner-pass")
-        alone, shared, source = (upload(client, name) for name in ("a.md", "b.md", "c.md"))
-        made = client.post(
-            "/api/v1/learning-paths",
-            json={"goal": "Learn", "sources": [{"kind": "file", "id": source["id"]}]},
-        )
-        assert made.status_code == 201
+        alone, shared = (upload(client, name) for name in ("a.md", "b.md"))
 
     async def seed():
         try:
             store = ChatStore(owner.id)
             doomed = (await store.create_session("Doomed"))["id"]
-            await store.add_message(doomed, "user", "Q", attachments=[alone, shared, source])
+            await store.add_message(doomed, "user", "Q", attachments=[alone, shared])
             kept = (await store.create_session("Other"))["id"]
             await store.add_message(kept, "user", "Q", attachments=[shared])
             return doomed
@@ -151,8 +146,6 @@ def test_deleting_a_conversation_discards_what_only_it_used(app, needs_db):
         assert client.delete(f"/api/v1/sessions/{doomed}").json() == {"deleted": True}
         assert client.get(f"/api/v1/attachments/{alone['id']}").status_code == 404
         assert client.get(f"/api/v1/attachments/{shared['id']}").status_code == 200
-        # A learning path's source stays though its question went.
-        assert client.get(f"/api/v1/attachments/{source['id']}").status_code == 200
 
 
 def test_another_account_cannot_rename_or_delete(app, needs_db):

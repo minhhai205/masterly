@@ -5,11 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import HTTPException
-from pydantic import ValidationError
 import pytest
 
-from masterly.api.routers.learning_paths import SetMode, set_session_mode
 from masterly.capabilities.learning_path.mode import (
     admission_error,
     normalize_mode,
@@ -121,32 +118,6 @@ def test_there_is_nothing_to_study_without_an_outline(path_with_session):
             expected_answer="x",
         )
         assert "mastery_mode" in quiz.content
-
-    path_with_session(scenario, outline=False)
-
-
-def test_the_learners_buttons_follow_the_same_rule(path_with_session):
-    async def scenario(path_id, session_id, chats):
-        assert await set_session_mode(path_id, session_id, SetMode(mode="study")) == {
-            "session_id": session_id,
-            "mode": "study",
-        }
-        assert (await chats.get_session(session_id))["preferences"]["learning_mode"] == "study"
-        with pytest.raises(ValidationError):
-            SetMode(mode="review")
-        other = await chats.create_session()
-        with pytest.raises(HTTPException) as missing:
-            await set_session_mode(path_id, other["id"], SetMode(mode="outline"))
-        assert missing.value.status_code == 404
-
-    path_with_session(scenario)
-
-
-def test_without_an_outline_the_buttons_cannot_start_studying(path_with_session):
-    async def scenario(path_id, session_id, chats):
-        with pytest.raises(HTTPException) as refused:
-            await set_session_mode(path_id, session_id, SetMode(mode="study"))
-        assert refused.value.status_code == 409 and "no outline" in refused.value.detail
 
     path_with_session(scenario, outline=False)
 

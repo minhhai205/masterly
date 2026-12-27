@@ -273,6 +273,13 @@ export function DocumentTree({ base, documents, selectedId, onSelect, onChanged,
                   {text.failure(document.error)}
                 </span>
               )}
+              {confirmFor === key && Boolean(document.used_by?.length) && (
+                <span className="mt-1 block text-[11px] leading-snug text-red-600 dark:text-red-400">
+                  {t("Learning paths built from it lose their links to this document: {{names}}", {
+                    names: document.used_by?.join(", "),
+                  })}
+                </span>
+              )}
               {document.status === "ready" &&
                 text.notes(document).map((note) => (
                   <span

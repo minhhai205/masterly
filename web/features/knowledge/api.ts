@@ -39,6 +39,8 @@ export interface KnowledgeDocument {
   notes: Record<string, number>;
   /** Where a page found on the web came from; "" for an upload. */
   source_url: string;
+  /** The learning paths built from it, by name; only where a library lists its documents. */
+  used_by?: string[];
   created_at: number;
   updated_at: number;
 }
