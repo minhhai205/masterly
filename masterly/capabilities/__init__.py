@@ -1,17 +1,16 @@
 """Turn-scoped extensions of the chat loop.
 
 A loop capability reuses the full chat tool surface and, when active, adds its
-own tools and a system prompt block on top. Chat itself has none; a learning
-path's conversations have the tutor.
+own tools and a system prompt block on top. There is none at present: studying a
+learning path is a loop of its own.
 """
 
 from __future__ import annotations
 
-from masterly.capabilities.learning_path.loop import LearningPathLoop
 from masterly.capabilities.protocol import LoopExtension, PromptBlock
 from masterly.core.context import UnifiedContext
 
-LOOP_CAPABILITIES: tuple[LoopExtension, ...] = (LearningPathLoop(),)
+LOOP_CAPABILITIES: tuple[LoopExtension, ...] = ()
 
 
 def active_loop_capabilities(context: UnifiedContext) -> tuple[LoopExtension, ...]:

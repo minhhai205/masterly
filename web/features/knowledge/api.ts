@@ -19,11 +19,12 @@ export interface KnowledgeBase {
 }
 
 export type DocumentStatus = "processing" | "ready" | "failed";
-export type DocumentStage = "" | "reading" | "images" | "chunking" | "embedding";
+/** `concepts` comes after a document is ready: it is being read for what it teaches. */
+export type DocumentStage = "" | "reading" | "images" | "chunking" | "embedding" | "concepts";
 
 export interface KnowledgeDocument {
   id: string;
-  knowledge_base_id: string;
+  library_id: string;
   /** "" is the top of the base. */
   folder: string;
   name: string;
@@ -36,8 +37,41 @@ export interface KnowledgeDocument {
   error: string;
   /** What a ready document left out, by code, with how many. */
   notes: Record<string, number>;
+  /** Where a page found on the web came from; "" for an upload. */
+  source_url: string;
+  /** The learning paths built from it, by name; only where a library lists its documents. */
+  used_by?: string[];
   created_at: number;
   updated_at: number;
+}
+
+/** What to grasp of a concept, with the words of the document that say it. */
+export interface ConceptIdea {
+  text: string;
+  quote: string;
+  page: number | null;
+  /** The quote is from what was read off a figure, not the document's own words. */
+  figure?: boolean;
+}
+
+/** A concept a section teaches (`definition`) or only illustrates (`example`). */
+export interface DocumentConcept {
+  id: string;
+  name: string;
+  role: "definition" | "example";
+  ideas: ConceptIdea[];
+  page: number | null;
+  quote: string;
+}
+
+export interface DocumentSection {
+  id: string;
+  title: string;
+  page_from: number | null;
+  page_to: number | null;
+  /** Whether it was read for concepts yet. */
+  status: "pending" | "ready" | "failed";
+  concepts: DocumentConcept[];
 }
 
 export interface BaseDetail {
@@ -157,6 +191,18 @@ export async function moveDocument(
 
 export async function retryDocument(baseId: string, documentId: string): Promise<KnowledgeDocument> {
   return json(await send(`${documentUrl(baseId, documentId)}/retry`, "POST"));
+}
+
+export async function getConcepts(
+  baseId: string,
+  documentId: string,
+): Promise<{ document: KnowledgeDocument; sections: DocumentSection[] }> {
+  return json(await apiFetch(apiUrl(`${documentUrl(baseId, documentId)}/concepts`)));
+}
+
+/** Read the sections not read yet, or that failed, for the concepts they teach. */
+export async function findConcepts(baseId: string, documentId: string): Promise<void> {
+  await json(await send(`${documentUrl(baseId, documentId)}/concepts`, "POST"));
 }
 
 export async function deleteDocument(baseId: string, documentId: string): Promise<void> {

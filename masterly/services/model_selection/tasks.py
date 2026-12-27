@@ -64,8 +64,11 @@ class TaskKind(StrEnum):
     ATTACHMENT_OUTLINE = "attachment_outline"
     CHAT_STARTERS = "chat_starters"
     CHAT_ASK_HINT = "chat_ask_hint"
-    MASTERY_ASK_HINT = "mastery_ask_hint"
     MASTERY_GOAL_NAME = "mastery_goal_name"
+    CONCEPT_EXTRACTION = "concept_extraction"
+    PATH_BUILDING = "path_building"
+    QUESTION_WRITING = "question_writing"
+    ANSWER_GRADING = "answer_grading"
 
 
 @dataclass(frozen=True)
@@ -83,8 +86,11 @@ TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.ATTACHMENT_OUTLINE, "chat"),
     TaskKindSpec(TaskKind.CHAT_STARTERS, "chat"),
     TaskKindSpec(TaskKind.CHAT_ASK_HINT, "chat"),
+    TaskKindSpec(TaskKind.CONCEPT_EXTRACTION, "mastery"),
+    TaskKindSpec(TaskKind.PATH_BUILDING, "mastery"),
+    TaskKindSpec(TaskKind.QUESTION_WRITING, "mastery"),
+    TaskKindSpec(TaskKind.ANSWER_GRADING, "mastery"),
     TaskKindSpec(TaskKind.MASTERY_GOAL_NAME, "mastery"),
-    TaskKindSpec(TaskKind.MASTERY_ASK_HINT, "mastery"),
 )
 
 # The three ways a task model can be chosen, global or per kind. A fourth state

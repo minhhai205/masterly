@@ -6,6 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 export const BOTTOM_PX = 80;
 /** After an answer ends, late growth (images, a card) is followed this long. */
 const AFTER_ANSWER_MS = 4000;
+/** Kept free above what the view stops at. */
+const CEILING_GAP = 20;
 
 interface AutoScrollOptions {
   hasMessages: boolean;
@@ -34,14 +36,25 @@ export function useChatAutoScroll({
 }: AutoScrollOptions) {
   const containerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
+  // Selects what must not scroll out at the top while the view follows the growth.
+  const ceilingRef = useRef("");
+
+  /** How far down to go: the bottom, or less to keep the ceiling in view. */
+  const target = useCallback((container: HTMLElement) => {
+    const ceiling = ceilingRef.current ? container.querySelector(ceilingRef.current) : null;
+    if (!ceiling) return container.scrollHeight;
+    const top =
+      ceiling.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+    return Math.min(container.scrollHeight, Math.max(0, top - CEILING_GAP));
+  }, []);
 
   const pinToBottom = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
     // Assigned, not animated: set in the same layout pass, so no frame shows
     // new content at the old position.
-    container.scrollTop = container.scrollHeight;
-  }, []);
+    container.scrollTop = target(container);
+  }, [target]);
 
   // Every change the page itself sees: a message, text, a step.
   useLayoutEffect(() => {
@@ -74,7 +87,7 @@ export function useChatAutoScroll({
         shouldAutoScrollRef.current = false;
         return;
       }
-      container.scrollTop = container.scrollHeight;
+      container.scrollTop = target(container);
       lastPinned = container.scrollTop;
       pinnedHeight = container.scrollHeight;
     };
@@ -95,7 +108,7 @@ export function useChatAutoScroll({
       container.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [isStreaming, hasMessages]);
+  }, [isStreaming, hasMessages, target]);
 
   // Just after an answer ends, what mounts late (a card, an image) still
   // grows it; follow that briefly, but no longer, or opening a step or a
@@ -171,12 +184,17 @@ export function useChatAutoScroll({
 
   /** Go to the latest and follow it again. */
   const scrollToBottom = useCallback(() => {
+    ceilingRef.current = "";
     shouldAutoScrollRef.current = true;
     pinToBottom();
   }, [pinToBottom]);
 
-  /** Follow the bottom again, as when the reader sends something. */
-  const follow = useCallback(() => {
+  /**
+   * Follow the bottom again, as when the reader sends something. With *ceiling*,
+   * a selector, the view goes no further than that element: what comes is read from there on.
+   */
+  const follow = useCallback((ceiling = "") => {
+    ceilingRef.current = ceiling;
     shouldAutoScrollRef.current = true;
   }, []);
 

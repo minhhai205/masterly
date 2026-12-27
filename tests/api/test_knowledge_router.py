@@ -202,3 +202,56 @@ def test_an_image_is_read_by_the_chat_model_and_shown_in_the_page(
         shown = client.get(f"{URL}/{base_id}/documents/{doc['id']}/file?preview=true")
         assert shown.headers["content-type"] == "image/png"
         assert shown.headers["content-disposition"].startswith("inline")
+
+
+def test_concepts_are_found_on_request_and_shown_by_section(app, needs_db, embedding, monkeypatch):
+    from masterly.services.knowledge import concepts
+
+    async def ask(kind, system, prompt, *, key, seconds=0):
+        return [
+            {
+                "name": "Đạo hàm",
+                "role": "definition",
+                "quote": "Đạo hàm là tốc độ thay đổi",
+                "ideas": [{"text": "tốc độ thay đổi", "quote": "là tốc độ thay đổi của hàm số"}],
+            }
+        ]
+
+    monkeypatch.setattr(concepts, "ask_list", ask)
+    owner = new_owner()
+    learner = new_learner(owner.group_id)
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        base_id = client.post(URL, json={"name": "Giải tích"}).json()["id"]
+        text = "# Đạo hàm\n\nĐạo hàm là tốc độ thay đổi của hàm số."
+        client.post(f"{URL}/{base_id}/documents", files=[("files", ("a.md", text.encode(), "text/markdown"))])
+        doc = _settled(client, base_id)["documents"][0]
+        url = f"{URL}/{base_id}/documents/{doc['id']}/concepts"
+
+        [section] = client.get(url).json()["sections"]
+        assert (section["title"], section["status"], section["concepts"]) == ("Đạo hàm", "pending", [])
+
+        assert client.post(url).status_code == 202
+        for _ in range(100):
+            body = client.get(url).json()
+            if body["document"]["stage"] == "" and body["sections"][0]["status"] == "ready":
+                break
+            time.sleep(0.05)
+        [section] = body["sections"]
+        assert section["status"] == "ready"
+        assert section["concepts"][0]["name"] == "Đạo hàm"
+        assert section["concepts"][0]["ideas"][0]["text"] == "tốc độ thay đổi"
+
+        _login(client, learner.email, "learner-pass")
+        assert client.get(url).status_code == 404 and client.post(url).status_code == 404
+
+
+def test_no_upload_without_an_embedding_model(app, needs_db, embedding):
+    owner = new_owner()
+    with TestClient(app) as client:
+        _login(client, owner.email, "owner-pass")
+        base_id = client.post(URL, json={"name": "Hóa"}).json()["id"]
+        embedding["key"] = ""
+        sent = client.post(f"{URL}/{base_id}/documents", files=[("files", ("a.txt", b"abc", "text/plain"))])
+        assert (sent.status_code, sent.json()["detail"]) == (409, "embedding_not_set")
+        assert client.get(f"{URL}/{base_id}").json()["documents"] == []

@@ -282,8 +282,7 @@ async def test_get_settings_never_returns_catalog_secrets(monkeypatch: pytest.Mo
         "chat",
         "chat",
         "chat",
-        "mastery",
-        "mastery",
+        *["mastery"] * 5,
     ]
 
 

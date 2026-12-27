@@ -1,22 +1,21 @@
-import { PathSession } from "@/components/learning/PathSession";
-import { asLearningRequest } from "@/features/learning/api";
+import { StudySession } from "@/components/learning/StudySession";
+import { readRequest } from "@/features/learning/api";
 
+/** A conversation of a path; "new" is one not begun yet. */
 export default async function PathSessionPage({
   params,
   searchParams,
 }: Readonly<{
   params: Promise<{ pathId: string; sessionId: string }>;
-  searchParams: Promise<{ ask?: string; point?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
   const { pathId, sessionId } = await params;
-  const { ask, point } = await searchParams;
   return (
-    <PathSession
+    <StudySession
       key={sessionId}
       pathId={pathId}
-      sessionId={sessionId}
-      request={asLearningRequest(ask)}
-      point={point ?? ""}
+      sessionId={sessionId === "new" ? undefined : sessionId}
+      request={readRequest(await searchParams)}
     />
   );
 }

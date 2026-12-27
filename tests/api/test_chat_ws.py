@@ -115,7 +115,7 @@ def test_a_path_is_asked_over_the_socket_and_a_missing_one_refused(client, monke
 
     monkeypatch.setattr(learning_paths, "suggest_path_name", no_name)
     _login(client, new_owner())
-    path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus"}).json()
+    path = client.post("/api/v1/learning-paths", json={"goal": "Learn calculus", "build": False}).json()
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "start_turn", "content": "Hi", "path_id": path["id"], **V})
         events = _until(ws, "session_meta")

@@ -23,7 +23,6 @@ import {
   removeMessage,
   selectSibling,
   visiblePath,
-  type CardMessage,
   type ChatMessage,
   type Conversation,
   type NoteSelectionShown,
@@ -31,7 +30,7 @@ import {
 import type { ModelChoice } from "./models";
 import { deleteConversation, renameConversation, setArchived } from "./history-api";
 import { useHistory } from "./HistoryProvider";
-import { isTurnEvent, type ServerMessage } from "./protocol";
+import { isTurnEvent, type ServerMessage, type StudyAction } from "./protocol";
 import { openCard, type CardReply } from "./steps";
 import { ChatSocket, type ConnectionState } from "./socket";
 
@@ -93,8 +92,8 @@ interface ChatContextValue {
     content: string,
     attachments: Attachment[],
     editing?: ChatMessage,
-    /** The question card this message answers or declines. */
-    card?: CardMessage,
+    /** On a learning path: what the learner did. */
+    study?: StudyAction,
   ) => boolean;
   regenerate: (id: string) => boolean;
   /** Answer the next questions with this model; null for the group's default. */
@@ -102,7 +101,6 @@ interface ChatContextValue {
   /** Search these knowledge bases for the next questions. */
   setKnowledge: (id: string, bases: string[]) => void;
   /** What a conversation on a path is doing, as saved or as a new one opens. */
-  setLearningMode: (id: string, mode: string) => void;
   /** The note open beside a conversation; kept with it once it exists. */
   setNote: (id: string, noteId: string | null) => void;
   /** What of the open note goes with the next questions; null while none is open. */
@@ -352,7 +350,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       content: string,
       attachments: Attachment[],
       editing?: ChatMessage,
-      card?: CardMessage,
+      study?: StudyAction,
     ) => {
       const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       if (conversation.turn || pending.current[id]) return false;
@@ -368,17 +366,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         model: conversation.model,
         ...chosenKnowledge(conversation),
         ...(notes.current[id] ? { note: notes.current[id].note } : {}),
-        ...(card?.answer !== undefined
-          ? { mastery_answer: { question_id: card.questionId, text: card.answer } }
-          : card
-            ? { mastery_skip: { question_id: card.questionId } }
-            : {}),
+        ...(study ? { study } : {}),
         ...(isNew(id)
           ? onPath
-            ? {
-                path_id: onPath,
-                ...(conversation.learningMode ? { learning_mode: conversation.learningMode } : {}),
-              }
+            ? { path_id: onPath }
             : {}
           : { session_id: id, parent_message_id: parentId }),
       });
@@ -389,7 +380,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const asked = { ...conversation, modelReset: false };
       update(
         id,
-        addQuestion(asked, content, parentId, temporaryId, attachments, card, notes.current[id]?.shown),
+        addQuestion(asked, content, parentId, temporaryId, attachments, study, notes.current[id]?.shown),
       );
       return true;
     },
@@ -423,15 +414,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     (id: string, model: ModelChoice | null) => {
       const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
       update(id, { ...conversation, model, modelReset: false });
-    },
-    [update],
-  );
-
-  const setLearningMode = useCallback(
-    (id: string, learningMode: string) => {
-      const conversation = latest.current[id] ?? { ...EMPTY, id, pathId: pathOf(id) };
-      if (conversation.learningMode === learningMode) return;
-      update(id, { ...conversation, learningMode });
     },
     [update],
   );
@@ -562,7 +544,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       regenerate,
       setModel,
       setKnowledge,
-      setLearningMode,
       setNote,
       attachNote,
       stop,
@@ -587,7 +568,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       regenerate,
       setModel,
       setKnowledge,
-      setLearningMode,
       setNote,
       attachNote,
       stop,

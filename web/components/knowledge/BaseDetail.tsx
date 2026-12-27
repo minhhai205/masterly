@@ -74,7 +74,10 @@ export function BaseDetail({
     void load();
   }, [load]);
 
-  const processing = detail?.documents.some((document) => document.status === "processing") ?? false;
+  const processing =
+    detail?.documents.some(
+      (document) => document.status === "processing" || document.stage === "concepts",
+    ) ?? false;
   useEffect(() => {
     if (!processing) return;
     const timer = window.setTimeout(() => void load(), POLL_MS);
@@ -97,7 +100,7 @@ export function BaseDetail({
   if (missing) {
     return (
       <main className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-sm text-[var(--muted-foreground)]">{t("This knowledge base no longer exists.")}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{t("This document library no longer exists.")}</p>
         <Link href={documentsRoute} prefetch={false} className="text-sm underline underline-offset-4">
           {t("Back to documents")}
         </Link>
@@ -109,7 +112,7 @@ export function BaseDetail({
       <main className="flex h-full items-center justify-center text-[var(--muted-foreground)]">
         {failed ? (
           <button type="button" onClick={() => void load()} className="text-sm underline underline-offset-4">
-            {t("Could not load the knowledge base. Try again")}
+            {t("Could not load the document library. Try again")}
           </button>
         ) : (
           <Loader2 size={20} className="animate-spin" />
@@ -169,7 +172,7 @@ export function BaseDetail({
               <AlertTriangle size={16} className="shrink-0" />
               <p className="min-w-0 flex-1">
                 {t(
-                  "The group's embedding model has changed. The tutor cannot search this knowledge base until its documents are processed again.",
+                  "The group's embedding model has changed. The tutor cannot search this document library until its documents are processed again.",
                 )}
               </p>
               <button
@@ -203,6 +206,7 @@ export function BaseDetail({
             <div className="mx-auto max-w-3xl">
               <AddDocuments
                 base={base}
+                embeddingReady={detail.embedding_ready}
                 onUploaded={async (allTaken) => {
                   await load();
                   if (allTaken) setSection("files");

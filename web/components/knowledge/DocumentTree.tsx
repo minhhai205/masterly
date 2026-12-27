@@ -208,7 +208,7 @@ export function DocumentTree({ base, documents, selectedId, onSelect, onChanged,
               onClick={() => move(moving, path)}
               className="block w-full truncate px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--muted)]/60"
             >
-              {path ? path : `/ ${t("Top of the knowledge base")}`}
+              {path ? path : `/ ${t("Top of the document library")}`}
             </button>
           ))}
           {destinations(moving).length === 0 && (
@@ -271,6 +271,13 @@ export function DocumentTree({ base, documents, selectedId, onSelect, onChanged,
               {document.status === "failed" && (
                 <span className="mt-1 block text-[11px] leading-snug text-red-600 dark:text-red-400">
                   {text.failure(document.error)}
+                </span>
+              )}
+              {confirmFor === key && Boolean(document.used_by?.length) && (
+                <span className="mt-1 block text-[11px] leading-snug text-red-600 dark:text-red-400">
+                  {t("Learning paths built from it lose their links to this document: {{names}}", {
+                    names: document.used_by?.join(", "),
+                  })}
                 </span>
               )}
               {document.status === "ready" &&

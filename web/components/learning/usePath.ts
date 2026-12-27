@@ -3,20 +3,26 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  announcePathsChanged,
   getPath,
-  listPathSessions,
   PathNotFound,
   PATHS_CHANGED,
-  type LearningPath,
-  type PathSession,
+  type PathDetail,
 } from "@/features/learning/api";
 
 type LoadState = "loading" | "ready" | "not_found" | "error";
 
-/** One path, loaded again whenever paths are announced to have changed. */
+const POLL_MS = 1500;
+
+/**
+ * One path, loaded again whenever paths are announced to have changed and, while
+ * it is being built, every moment until it is done.
+ */
 export function usePath(pathId: string) {
-  const [path, setPath] = useState<LearningPath | null>(null);
+  const [path, setPath] = useState<PathDetail | null>(null);
   const [state, setState] = useState<LoadState>("loading");
+  /** Raised after every load, so that a failed one is followed by another. */
+  const [loads, setLoads] = useState(0);
 
   const reload = useCallback(async () => {
     try {
@@ -26,6 +32,8 @@ export function usePath(pathId: string) {
       setState((current) =>
         error instanceof PathNotFound ? "not_found" : current === "ready" ? current : "error",
       );
+    } finally {
+      setLoads((count) => count + 1);
     }
   }, [pathId]);
 
@@ -37,30 +45,17 @@ export function usePath(pathId: string) {
     return () => window.removeEventListener(PATHS_CHANGED, onChange);
   }, [reload]);
 
-  return { path, state, reload, setPath };
-}
-
-/** The conversations of a path, newest first. */
-export function usePathSessions(pathId: string) {
-  const [sessions, setSessions] = useState<PathSession[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  const reload = useCallback(async () => {
-    try {
-      setSessions(await listPathSessions(pathId));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, [pathId]);
-
+  const building = Boolean(path?.stage);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void reload();
-    const onChange = () => void reload();
-    window.addEventListener(PATHS_CHANGED, onChange);
-    return () => window.removeEventListener(PATHS_CHANGED, onChange);
-  }, [reload]);
+    if (!building) return;
+    const timer = window.setTimeout(() => void reload(), POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [building, loads, reload]);
 
-  return { sessions, failed, reload };
+  // The lists elsewhere on the page show whether it is being built.
+  useEffect(() => {
+    if (building) return () => announcePathsChanged();
+  }, [building]);
+
+  return { path, state, reload, setPath };
 }

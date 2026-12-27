@@ -1,9 +1,13 @@
-"""Process uploaded documents in the background: read, chunk, embed, store.
+"""Process uploaded documents in the background: read, cut into sections and
+chunks, embed, store.
 
 Images are read by the group's chat model: a figure becomes a chunk of its
-own, a scanned PDF page (an image and next to no text) gets its words copied
+own and a line of its section's text, a scanned PDF page (an image and next to no text) gets its words copied
 into the page, an image file becomes the text it holds. What a document leaves
 out (scanned pages past the limit, images the model could not read) is noted.
+
+A document that already has its sections (its library moved to another embedding
+model) only has its chunks embedded again.
 
 A document waits as ``processing`` until its chunks are saved, then is
 ``ready``; anything that stops it marks it ``failed`` with a code the page
@@ -23,12 +27,14 @@ import time
 
 from masterly.multi_user.models import CurrentUser
 from masterly.utils.document_images import IMAGE_EXTENSIONS, read_images
-from masterly.utils.document_text import DocumentError, read_document
+from masterly.utils.document_text import DocumentError, read_document_with_headings
 
 from .chunking import page_lengths, split_text, with_pages
+from .figures import Figure, with_figures, without_figures
 from .images import current_reader
 from .images import read_images as read_images_with_model
-from .store import KnowledgeError, KnowledgeStore, StoredImage
+from .sections import Heading, split_sections
+from .store import KnowledgeError, KnowledgeStore, NewChunk, NewSection, StoredImage
 
 logger = logging.getLogger(__name__)
 
@@ -102,16 +108,19 @@ async def process(store: KnowledgeStore, document_id: str) -> str:
         document = await store.get_document(document_id)
         if document is None or document.status != "processing":
             return "gone"
+        known = await store.chunk_texts(document_id)
+        if known:
+            return await _embed_again(store, document, known, step, failed)
         await step("reading", 2)
         data = await store.read_original(document)
         if data is None:
             return await failed("missing")
         ext = document.ext
         if ext in IMAGE_EXTENSIONS:
-            text, pages = "", 0
+            text, pages, headings = "", 0, []
         else:
             try:
-                text, pages, _ = await read_document(
+                text, pages, headings = await read_document_with_headings(
                     data, ext, max_chars=MAX_CHARS, seconds=READ_SECONDS, allow_empty=ext == "pdf"
                 )
             except DocumentError as exc:
@@ -124,48 +133,25 @@ async def process(store: KnowledgeStore, document_id: str) -> str:
         if pictures.file_text:
             text = pictures.file_text
         await step("chunking", pictures.progress)
-        chunks = [(chunk.content, chunk.locator) for chunk in split_text(text)]
-        if pictures.file_sha:
-            chunks = [(content, {**locator, "image": pictures.file_sha}) for content, locator in chunks]
-        chunks += pictures.figure_chunks
-        if not chunks:
+        sections = _sections(text, headings, pictures)
+        if not sections:
             if pictures.unreadable:
                 return await failed("needs_vision")
             return await failed("images_failed" if pictures.read_failed else "no_text")
 
-        embedding = current_embedding()
-        if embedding is None:
-            return await failed("embedding_not_set")
-        key, embed = embedding
-        base = await store.get_base(document.knowledge_base_id)
-        if base is None:
-            return "gone"
-        if base.embedding_model and base.embedding_model != key:
-            return await failed("embedding_changed")
-
-        start = pictures.progress + 2
-        await step("embedding", start)
-        vectors: list[list[float]] = []
-        texts = [content for content, _ in chunks]
-        for first in range(0, len(texts), EMBED_STEP):
-            try:
-                vectors.extend(await embed(texts[first : first + EMBED_STEP]))
-            except Exception as exc:
-                logger.warning("Embedding document %s failed: %s", document_id, exc)
-                return await failed("embedding_failed")
-            await step("embedding", start + (99 - start) * len(vectors) // len(texts))
-        if len(vectors) != len(texts):
-            return await failed("embedding_failed")
+        texts = [chunk.content for section in sections for chunk in section.chunks]
         try:
-            saved = await store.save_chunks(document_id, chunks, vectors, key, pictures.notes)
+            key, vectors = await _embed(store, document, texts, pictures.progress + 2, step)
+            saved = await store.save_sections(document_id, sections, vectors, key, pictures.notes)
         except KnowledgeError as exc:
             return await failed(exc.code)
         if not saved:
             return "gone"
         logger.info(
-            "Document %s ready: %d chunks, %d images read, %d kept from before, %.1fs",
+            "Document %s ready: %d sections, %d chunks, %d images read, %d kept from before, %.1fs",
             document_id,
-            len(chunks),
+            len(sections),
+            len(texts),
             pictures.read,
             pictures.reused,
             time.monotonic() - started,
@@ -175,12 +161,85 @@ async def process(store: KnowledgeStore, document_id: str) -> str:
         return "gone"
 
 
+async def _embed(
+    store: KnowledgeStore, document, texts: list[str], start: int, step
+) -> tuple[str, list[list[float]]]:
+    """The group's embedding model and *texts* embedded with it; progress goes from
+    *start* to 99. Raises :class:`KnowledgeError` with why it could not."""
+    embedding = current_embedding()
+    if embedding is None:
+        raise KnowledgeError("embedding_not_set")
+    key, embed = embedding
+    base = await store.get_base(document.library_id)
+    if base is None:
+        raise _Gone
+    if base.embedding_model and base.embedding_model != key:
+        raise KnowledgeError("embedding_changed")
+    await step("embedding", start)
+    vectors: list[list[float]] = []
+    for first in range(0, len(texts), EMBED_STEP):
+        try:
+            vectors.extend(await embed(texts[first : first + EMBED_STEP]))
+        except Exception as exc:
+            logger.warning("Embedding document %s failed: %s", document.id, exc)
+            raise KnowledgeError("embedding_failed") from exc
+        await step("embedding", start + (99 - start) * len(vectors) // len(texts))
+    if len(vectors) != len(texts):
+        raise KnowledgeError("embedding_failed")
+    return key, vectors
+
+
+async def _embed_again(store: KnowledgeStore, document, known, step, failed) -> str:
+    """Give the chunks a document already has vectors of the group's model now."""
+    try:
+        key, vectors = await _embed(store, document, [content for _, content in known], 2, step)
+        saved = await store.save_vectors(
+            document.id,
+            {chunk_id: vector for (chunk_id, _), vector in zip(known, vectors, strict=True)},
+            key,
+        )
+    except KnowledgeError as exc:
+        return await failed(exc.code)
+    return "ready" if saved else "gone"
+
+
+def _sections(text: str, headings: list[tuple[str, int, int]], pictures: _Pictures) -> list[NewSection]:
+    """The document's sections with their chunks; a figure's goes with the section it stands in."""
+    found = split_sections(
+        with_figures(text, pictures.figures), [Heading(*heading) for heading in headings]
+    )
+    chunks = [
+        [
+            NewChunk(chunk.content, *_pages(chunk.locator), image=pictures.file_sha)
+            for chunk in split_text(without_figures(section.content, pictures.figures))
+        ]
+        for section in found
+    ]
+    for figure in pictures.figures:
+        where = "" if figure.page is None else f", {pictures.place} {figure.page}"
+        chunk = NewChunk(f"[Figure{where}] {figure.words}", figure.page, figure.page, figure.sha256)
+        at = next((i for i, section in enumerate(found) if figure.line in section.content), 0)
+        chunks[at].append(chunk)
+    return [
+        NewSection(section.title, section.content, section.page_from, section.page_to, own)
+        for section, own in zip(found, chunks, strict=True)
+    ]
+
+
+def _pages(locator: dict) -> tuple[int | None, int | None]:
+    kind = "slide" if "slide" in locator else "page"
+    first = locator.get(kind)
+    return first, locator.get(f"{kind}_end", first)
+
+
 @dataclass
 class _Pictures:
     """What the images of a document added to it."""
 
     scan_texts: dict[int, str] = field(default_factory=dict)
-    figure_chunks: list[tuple[str, dict]] = field(default_factory=list)
+    figures: list[Figure] = field(default_factory=list)
+    # What the document calls the place of a figure.
+    place: str = "page"
     file_text: str = ""
     file_sha: str = ""
     notes: dict[str, int] = field(default_factory=dict)
@@ -197,7 +256,7 @@ class _Pictures:
 async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pictures:
     """Find the document's images, have the chat model read them, keep them."""
     ext = document.ext
-    result = _Pictures()
+    result = _Pictures(place="slide" if ext == "pptx" else "page")
     if ext not in IMAGE_EXTENSIONS and ext not in ("pdf", "docx", "pptx"):
         return result
     scan_pages = [page for page, size in page_lengths(text).items() if size < SCAN_LETTERS] if ext == "pdf" else []
@@ -220,7 +279,6 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
 
     kept: list[StoredImage] = []
     added: list[str] = []
-    figures = 0
     try:
         for image in found.images:
             words = reading.texts.get(image.sha256, "")
@@ -240,13 +298,7 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
             elif image.kind == "file":
                 result.file_text, result.file_sha = words, image.sha256
             elif image.kind == "figure":
-                figures += 1
-                where = _place(ext, image.page)
-                label = f"[Figure, {where}]" if where else "[Figure]"
-                locator = {"image": image.sha256}
-                if image.page is not None:
-                    locator[_PLACE.get(ext, "page")] = image.page
-                result.figure_chunks.append((f"{label} {words}", locator))
+                result.figures.append(Figure(words, image.sha256, image.page, image.after))
         if not await store.save_images(document.id, kept):
             raise _Gone
     except BaseException:
@@ -265,14 +317,7 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
     return result
 
 
-_PLACE = {"pdf": "page", "pptx": "slide"}
 _MARKERS = r"(?m)^--- (Page|Slide) \d+ ---$"
-
-
-def _place(ext: str, page: int | None) -> str:
-    if page is None:
-        return ""
-    return f"{_PLACE.get(ext, 'page')} {page}"
 
 
 class _Gone(Exception):
@@ -341,13 +386,14 @@ def get_document_queue() -> DocumentQueue:
 
 
 async def resume_processing() -> int:
-    """Take up the documents a stopped server left processing; how many."""
+    """Take up the documents a stopped server left processing or half read; how many."""
     from sqlalchemy import select
 
     from masterly.db import get_session_factory
     from masterly.db.models import Account
     from masterly.multi_user.context import current_user_for
 
+    from .concepts import get_concept_reader
     from .store import processing_documents_query
 
     async with get_session_factory()() as db:
@@ -355,12 +401,17 @@ async def resume_processing() -> int:
         accounts = {
             account.id: account
             for account in await db.scalars(
-                select(Account).where(Account.id.in_({account_id for _, account_id in rows}))
+                select(Account).where(Account.id.in_({account_id for _, account_id, _ in rows}))
             )
         }
     queue = get_document_queue()
-    for document_id, account_id in rows:
+    for document_id, account_id, processed in rows:
         account = accounts.get(account_id)
-        if account is not None:
-            queue.schedule(str(document_id), current_user_for(account))
+        if account is None:
+            continue
+        user = current_user_for(account)
+        if processed:
+            get_concept_reader().start(str(document_id), user)
+        else:
+            queue.schedule(str(document_id), user)
     return len(rows)

@@ -9,8 +9,8 @@ import Tooltip from "@/shared/ui/Tooltip";
 const TITLE_TYPE = "font-serif text-[22px] font-semibold tracking-[-0.01em] text-[var(--foreground)]";
 
 /**
- * The path's name, renamed in place. An empty name gives the path back the name
- * it derives. Losing focus does not save: it only closes an unchanged editor.
+ * The path's name, renamed in place. An empty name changes nothing. Losing focus
+ * does not save: it only closes an unchanged editor.
  */
 export function PathTitle({
   name,
@@ -40,7 +40,7 @@ export function PathTitle({
   const commit = async () => {
     if (saving) return;
     const next = draft.trim();
-    if (next === name.trim()) {
+    if (!next || next === name.trim()) {
       setEditing(false);
       return;
     }
