@@ -6,7 +6,6 @@ import {
   FileText,
   Globe,
   Library,
-  ListTree,
   Loader2,
   NotebookPen,
   TriangleAlert,
@@ -24,10 +23,10 @@ import {
 } from "@/features/chat/citations";
 import type { Source } from "@/features/chat/protocol";
 import { useQuestionCards } from "@/features/chat/question-cards";
-import { answerParts, openCard, TUTOR_TOOLS, type ToolStep } from "@/features/chat/steps";
+import { answerParts, openCard, type ToolStep } from "@/features/chat/steps";
 import { Markdown } from "./Markdown";
-import { MasteryQuestionCard } from "./MasteryQuestionCard";
 import { QuestionCard, type CardActions } from "./QuestionCard";
+import { StudyCard } from "./StudyCard";
 
 function SourceLink({ source }: { source: Source }) {
   const { t } = useTranslation();
@@ -48,82 +47,9 @@ function SourceLink({ source }: { source: Source }) {
   );
 }
 
-/** Running, done, failed or stopped, for each of the tutor's tools. */
-const TUTOR_LABELS: Record<string, [string, string, string, string]> = {
-  mastery_status: [
-    "Reading the learning path…",
-    "Read the learning path",
-    "Could not read the learning path",
-    "Stopped reading the learning path",
-  ],
-  mastery_profile: [
-    "Noting what you said about yourself…",
-    "Noted what you said about yourself",
-    "Could not note what you said about yourself",
-    "Stopped noting what you said about yourself",
-  ],
-  mastery_build: [
-    "Designing the outline…",
-    "Designed the outline",
-    "Could not save the outline",
-    "Stopped designing the outline",
-  ],
-  mastery_revise: [
-    "Revising part of the outline…",
-    "Revised part of the outline",
-    "Could not revise the outline",
-    "Stopped revising the outline",
-  ],
-  mastery_quiz: [
-    "Posing a question…",
-    "Posed a question",
-    "Could not pose the question",
-    "Stopped posing the question",
-  ],
-  mastery_grade: [
-    "Grading your answer…",
-    "Graded your answer",
-    "Could not grade the answer",
-    "Stopped grading the answer",
-  ],
-  mastery_assess: [
-    "Judging your explanation…",
-    "Judged your explanation",
-    "Could not record the judgement",
-    "Stopped judging your explanation",
-  ],
-  mastery_repair_question: [
-    "Repairing the question…",
-    "Repaired the question",
-    "Could not repair the question",
-    "Stopped repairing the question",
-  ],
-  mastery_defer_objective: [
-    "Leaving this point for later…",
-    "Left this point for later",
-    "Could not leave this point for later",
-    "Stopped leaving this point for later",
-  ],
-  mastery_mode: [
-    "Changing the mode…",
-    "Changed the mode",
-    "Could not change the mode",
-    "Stopped changing the mode",
-  ],
-  mastery_skip_question: [
-    "Setting the question aside…",
-    "Set the question aside",
-    "Could not set the question aside",
-    "Stopped setting the question aside",
-  ],
-};
-
 function stepLabel(step: ToolStep, page: string, t: TFunction): string {
-  const tutor = TUTOR_LABELS[step.tool];
-  if (tutor) {
-    const [running, done, failed, stopped] = tutor;
-    return t({ running, done, failed, stopped }[step.state]);
-  }
+  if (step.tool === "study_grade") return t("Checking your answer…");
+  if (step.tool === "study_question") return t("Preparing a question…");
   if (step.tool === "note_edit") {
     if (step.state === "running") return t("Editing your note…");
     if (step.state === "stopped") return t("Stopped editing your note");
@@ -175,7 +101,6 @@ function StepRow({ step }: { step: ToolStep }) {
   const reading = !searching;
   const knowledge = step.tool.startsWith("knowledge_");
   const noting = step.tool === "note_edit";
-  const tutor = TUTOR_TOOLS.has(step.tool);
   const page = step.sources[0]?.title || siteOf(step.input);
   const label = stepLabel(step, page, t);
   const Icon =
@@ -185,8 +110,6 @@ function StepRow({ step }: { step: ToolStep }) {
         ? TriangleAlert
         : noting
           ? NotebookPen
-          : tutor
-            ? ListTree
           : knowledge
             ? Library
             : reading
@@ -293,20 +216,10 @@ export function AnswerBody({
             actions={part.step.id === waiting ? cardActions : undefined}
           />
         ) : part.kind === "question" ? (
-          <MasteryQuestionCard
-            key={`question:${part.question.question_id}`}
-            question={part.question}
-            grade={cards?.outcomes.get(part.question.question_id)?.grade}
-            skipped={cards?.outcomes.get(part.question.question_id)?.skipped}
-            sentAnswer={cards?.sent.get(part.question.question_id)?.answer}
-            open={Boolean(
-              cards?.canSend &&
-                cards.latest === part.question.question_id &&
-                !cards.sent.has(part.question.question_id),
-            )}
-            onAnswer={(answer) => cards?.answer(part.question.question_id, answer) ?? false}
-            onSkip={() => cards?.skip(part.question.question_id) ?? false}
-          />
+          // Put again further down, it is shown there only.
+          (cards?.shownAt.get(part.question.question_id) ?? part.step.id) === part.step.id && (
+            <StudyCard key={`question:${part.question.question_id}`} question={part.question} />
+          )
         ) : (
           <div key={index} className="my-3 first:mt-0">
             {part.steps.map((step) => (

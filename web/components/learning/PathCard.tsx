@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppShell } from "@/context/AppShellContext";
-import { pathRoute, type LearningPath } from "@/features/learning/api";
+import { pathRoute, type LearningPath, type ListedPath } from "@/features/learning/api";
 import { formatRelative } from "@/lib/datetime";
 
 import { Emblem } from "./emblems";
@@ -33,7 +33,7 @@ export function PathStatus({ path }: { path: LearningPath }) {
 }
 
 /** One path in the list: name, goal, where it stands, when it last changed. */
-export function PathCard({ path }: { path: LearningPath }) {
+export function PathCard({ path }: { path: ListedPath }) {
   const { t } = useTranslation();
   const { language } = useAppShell();
   return (
@@ -53,7 +53,15 @@ export function PathCard({ path }: { path: LearningPath }) {
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] px-4 py-3 text-[11px] text-[var(--muted-foreground)]">
         <PathStatus path={path} />
-        {path.concepts > 0 && (
+        {path.study && !path.stage ? (
+          <span>
+            {t("{{done}} of {{total}} concepts done", {
+              done: path.study.passed + path.study.known,
+              total: path.study.total,
+            })}
+            {path.study.due > 0 && ` · ${t("{{n}} to review", { n: path.study.due })}`}
+          </span>
+        ) : path.concepts > 0 && (
           <span>{t("{{parts}} parts · {{concepts}} concepts", { parts: path.parts, concepts: path.concepts })}</span>
         )}
         <time dateTime={new Date(path.updated_at * 1000).toISOString()} className="ml-auto">
