@@ -284,7 +284,7 @@ Trong cuộc trò chuyện của lộ trình:
   đoạn của chúng. Việc tìm vẫn chạy trên cả kho.
 - Khi xem lộ trình, gia sư thấy nguồn là kho kèm tên kho để tìm; kho hay tài liệu đã bị xóa thì
   báo là không đọc được, để gia sư không mô tả thứ nó không có. Lời dẫn của gia sư nói kho là
-  để tìm, không đọc hết, và nên tìm vài câu sát với từng điểm kiến thức thay vì một câu chung.
+  để tìm, không đọc hết, và nên tìm vài câu sát với từng khái niệm thay vì một câu chung.
 - Trang lộ trình hiện nguồn là kho với biểu tượng kho; bấm vào mở kho đó ở trang Tài liệu, hay
   đúng tài liệu nếu chỉ chọn một tài liệu.
 
