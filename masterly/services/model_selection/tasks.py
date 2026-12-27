@@ -66,6 +66,8 @@ class TaskKind(StrEnum):
     CHAT_ASK_HINT = "chat_ask_hint"
     MASTERY_ASK_HINT = "mastery_ask_hint"
     MASTERY_GOAL_NAME = "mastery_goal_name"
+    CONCEPT_EXTRACTION = "concept_extraction"
+    PATH_BUILDING = "path_building"
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,8 @@ TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.ATTACHMENT_OUTLINE, "chat"),
     TaskKindSpec(TaskKind.CHAT_STARTERS, "chat"),
     TaskKindSpec(TaskKind.CHAT_ASK_HINT, "chat"),
+    TaskKindSpec(TaskKind.CONCEPT_EXTRACTION, "mastery"),
+    TaskKindSpec(TaskKind.PATH_BUILDING, "mastery"),
     TaskKindSpec(TaskKind.MASTERY_GOAL_NAME, "mastery"),
     TaskKindSpec(TaskKind.MASTERY_ASK_HINT, "mastery"),
 )

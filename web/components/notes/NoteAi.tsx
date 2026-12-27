@@ -17,7 +17,7 @@ import type { EditMode, EditSource, EditStep } from "@/features/notes/ai";
 import Tooltip from "@/shared/ui/Tooltip";
 
 const TOOLS: { name: EditSource; label: string }[] = [
-  { name: "knowledge", label: "Knowledge base" },
+  { name: "knowledge", label: "Document library" },
   { name: "web", label: "Web search" },
 ];
 const MODES: { value: EditMode; label: string }[] = [
@@ -185,10 +185,10 @@ export function SelectionPopover({
         <select
           value={baseId}
           onChange={(event) => setBaseId(event.target.value)}
-          aria-label={t("Knowledge base")}
+          aria-label={t("Document library")}
           className="mt-2 h-8 w-full rounded-lg border border-[var(--border)] bg-transparent px-2.5 text-[12.5px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/35"
         >
-          <option value="">{t("Choose a knowledge base...")}</option>
+          <option value="">{t("Choose a document library...")}</option>
           {bases.map((base) => (
             <option key={base.id} value={base.id}>
               {base.name}
@@ -209,7 +209,7 @@ function TraceView({ busy, trace }: { busy: boolean; trace: EditTrace | null }) 
       rows.push({
         key: `${rows.length}`,
         icon: step.tool === "web" ? Globe : Library,
-        title: t(step.tool === "web" ? "Web search" : "Knowledge base"),
+        title: t(step.tool === "web" ? "Web search" : "Document library"),
         detail: step.query,
         done: false,
       });

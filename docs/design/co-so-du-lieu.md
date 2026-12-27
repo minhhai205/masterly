@@ -32,9 +32,12 @@ erDiagram
     groups ||--|{ accounts : "gồm"
     accounts ||--|{ workspaces : "sở hữu"
     accounts ||--o{ memories : "có"
-    workspaces ||--o{ knowledge_bases : "chứa"
-    knowledge_bases ||--o{ documents : "gồm"
-    documents ||--o{ chunks : "cắt thành"
+    workspaces ||--o{ document_libraries : "chứa"
+    document_libraries ||--o{ documents : "gồm"
+    documents ||--o{ document_sections : "chia thành"
+    document_sections ||--o{ document_concepts : "dạy"
+    document_sections ||--o{ chunks : "cắt thành"
+    document_images |o--o{ chunks : "đọc thành"
     documents ||--o{ document_images : "có ảnh"
     workspaces ||--o{ learning_paths : "chứa"
     learning_paths ||--o{ assessments : "có"
@@ -50,13 +53,13 @@ erDiagram
     workspaces ||--o{ notes : "chứa"
 ```
 
-15 bảng, chia ba vùng:
+17 bảng, chia ba vùng:
 
 - Nhóm và tài khoản: `groups`, `accounts`.
 - Theo tài khoản: `workspaces`, `memories`.
 - Theo không gian học: trò chuyện (`sessions`, `messages`, `turns`, `turn_events`),
-  lộ trình (`learning_paths`, `assessments`), tài liệu (`knowledge_bases`,
-  `documents`, `document_images`, `chunks`), ghi chép (`notes`).
+  lộ trình (`learning_paths`, `assessments`), tài liệu (`document_libraries`,
+  `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks`), ghi chép (`notes`).
 
 ## 3. Các bảng
 
@@ -230,7 +233,7 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 
 ### 3.5. Tài liệu
 
-`knowledge_bases`
+`document_libraries`: kho tài liệu.
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -246,16 +249,17 @@ bỏ khỏi dàn ý thì các dòng của nó bị xóa.
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
 | id | uuid, PK | |
-| knowledge_base_id | uuid, FK `knowledge_bases` | Kho tài liệu chứa tài liệu này |
+| library_id | uuid, FK `document_libraries` | Kho tài liệu chứa tài liệu này |
 | folder | text | Đường dẫn thư mục trong kho, ví dụ `Chương 1/Bài đọc` |
 | file_name | text | |
 | storage_key | text | Khóa tệp gốc trên S3 (hoặc thư mục) |
 | size_bytes | bigint | |
 | status | text | `processing`, `ready`, `failed` |
-| stage, progress | text, int | Bước đang xử lý và tiến độ 0–100 |
+| stage, progress | text, int | Bước đang xử lý và tiến độ 0–100; tài liệu đã `ready` mà `stage` là `concepts` thì đang được tách khái niệm |
 | pages | int | Số trang hoặc số slide đã đọc |
 | error | text | Mã lỗi xử lý, để báo và thử lại |
 | notes | jsonb | Phần ảnh bị thiếu khi xử lý (số ảnh bỏ qua, ảnh lỗi, hình và trang scan vượt giới hạn), để báo dưới tên tài liệu |
+| source_url | text | Địa chỉ gốc, với trang web tìm cho lộ trình |
 | created_at, updated_at | timestamptz | |
 
 Mỗi tên tệp chỉ có một lần trong một thư mục của kho; tải lên tệp trùng tên thì thay tệp cũ.
@@ -276,15 +280,42 @@ theo mã băm để xử lý lại không gửi lại ảnh đã đọc.
 | text | text | Mô tả hình hoặc chữ chép từ ảnh; trống khi chưa đọc được |
 | created_at | timestamptz | |
 
-`chunks`: đoạn văn cắt từ tài liệu.
+`document_sections`: mục của tài liệu, là phần dưới một đề mục hoặc một cụm trang khi không
+có đề mục.
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
 | id | uuid, PK | |
 | document_id | uuid, FK `documents` | |
-| ordinal | int | Thứ tự trong tài liệu, để ghép lại toàn văn |
+| ordinal | int | Thứ tự trong tài liệu |
+| title | text | Tên mục; mục dài bị cắt thì các phần sau thêm số |
+| content | text | Toàn bộ chữ của mục, giữ dấu trang để biết câu trích ở trang nào |
+| page_from, page_to | int, có thể trống | Trang hoặc slide đầu và cuối |
+| concepts_status | text | `pending` chưa đọc, `ready` đã tách khái niệm, `failed` mô hình không trả lời |
+
+`document_concepts`: khái niệm có trong mục. Không phụ thuộc mục tiêu của ai, nên nhiều lộ
+trình dùng chung được.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| id | uuid, PK | |
+| section_id | uuid, FK `document_sections` | |
+| ordinal | int | Thứ tự trong mục, theo vị trí câu trích |
+| name | text | |
+| role | text | `definition` mục này dạy khái niệm đó, `example` chỉ minh họa |
+| ideas | jsonb | Các ý cần nắm, mỗi ý kèm câu trích và trang; trống với `example` |
+| page, quote | int, text | Câu trích đã đối chiếu với tài liệu và trang của nó |
+
+`chunks`: đoạn cắt từ một mục, để tìm kiếm.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| id | uuid, PK | |
+| section_id | uuid, FK `document_sections` | |
+| ordinal | int | Thứ tự trong mục |
 | content | text | |
-| locator | jsonb | Trang hoặc slide đầu và cuối của đoạn; đoạn lấy từ ảnh ghi thêm mã băm của ảnh |
+| page_from, page_to | int, có thể trống | Trang hoặc slide đầu và cuối |
+| image_id | uuid, FK `document_images`, có thể trống | Ảnh mà đoạn này được đọc ra từ đó |
 | embedding | vector | Tìm theo nghĩa; số chiều theo mô hình nên không đặt chỉ mục, tìm chính xác trong kho |
 | search_text | tsvector | Tìm theo từ khóa (chỉ mục GIN), sinh từ `content` |
 | term_count | int | Số từ trong `search_text`, để xếp hạng theo từ khóa |
@@ -380,6 +411,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | 0004 | F07 | Thêm `document_images`; `documents`: thêm `notes` |
 | 0005 | F07 | `knowledge_bases`: bỏ `is_default`; các kho từng là mặc định giữ lại như kho thường |
 | 0006 | F14 | `notes`: thêm `folder`, `revision`; `workspaces`: thêm `note_folders` |
+| 0007 | Phần lõi | `knowledge_bases` đổi tên thành `document_libraries`; thêm `document_sections`, `document_concepts`; `chunks` thuộc về mục, ghi trang và ảnh bằng cột riêng; `documents`: thêm `source_url`. Đoạn cũ bị xóa, tài liệu được xử lý lại từ tệp gốc |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|
@@ -389,7 +421,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F04 Trò chuyện với AI | `sessions`, `messages`, `turns`, `turn_events` | `groups`, `memories`, `chunks` |
 | F05 Tổ chức không gian học | `workspaces`, `sessions` | |
 | F06 Điều chỉnh bộ nhớ người học | `memories` | `messages` |
-| F07 Tải lên và sắp xếp tài liệu học | `knowledge_bases`, `documents`, `document_images`, `chunks` | `groups` |
+| F07 Tải lên và sắp xếp tài liệu học | `document_libraries`, `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks` | `groups` |
 | F08 Lập lộ trình | `learning_paths`, `sessions` | `messages`, `documents`, `notes` |
 | F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
 | F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |

@@ -120,7 +120,7 @@ export function Composer({
       summary: chosenBases.length
         ? t("{{count}} selected", { count: chosenBases.length })
         : undefined,
-      label: t("Knowledge bases"),
+      label: t("Document libraries"),
       icon: Database,
       count: chosenBases.length,
       node: (
@@ -172,7 +172,7 @@ export function Composer({
           (id): SelectedResource => ({
             key: `kb-${id}`,
             icon: Database,
-            kind: t("Knowledge bases"),
+            kind: t("Document libraries"),
             label: bases.find((base) => base.id === id)?.name ?? id,
             everyTurn: true,
             onRemove: () => toggleBase(id),

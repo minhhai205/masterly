@@ -7,7 +7,7 @@ import math
 import pytest
 
 from masterly.services.knowledge.search import fuse, search_base
-from masterly.services.knowledge.store import ChunkHit
+from masterly.services.knowledge.store import ChunkHit, NewChunk, NewSection
 from tests.conftest import new_learner, new_owner
 from tests.services.knowledge.test_store import run, store_of
 
@@ -20,11 +20,12 @@ def owner(needs_db):
 
 
 async def ready_document(store, base_id, name, chunks):
-    """A processed document: *chunks* are (text, vector, locator)."""
+    """A processed document: *chunks* are (text, vector, {"page": n})."""
     document, _ = await store.add_document(base_id, name, b"x")
-    assert await store.save_chunks(
-        document.id, [(text, locator) for text, _, locator in chunks], [v for _, v, _ in chunks], MODEL
+    section = NewSection(
+        "", "x", None, None, [NewChunk(text, at.get("page"), at.get("page")) for text, _, at in chunks]
     )
+    assert await store.save_sections(document.id, [section], [v for _, v, _ in chunks], MODEL)
     return document
 
 

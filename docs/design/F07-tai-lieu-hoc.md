@@ -22,13 +22,15 @@ Backend (FastAPI)
    ├─ Router lộ trình (F08, REST /api/v1/learning-paths): nhận kho, tài liệu trong kho làm nguồn
    ├─ Router kho tài liệu: kho, thư mục, tải lên, tải về, thử lại, xóa, xử lý lại
    ├─ Kho lưu tài liệu: bảng kho, tài liệu, đoạn; tệp gốc qua lớp lưu tệp
+   ├─ Tách khái niệm (chạy nền, khi có lộ trình hoặc người học cần): mô hình chat đọc từng mục
    └─ Hàng xử lý (chạy nền, hai tài liệu một lúc)
          ├─ Đọc chữ (tiến trình riêng, dùng chung với tệp đính kèm)
          ├─ Lấy ảnh (tiến trình riêng) và đọc ảnh (mô hình chat của nhóm)
-         ├─ Cắt đoạn
+         ├─ Chia mục, cắt đoạn
          └─ Embedding (mô hình của nhóm)
    ▼
-PostgreSQL: knowledge_bases, documents, document_images, chunks (pgvector, tsvector)
+PostgreSQL: document_libraries, documents, document_sections, document_concepts,
+            document_images, chunks (pgvector, tsvector)
 Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 ```
 
@@ -41,7 +43,9 @@ Lớp lưu tệp: thư mục khi phát triển, S3 khi triển khai
 | Đọc chữ | Lấy chữ và số trang từ PDF, Word, PowerPoint, văn bản, Markdown trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
 | Lấy ảnh | Lấy hình trong PDF, Word, PowerPoint, vẽ trang scan thành ảnh, thu nhỏ ảnh tải lên, trong một tiến trình riêng có giới hạn bộ nhớ và thời gian |
 | Đọc ảnh | Gửi từng ảnh cho mô hình chat của nhóm để mô tả hình hoặc chép chữ |
-| Cắt đoạn | Chia chữ thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
+| Chia mục | Chia chữ theo đề mục, hoặc theo cụm trang khi không có đề mục |
+| Cắt đoạn | Chia chữ của mỗi mục thành các đoạn gối lên nhau, mỗi đoạn nhớ trang hoặc slide đầu và cuối |
+| Tách khái niệm | Cho mô hình chat đọc từng mục để lấy khái niệm và các ý cần nắm, kiểm câu trích, ghi trang |
 | Tìm | Tìm các đoạn của một kho theo nghĩa và theo từ khóa, gộp hai bảng xếp hạng |
 | Công cụ của gia sư | Tìm trong kho (đoạn đánh số để dẫn nguồn), liệt kê tài liệu của kho |
 | Kho của lượt | Các kho một lượt được tìm: kho chọn ở cuộc trò chuyện, hoặc kho làm nguồn của lộ trình kèm tài liệu được chọn; lập bản kê cho lời dẫn |
@@ -77,11 +81,24 @@ Các bước xử lý, mỗi bước ghi tiến độ để trang hiện:
 |---|---|---|
 | Đọc | 2% | Đọc chữ và số trang. PDF đọc tới khoảng ba triệu ký tự (cỡ một nghìn trang) |
 | Đọc ảnh | 5–50% | Lấy ảnh và cho mô hình chat đọc (mục 6) |
-| Cắt đoạn | 8% hoặc 52% | Chia thành các đoạn |
+| Chia mục, cắt đoạn | 8% hoặc 52% | Chia thành các mục, mỗi mục thành các đoạn |
 | Embedding | 10–99% hoặc 54–99% | Gửi từng nhóm 64 đoạn cho mô hình embedding của nhóm |
-| Lưu | 100% | Thay các đoạn cũ của tài liệu bằng đoạn mới trong một giao dịch; tài liệu sẵn sàng |
+| Lưu | 100% | Ghi các mục và đoạn trong một giao dịch; tài liệu sẵn sàng |
 
-Cắt đoạn:
+Chia mục:
+
+- Mục là đơn vị mô hình đọc để tách khái niệm. Đọc theo đoạn nhỏ thì ý bị cắt ngang và ra khái
+  niệm vụn; đọc cả tài liệu một lượt thì quá dài và dễ sót.
+- Đề mục lấy từ chính tệp khi có: dấu trang (bookmark) của PDF, kiểu đề mục của Word. Không có
+  thì nhận trong chữ: "Chương 2", "Bài 3", "1.2 Cây nhị phân", "## Đệ quy". Bỏ dòng của mục lục,
+  dòng lặp lại ở nhiều trang, câu văn bắt đầu bằng "Chương 1 nói về…" và danh sách đánh số.
+- Không có đề mục nào thì cứ khoảng 1.500 token một mục, cắt ở ranh giới trang. PowerPoint cũng
+  chia nhỏ như vậy vì mỗi slide ít chữ.
+- Mục dưới 250 token nhập với mục bên cạnh, mục trên 3.500 token bị cắt. Các số này tự đặt.
+- Nhận đề mục sai không làm mất chữ nào: mọi chữ đều nằm trong một mục, chỉ tên mục hoặc chỗ cắt
+  kém đẹp.
+
+Cắt đoạn, trong phạm vi một mục:
 
 - Mỗi đoạn tối đa 512 token, đoạn sau lặp lại khoảng 50 token cuối của đoạn trước, để một ý
   bị cắt đôi vẫn đọc trọn được ở một trong hai đoạn.
@@ -102,7 +119,7 @@ Lỗi, mỗi lỗi một mã để trang báo và cho thử lại:
 | `needs_vision` | Chữ chỉ nằm trong ảnh mà mô hình chat của nhóm không đọc ảnh được |
 | `images_failed` | Chữ chỉ nằm trong ảnh và mô hình chat đọc ảnh lỗi |
 | `missing` | Mất tệp gốc |
-| `embedding_not_set` | Nhóm chưa cấu hình mô hình embedding |
+| `embedding_not_set` | Nhóm bỏ mô hình embedding sau khi tài liệu đã tải lên |
 | `embedding_failed` | Dịch vụ embedding lỗi |
 | `embedding_changed` | Kho đã có đoạn của mô hình embedding khác |
 
@@ -154,10 +171,10 @@ chữ còn lại.
 - Vector của hai mô hình embedding khác nhau không so được với nhau. Kho ghi mô hình đã dùng cho
   các đoạn của nó (tên dịch vụ, mô hình, số chiều).
 - Chủ nhóm đổi mô hình embedding: kho báo cần xử lý lại; tải lên và thử lại bị từ chối cho tới
-  khi người học bấm xử lý lại. Xử lý lại xóa mọi đoạn của kho, đặt kho sang mô hình mới rồi xử
-  lý lại từng tài liệu từ tệp gốc.
-- Nhóm chưa có mô hình embedding: danh sách kho báo chưa sẵn sàng; tài liệu tải lên được giữ
-  lại nhưng báo lỗi `embedding_not_set`, cấu hình xong thì thử lại.
+  khi người học bấm xử lý lại. Xử lý lại chỉ tính lại vector của các đoạn; mục, khái niệm và đoạn
+  giữ nguyên, vì lộ trình đang dùng các khái niệm đó làm nguồn.
+- Nhóm chưa có mô hình embedding: danh sách kho báo chưa sẵn sàng và không nhận tài liệu tải lên
+  (`embedding_not_set`), vì tài liệu tải lên lúc đó không dùng được vào việc gì.
 
 ## 8. Lưu trữ
 
@@ -307,13 +324,45 @@ Một kho có ba thẻ:
 - Trên điện thoại, danh sách và bản xem trước hiện lần lượt, có nút quay lại; các nút chuyển,
   xóa trên mỗi dòng luôn hiện vì không có di chuột.
 
-## 12. Đã kiểm
+- Bên cạnh bản xem trước, thẻ "Khái niệm" hiện các mục của tài liệu và khái niệm trong từng mục
+  kèm các ý cần nắm; bấm số trang thì mở tài liệu ở trang đó. Tài liệu chưa tách thì có nút tách
+  ngay; mục mô hình không trả lời thì đọc lại riêng những mục đó.
+
+## 12. Tách khái niệm
+
+Khái niệm là một lượng kiến thức vừa một lần giảng và hỏi riêng được, bên trong có 2–4 ý cần nắm.
+Lộ trình được lập từ các khái niệm này (F08).
+
+| Bước | Việc |
+|---|---|
+| Đọc | Mỗi mục một lượt mô hình: tên khái niệm, vai trò (mục này dạy hay chỉ minh họa), câu trích, các ý kèm câu trích |
+| Đọc lại | Mục dài thêm một lượt hỏi còn sót khái niệm nào, kèm danh sách đã có |
+| Kiểm câu trích | Tìm câu trích trong chữ của mục, chỉ so chữ và số. Không thấy thì xin lại mô hình một lần; vẫn không thấy thì bỏ |
+| Ghi | Trang lấy từ chỗ tìm thấy câu trích, không lấy từ mô hình; thứ tự theo vị trí câu trích |
+
+- Không tự tách mọi tài liệu tải lên, vì mỗi mục tốn một, hai lượt gọi mô hình mà nhiều tài liệu
+  chỉ dùng để hỏi đáp. Tách khi lập lộ trình từ tài liệu đó, hoặc khi người học bấm.
+- Kết quả giữ theo tài liệu, không phụ thuộc mục tiêu, nên lộ trình sau dùng lại, không tách nữa.
+- So câu trích chỉ theo chữ và số vì chữ lấy từ PDF hay thừa khoảng trắng, ngắt dòng giữa từ.
+- Câu trích có thật chỉ chứng minh câu đó có trong tài liệu, không chứng minh mô hình hiểu đúng.
+- Mục mô hình không trả lời được đánh dấu lỗi, khác với mục đọc rồi mà không dạy khái niệm nào.
+- Năm mục đọc cùng lúc. Máy chủ dừng giữa chừng thì khi chạy lại đọc tiếp các mục chưa xong.
+- Dùng mô hình chat của nhóm; chủ nhóm chọn được mô hình riêng cho việc "Tách khái niệm".
+
+## 13. Đã kiểm
 
 - Kiểm thử cắt đoạn: đoạn nhớ trang, không vượt cỡ, gối lên nhau, đoạn văn dài được tách, trang
   trống bị bỏ, chữ được chuẩn hóa.
+- Kiểm thử chia mục: đề mục đánh số, đề mục Markdown, đề mục khai báo trong tệp; mục lục, danh sách,
+  dòng lặp không bị nhận nhầm; không có đề mục; mục dài bị cắt mà không mất chữ. Chạy trên tài liệu
+  thật (PDF 41 và 92 trang, PowerPoint 20 và 31 slide, tiếng Việt và tiếng Anh): tên mục và trang
+  hợp lý.
+- Kiểm thử tách khái niệm (mô hình giả): trang và thứ tự theo câu trích; câu trích sai xin lại rồi
+  bỏ; đọc lại mục dài; mục lỗi đọc lại được. **Chưa đo** khái niệm có đúng và đủ không với mô hình
+  thật.
 - Kiểm thử kho lưu: không gian mới chưa có kho; tạo, xếp theo tên, xóa kho; tài khoản khác không thấy gì; thay tệp trùng tên; chuyển tài liệu, thư mục; thử lại.
 - Kiểm thử xử lý (mô hình embedding giả): tài liệu sẵn sàng với đoạn nhớ trang; các lỗi có mã;
-  tài liệu bị xóa giữa chừng; xử lý lại với mô hình mới.
+  tài liệu bị xóa giữa chừng; đổi mô hình embedding giữ mục và khái niệm.
 - Kiểm thử API: tải lên nhiều tệp kèm tệp bị từ chối, xem trước, tải về, thử lại, xóa, thư mục,
   tải cả thư mục, đổi mô hình embedding, tài khoản khác.
 - Đọc và cắt đoạn ba PDF thật (40–61 trang, có một tài liệu tiếng Việt): mỗi tệp đọc dưới một

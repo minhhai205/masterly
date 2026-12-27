@@ -264,10 +264,10 @@ class Assessment(Base):
 # --- Documents -------------------------------------------------------------
 
 
-class KnowledgeBase(Base):
+class DocumentLibrary(Base):
     """A learner's collection of documents in one workspace."""
 
-    __tablename__ = "knowledge_bases"
+    __tablename__ = "document_libraries"
 
     id: Mapped[uuid.UUID] = _id()
     workspace_id: Mapped[uuid.UUID] = _fk("workspaces.id")
@@ -283,11 +283,11 @@ class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
         CheckConstraint("status IN ('processing', 'ready', 'failed')", name="status"),
-        Index("uq_documents_path", "knowledge_base_id", "folder", "file_name", unique=True),
+        Index("uq_documents_path", "library_id", "folder", "file_name", unique=True),
     )
 
     id: Mapped[uuid.UUID] = _id()
-    knowledge_base_id: Mapped[uuid.UUID] = _fk("knowledge_bases.id")
+    library_id: Mapped[uuid.UUID] = _fk("document_libraries.id")
     folder: Mapped[str] = mapped_column(Text, server_default="")
     file_name: Mapped[str] = mapped_column(Text)
     storage_key: Mapped[str] = mapped_column(Text)
@@ -302,8 +302,51 @@ class Document(Base):
     # What a ready document left out, by code, with how many: scanned pages past
     # the limit, images the chat model could not read.
     notes: Mapped[dict] = _empty_object()
+    # Where a page found on the web came from; "" for an upload.
+    source_url: Mapped[str] = mapped_column(Text, server_default="")
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class DocumentSection(Base):
+    """A part of a document under one heading, or a run of pages without one."""
+
+    __tablename__ = "document_sections"
+    __table_args__ = (
+        CheckConstraint("concepts_status IN ('pending', 'ready', 'failed')", name="concepts_status"),
+        Index("uq_document_sections_ordinal", "document_id", "ordinal", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE")
+    )
+    ordinal: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text, server_default="")
+    # Its text with the page markers, to find on which page a quote is.
+    content: Mapped[str] = mapped_column(Text)
+    page_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A section read and found to teach nothing is ready with no concepts.
+    concepts_status: Mapped[str] = mapped_column(Text, server_default="pending")
+
+
+class DocumentConcept(Base):
+    """A concept a section teaches ("definition") or only illustrates ("example")."""
+
+    __tablename__ = "document_concepts"
+    __table_args__ = (CheckConstraint("role IN ('definition', 'example')", name="role"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    section_id: Mapped[uuid.UUID] = _fk("document_sections.id")
+    # By where its quote stands in the section.
+    ordinal: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)
+    # What to grasp of it: [{"text", "quote", "page"}]; empty for an example.
+    ideas: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quote: Mapped[str] = mapped_column(Text, server_default="")
 
 
 class DocumentImage(Base):
@@ -333,17 +376,22 @@ class DocumentImage(Base):
 class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (
-        Index("ix_chunks_document_ordinal", "document_id", "ordinal"),
+        Index("ix_chunks_section_ordinal", "section_id", "ordinal"),
         Index("ix_chunks_search_text", "search_text", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = _id()
-    document_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE")
+    section_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("document_sections.id", ondelete="CASCADE")
     )
     ordinal: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
-    locator: Mapped[dict] = _empty_object()
+    page_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The figure or image file its text was read from.
+    image_id: Mapped[uuid.UUID | None] = _fk(
+        "document_images.id", ondelete="SET NULL", nullable=True
+    )
     # The dimension depends on the group's embedding model, so it is not fixed
     # here. A knowledge base is searched exactly, without a similarity index.
     embedding: Mapped[list[float] | None] = mapped_column(Vector())

@@ -169,7 +169,7 @@ async def _knowledge_source(choice: SourceChoice) -> TopicSource:
     label = base.name
     if choice.document:
         document = await store.get_document(choice.document)
-        if document is None or document.knowledge_base_id != base.id:
+        if document is None or document.library_id != base.id:
             raise HTTPException(status_code=422, detail="document_not_found")
         label = document.file_name
         metadata |= {"document_id": document.id, "path": document_path(document)}

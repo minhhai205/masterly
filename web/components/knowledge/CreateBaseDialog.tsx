@@ -28,7 +28,7 @@ export function CreateBaseDialog({ onClose }: { onClose: () => void }) {
     } catch (exc) {
       setError(
         exc instanceof KnowledgeRefused && exc.code === "name_taken"
-          ? t("A knowledge base with this name already exists.")
+          ? t("A document library with this name already exists.")
           : text.refusal(exc instanceof KnowledgeRefused ? exc.code : ""),
       );
       setBusy(false);
@@ -40,7 +40,7 @@ export function CreateBaseDialog({ onClose }: { onClose: () => void }) {
       isOpen
       onClose={busy ? () => {} : onClose}
       width="sm"
-      title={t("New knowledge base")}
+      title={t("New document library")}
       titleIcon={<Library size={16} className="text-[var(--primary)]" />}
       closeOnBackdrop={!busy}
       footer={
