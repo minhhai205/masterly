@@ -65,6 +65,25 @@ def test_quotes_give_the_page_and_the_order(model):
     assert [idea["page"] for idea in found[0].ideas] == [4, 4]
 
 
+def test_a_concept_taught_by_a_figure_says_so_and_stands_where_the_text_teaches_it(model):
+    slides = (
+        "--- Page 1 ---\nCác pha\n[Figure: Sơ đồ: Khởi tạo, Đóng dự án, Giám sát dự án]\n"
+        "--- Page 2 ---\nGiám sát dự án là đo tiến độ.\n--- Page 3 ---\nĐóng dự án là nghiệm thu."
+    )
+    model["answers"] = [
+        [
+            concept("Đóng dự án", "Đóng dự án, Giám sát", ("nghiệm thu", "Đóng dự án là nghiệm thu")),
+            concept("Giám sát", "Giám sát dự án]", ("đo", "Giám sát dự án là đo tiến độ")),
+            concept("Các pha", "Các pha", ("thứ tự", "Sơ đồ: Khởi tạo, Đóng dự án")),
+        ]
+    ]
+
+    found = run(lambda: read_section(section(slides)))
+
+    assert [(item.name, item.page) for item in found] == [("Các pha", 1), ("Giám sát", 2), ("Đóng dự án", 3)]
+    assert [item.ideas[0].get("figure", False) for item in found] == [True, False, False]
+
+
 def test_a_quote_not_in_the_text_is_asked_for_again_then_dropped(model):
     model["answers"] = [
         [

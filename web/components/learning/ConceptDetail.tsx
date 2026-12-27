@@ -28,7 +28,9 @@ export function ConceptDetail({
             <li key={index}>
               {idea.text}
               {idea.quote && (
-                <span className="block text-[11.5px] italic text-[var(--muted-foreground)]">“{idea.quote}”</span>
+                <span className="block text-[11.5px] italic text-[var(--muted-foreground)]">
+                  {idea.figure ? t("From a figure: {{text}}", { text: idea.quote }) : `“${idea.quote}”`}
+                </span>
               )}
             </li>
           ))}

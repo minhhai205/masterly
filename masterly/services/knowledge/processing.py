@@ -2,7 +2,7 @@
 chunks, embed, store.
 
 Images are read by the group's chat model: a figure becomes a chunk of its
-own, a scanned PDF page (an image and next to no text) gets its words copied
+own and a line of its section's text, a scanned PDF page (an image and next to no text) gets its words copied
 into the page, an image file becomes the text it holds. What a document leaves
 out (scanned pages past the limit, images the model could not read) is noted.
 
@@ -30,6 +30,7 @@ from masterly.utils.document_images import IMAGE_EXTENSIONS, read_images
 from masterly.utils.document_text import DocumentError, read_document_with_headings
 
 from .chunking import page_lengths, split_text, with_pages
+from .figures import Figure, with_figures, without_figures
 from .images import current_reader
 from .images import read_images as read_images_with_model
 from .sections import Heading, split_sections
@@ -203,25 +204,22 @@ async def _embed_again(store: KnowledgeStore, document, known, step, failed) -> 
 
 
 def _sections(text: str, headings: list[tuple[str, int, int]], pictures: _Pictures) -> list[NewSection]:
-    """The document's sections with their chunks; a figure's goes with the section on its page."""
-    found = split_sections(text, [Heading(*heading) for heading in headings])
+    """The document's sections with their chunks; a figure's goes with the section it stands in."""
+    found = split_sections(
+        with_figures(text, pictures.figures), [Heading(*heading) for heading in headings]
+    )
     chunks = [
         [
             NewChunk(chunk.content, *_pages(chunk.locator), image=pictures.file_sha)
-            for chunk in split_text(section.content)
+            for chunk in split_text(without_figures(section.content, pictures.figures))
         ]
         for section in found
     ]
     for figure in pictures.figures:
-        if not found:
-            # Nothing but figures: they are the text there is.
-            found = split_sections("\n\n".join(item.content for item in pictures.figures))[:1]
-            chunks = [[]]
-        at = 0
-        for index, section in enumerate(found):
-            if figure.page_from is not None and (section.page_from or 0) <= figure.page_from:
-                at = index
-        chunks[at].append(figure)
+        where = "" if figure.page is None else f", {pictures.place} {figure.page}"
+        chunk = NewChunk(f"[Figure{where}] {figure.words}", figure.page, figure.page, figure.sha256)
+        at = next((i for i, section in enumerate(found) if figure.line in section.content), 0)
+        chunks[at].append(chunk)
     return [
         NewSection(section.title, section.content, section.page_from, section.page_to, own)
         for section, own in zip(found, chunks, strict=True)
@@ -239,7 +237,9 @@ class _Pictures:
     """What the images of a document added to it."""
 
     scan_texts: dict[int, str] = field(default_factory=dict)
-    figures: list[NewChunk] = field(default_factory=list)
+    figures: list[Figure] = field(default_factory=list)
+    # What the document calls the place of a figure.
+    place: str = "page"
     file_text: str = ""
     file_sha: str = ""
     notes: dict[str, int] = field(default_factory=dict)
@@ -256,7 +256,7 @@ class _Pictures:
 async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pictures:
     """Find the document's images, have the chat model read them, keep them."""
     ext = document.ext
-    result = _Pictures()
+    result = _Pictures(place="slide" if ext == "pptx" else "page")
     if ext not in IMAGE_EXTENSIONS and ext not in ("pdf", "docx", "pptx"):
         return result
     scan_pages = [page for page, size in page_lengths(text).items() if size < SCAN_LETTERS] if ext == "pdf" else []
@@ -279,7 +279,6 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
 
     kept: list[StoredImage] = []
     added: list[str] = []
-    figures = 0
     try:
         for image in found.images:
             words = reading.texts.get(image.sha256, "")
@@ -299,12 +298,7 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
             elif image.kind == "file":
                 result.file_text, result.file_sha = words, image.sha256
             elif image.kind == "figure":
-                figures += 1
-                where = _place(ext, image.page)
-                label = f"[Figure, {where}]" if where else "[Figure]"
-                result.figures.append(
-                    NewChunk(f"{label} {words}", image.page, image.page, image.sha256)
-                )
+                result.figures.append(Figure(words, image.sha256, image.page, image.after))
         if not await store.save_images(document.id, kept):
             raise _Gone
     except BaseException:
@@ -323,14 +317,7 @@ async def _read_pictures(store, document, data: bytes, text: str, step) -> _Pict
     return result
 
 
-_PLACE = {"pdf": "page", "pptx": "slide"}
 _MARKERS = r"(?m)^--- (Page|Slide) \d+ ---$"
-
-
-def _place(ext: str, page: int | None) -> str:
-    if page is None:
-        return ""
-    return f"{_PLACE.get(ext, 'page')} {page}"
 
 
 class _Gone(Exception):

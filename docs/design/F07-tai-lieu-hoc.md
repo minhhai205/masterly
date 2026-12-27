@@ -93,7 +93,9 @@ Chia mục:
   thì nhận trong chữ: "Chương 2", "Bài 3", "1.2 Cây nhị phân", "## Đệ quy". Bỏ dòng của mục lục,
   dòng lặp lại ở nhiều trang, câu văn bắt đầu bằng "Chương 1 nói về…" và danh sách đánh số.
 - Không có đề mục nào thì cứ khoảng 1.500 token một mục, cắt ở ranh giới trang. PowerPoint cũng
-  chia nhỏ như vậy vì mỗi slide ít chữ.
+  chia nhỏ như vậy vì mỗi slide ít chữ. Các trang liền nhau cùng tiêu đề, kiểu "Mô hình (1/2)" và
+  "Mô hình (2/2)", ở chung một mục nếu vừa cỡ.
+- Đề mục chỉ có số ("Bài 3:") thì lấy thêm dòng ngay dưới làm tên.
 - Mục dưới 250 token nhập với mục bên cạnh, mục trên 3.500 token bị cắt. Các số này tự đặt.
 - Nhận đề mục sai không làm mất chữ nào: mọi chữ đều nằm trong một mục, chỉ tên mục hoặc chỗ cắt
   kém đẹp.
@@ -163,8 +165,11 @@ chữ còn lại.
   thử lại.
 - Đọc ảnh tốn lượt gọi mô hình chat của nhóm, cỡ một lượt mỗi hình hay mỗi trang scan; giáo trình
   scan trăm trang là trăm lượt, chậm hơn hẳn tài liệu có chữ.
-- Mô tả hình đứng thành đoạn riêng chứ không chèn vào giữa chữ của trang, vì vị trí của hình trong
-  dòng chữ không lấy được chắc chắn; đoạn vẫn ghi trang để dẫn nguồn.
+- Khi tìm, mô tả hình là một đoạn riêng, không trộn vào chữ của trang, để trúng hình nào thì mở đúng
+  hình đó; đoạn vẫn ghi trang để dẫn nguồn.
+- Khi tách khái niệm, mô tả hình nằm ngay trong chữ của mục, ở cuối trang có hình; Word không có trang
+  thì nằm sau đoạn văn đứng trước hình. Slide bài giảng hay để cả nội dung trong sơ đồ hoặc bảng, chỉ
+  đọc chữ thì mất phần đó.
 
 ## 7. Mô hình embedding của kho
 
@@ -336,14 +341,18 @@ Lộ trình được lập từ các khái niệm này (F08).
 
 | Bước | Việc |
 |---|---|
-| Đọc | Mỗi mục một lượt mô hình: tên khái niệm, vai trò (mục này dạy hay chỉ minh họa), câu trích, các ý kèm câu trích |
+| Đọc | Mỗi mục một lượt mô hình, gồm chữ và lời mô tả hình: tên khái niệm, vai trò (mục này dạy hay chỉ minh họa), câu trích, các ý kèm câu trích |
 | Đọc lại | Mục dài thêm một lượt hỏi còn sót khái niệm nào, kèm danh sách đã có |
 | Kiểm câu trích | Tìm câu trích trong chữ của mục, chỉ so chữ và số. Không thấy thì xin lại mô hình một lần; vẫn không thấy thì bỏ |
-| Ghi | Trang lấy từ chỗ tìm thấy câu trích, không lấy từ mô hình; thứ tự theo vị trí câu trích |
+| Ghi | Trang lấy từ chỗ tìm thấy câu trích, không lấy từ mô hình; thứ tự theo vị trí câu trích, ưu tiên chỗ chữ của tài liệu dạy nó hơn hình |
 
 - Không tự tách mọi tài liệu tải lên, vì mỗi mục tốn một, hai lượt gọi mô hình mà nhiều tài liệu
   chỉ dùng để hỏi đáp. Tách khi lập lộ trình từ tài liệu đó, hoặc khi người học bấm.
 - Kết quả giữ theo tài liệu, không phụ thuộc mục tiêu, nên lộ trình sau dùng lại, không tách nữa.
+- Bảng hay sơ đồ là một khái niệm, không tách mỗi hàng thành một khái niệm; bảng chỉ gom lại những gì
+  chữ đã dạy từng phần thì bổ sung ý cho các khái niệm đó. Hình trang trí bị bỏ qua.
+- Ý lấy từ hình được đánh dấu và hiện là "Theo hình", vì câu trích là lời mô tả của mô hình chứ không
+  phải nguyên văn tài liệu.
 - So câu trích chỉ theo chữ và số vì chữ lấy từ PDF hay thừa khoảng trắng, ngắt dòng giữa từ.
 - Câu trích có thật chỉ chứng minh câu đó có trong tài liệu, không chứng minh mô hình hiểu đúng.
 - Mục mô hình không trả lời được đánh dấu lỗi, khác với mục đọc rồi mà không dạy khái niệm nào.
@@ -359,8 +368,10 @@ Lộ trình được lập từ các khái niệm này (F08).
   thật (PDF 41 và 92 trang, PowerPoint 20 và 31 slide, tiếng Việt và tiếng Anh): tên mục và trang
   hợp lý.
 - Kiểm thử tách khái niệm (mô hình giả): trang và thứ tự theo câu trích; câu trích sai xin lại rồi
-  bỏ; đọc lại mục dài; mục lỗi đọc lại được. **Chưa đo** khái niệm có đúng và đủ không với mô hình
-  thật.
+  bỏ; đọc lại mục dài; mục lỗi đọc lại được; hình đứng đúng trang, đúng đoạn văn; ý lấy từ hình được đánh
+  dấu.
+- Thử tách khái niệm với mô hình thật trên một bộ slide PDF 26 trang, 10 trang chỉ có hình: đủ bốn nội
+  dung bài giảng nêu. **Chưa đo** trên nhiều tài liệu.
 - Kiểm thử kho lưu: không gian mới chưa có kho; tạo, xếp theo tên, xóa kho; tài khoản khác không thấy gì; thay tệp trùng tên; chuyển tài liệu, thư mục; thử lại.
 - Kiểm thử xử lý (mô hình embedding giả): tài liệu sẵn sàng với đoạn nhớ trang; các lỗi có mã;
   tài liệu bị xóa giữa chừng; đổi mô hình embedding giữ mục và khái niệm.

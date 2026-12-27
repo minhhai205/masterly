@@ -50,6 +50,8 @@ export interface ConceptIdea {
   text: string;
   quote: string;
   page: number | null;
+  /** The quote is from what was read off a figure, not the document's own words. */
+  figure?: boolean;
 }
 
 /** A concept a section teaches (`definition`) or only illustrates (`example`). */

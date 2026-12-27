@@ -107,6 +107,22 @@ def test_word_figures_come_in_reading_order():
     assert colors[0][2] > 200 and colors[1][1] > 100  # blue, then green
 
 
+def test_a_word_figure_knows_the_paragraph_before_it():
+    body = (
+        "<w:document><w:p><w:r><w:t>Cây nhị </w:t></w:r><w:r><w:t>phân &amp; đống</w:t></w:r></w:p>"
+        '<w:p><a:blip r:embed="rId1"/></w:p></w:document>'
+    )
+    data = _package(
+        {
+            "word/document.xml": body,
+            "word/_rels/document.xml.rels": _rels({"rId1": "media/a.png"}),
+            "word/media/a.png": picture(300, 200, "blue", "PNG"),
+        }
+    )
+
+    assert [image.after for image in extract_images(data, "docx", []).images] == ["Cây nhị phân & đống"]
+
+
 def test_powerpoint_figures_keep_their_slide():
     slide = '<p:sld><a:blip r:embed="rId1"/></p:sld>'
     data = _package(

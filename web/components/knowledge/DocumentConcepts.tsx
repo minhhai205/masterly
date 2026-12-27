@@ -209,7 +209,10 @@ export function DocumentConcepts({
                     {concept.ideas.length > 0 && (
                       <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12.5px] leading-5 text-[var(--muted-foreground)]">
                         {concept.ideas.map((idea) => (
-                          <li key={idea.text} title={idea.quote}>
+                          <li
+                            key={idea.text}
+                            title={idea.figure ? t("From a figure: {{text}}", { text: idea.quote }) : idea.quote}
+                          >
                             {idea.text}
                           </li>
                         ))}

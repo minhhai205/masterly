@@ -54,6 +54,8 @@ export interface PathIdea {
   text: string;
   quote: string;
   page: number | null;
+  /** The quote is from what was read off a figure, not the document's own words. */
+  figure?: boolean;
 }
 
 /** Where the documents teach a concept. */
