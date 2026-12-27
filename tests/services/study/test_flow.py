@@ -91,8 +91,8 @@ def test_help_before_answering_makes_a_right_answer_prove_nothing(study):
     s.turn()
     before = s.concept("A").mastery
     assert s.turn("hint") == "hint"
-    assert KEY not in s.step.brief and s.step.card is None
-    assert s.turn() == "question" and s.card["assisted"]
+    # The card comes again under the hint.
+    assert KEY not in s.step.brief and s.step.card is s.question and s.card["assisted"]
     s.answer()
     assert s.grade["result"] == "correct" and s.concept("A").mastery == pytest.approx(before)
 
@@ -260,6 +260,7 @@ def test_reviews_keep_what_is_known_and_bring_back_what_is_forgotten(study):
 
     # Forgotten: taught again and practised until it is passed, then the review is over.
     assert s.answer("wrong") == "reteach" and s.status("C") == "relearn"
+    assert s.card["purpose"] == "practice" and s.card["reviewing"]
     s.until("review_done")
     assert s.status("C") == "passed" and s.concept("C").next_review_at is not None
     for name, word in (("A", "Remembered: A"), ("B", "with effort: B"), ("C", "again: C")):

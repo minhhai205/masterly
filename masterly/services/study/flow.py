@@ -181,11 +181,14 @@ class StudyFlow:
                 # Any help before the answer: getting it right then proves nothing.
                 found[1].assisted = True
                 self._touch(found[1])
+            waiting = found[1] if found and found[1].status == "waiting" else None
             self._stay = Step(
                 name,
                 found[0] if found else self._about(),
-                briefs.talk(found[1] if found and found[1].status == "waiting" else None),
+                briefs.talk(waiting),
+                card=waiting,
                 free=True,
+                **self._place(waiting),
             )
         await self.save()
 
@@ -241,7 +244,13 @@ class StudyFlow:
                 self._touch(question)
                 self.grades.append(self.verdict(question))
                 unclear = [item for item in grade.ideas if item["verdict"] == UNSURE]
-                self._stay = Step("unclear", concept, briefs.unclear(question, unclear), card=question)
+                self._stay = Step(
+                    "unclear",
+                    concept,
+                    briefs.unclear(question, unclear),
+                    card=question,
+                    **self._place(question),
+                )
                 return
             result = grade.result
         else:
@@ -281,7 +290,9 @@ class StudyFlow:
             return
         question.assisted = True
         self._touch(question)
-        self._stay = Step("hint", concept, briefs.hint(question))
+        self._stay = Step(
+            "hint", concept, briefs.hint(question), card=question, **self._place(question)
+        )
 
     async def _report(self, concept: StudyConcept, question: StudyQuestion, text: str) -> None:
         if question.status not in ("waiting", "done"):
@@ -301,11 +312,9 @@ class StudyFlow:
         if wrong_key:
             self._void(concept, question, check.why)
             return
+        waiting = question if question.status == "waiting" else None
         self._stay = Step(
-            "kept",
-            concept,
-            briefs.kept(question, text),
-            card=question if question.status == "waiting" else None,
+            "kept", concept, briefs.kept(question, text), card=waiting, **self._place(waiting)
         )
 
     async def _regrade(self, concept: StudyConcept, question: StudyQuestion, text: str) -> None:
@@ -517,8 +526,21 @@ class StudyFlow:
             self.state["about"] = step.concept.id
         return step
 
-    def _put(self, concept: StudyConcept, question: StudyQuestion, **place: int) -> Step:
-        return Step("question", concept, card=question, **place)
+    def _put(self, concept: StudyConcept, question: StudyQuestion) -> Step:
+        return Step("question", concept, card=question, **self._place(question))
+
+    def _place(self, question: StudyQuestion | None) -> dict[str, int]:
+        """Which question of how many this is, among a part's last ones or in a review."""
+        if question is not None and question.purpose == FINAL:
+            asked = (self.state.get("final") or {}).get("questions") or [question.id]
+            if question.id in asked:
+                return {"number": asked.index(question.id) + 1, "total": len(asked)}
+        elif question is not None and question.purpose == REVIEW:
+            total = int(self.state.get("total") or 0)
+            left = len(self.state.get("queue") or [])
+            if total and left:
+                return {"number": total - left + 1, "total": total}
+        return {}
 
     def _practice(self, concept: StudyConcept, *, forced: str = "") -> Step | None:
         """The next step on one concept; None once it is passed."""
@@ -633,12 +655,9 @@ class StudyFlow:
         if part.status == "new":
             self._set_part(part, "learning")
         finals = [(c, q) for c in part.concepts for q in c.questions if q.purpose == FINAL]
-        batch = self.state.get("final") or {}
         for concept, question in finals:
             if question.status == "waiting":
-                asked = batch.get("questions") or [question.id]
-                place = asked.index(question.id) + 1 if question.id in asked else 1
-                return self._put(concept, question, number=place, total=len(asked))
+                return self._put(concept, question)
         # What the learner said they know is asked about, one question each, not taught.
         for concept in part.concepts:
             if concept.status == "claimed":
@@ -691,7 +710,7 @@ class StudyFlow:
                 asked = [q for q in concept.questions if q.review_no == current["no"]]
                 waiting = next((q for q in asked if q.status == "waiting"), None)
                 if waiting is not None:
-                    return self._put(concept, waiting, **place)
+                    return self._put(concept, waiting)
                 answers = [a for a in concept.answers if a.review_no == current["no"]]
                 if not answers or review_rating(answers) is None:
                     ideas = tuple(range(1, len(concept.idea_texts) + 1))
@@ -747,6 +766,8 @@ class StudyFlow:
             "unclear": [item["text"] for item in graded if item.get("verdict") == UNSURE]
             if question.status == "waiting"
             else [],
+            # The conversation is in the middle of a review, whatever this question is for.
+            "reviewing": self.state.get("mode") == REVIEWING,
             "can_defer": bool(concept and question.purpose == PRACTICE and concept.status == "learning"),
         }
 

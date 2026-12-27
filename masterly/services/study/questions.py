@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 TRIES = 2
 OPTIONS = 4
 MAX_SHORT_WORDS = 15
+# Longer than this a question asks for too much at once; the model is told 60.
+MAX_PROMPT_WORDS = 100
 # As alike as this, two questions are one.
 SAME_QUESTION = 0.9
 # Earlier questions the model is shown, newest last.
@@ -49,6 +51,8 @@ as precise and as plausible as the right one. Asks about one idea.
 Rules:
 - Ask for understanding or use, not for the wording of the source. Prefer a small new situation or \
 example where the idea allows it.
+- Ask for one thing, or two that belong together, in at most 60 words. An answer of one to four \
+sentences must be enough; never chain several questions into one.
 - The question must be answerable from the sources and the ideas, and stand on its own: no "according \
 to the slide", no "the figure above", nothing that only makes sense with the source open.
 - It must not give away its answer, and must differ from the earlier questions.
@@ -153,6 +157,8 @@ def _read(
     explanation = _line(item.get("explanation"))
     if not (prompt and answer and explanation):
         return "prompt, explanation and answer must all be written."
+    if len(prompt.split()) > MAX_PROMPT_WORDS:
+        return "it is too long; ask for one thing, in at most 60 words."
     new = plain(prompt)
     if any(SequenceMatcher(None, new, plain(q.prompt)).ratio() > SAME_QUESTION for q in earlier):
         return "it repeats an earlier question."
