@@ -41,6 +41,8 @@ dependencies = [
     "asyncpg>=0.29",
     "alembic>=1.13",
     "pgvector>=0.3",
+    # When to review a concept again
+    "fsrs>=6.3,<7",
     # File storage on S3
     "boto3>=1.34",
 ]

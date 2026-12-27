@@ -1,6 +1,6 @@
 # Tổng hợp tài liệu và hệ thống liên quan
 
-Cập nhật 17/12/2026. Tài liệu này ghi những gì đã học được từ các bài báo và hệ thống liên quan tới phần lõi của Masterly. Vấn đề và mục tiêu (M1–M6) ở tài liệu `01-van-de-va-muc-tieu.md`.
+Cập nhật 26/12/2026. Tài liệu này ghi những gì đã học được từ các bài báo và hệ thống liên quan tới phần lõi của Masterly. Vấn đề và mục tiêu (M1–M6) ở tài liệu `01-van-de-va-muc-tieu.md`.
 
 ## Cách đọc
 
@@ -23,19 +23,45 @@ Các giai đoạn của vòng học dùng trong tài liệu: lập lộ trình, 
 
 ## 0. Các bài chính của thiết kế
 
-Cách dùng trong Masterly ở tài liệu `04-khung-loi.md`.
+Cách dùng trong Masterly ở tài liệu `04-khung-loi.md`. Mỗi bài góp một phần:
+
+| Bài | Ý lấy | Masterly tự thêm hoặc làm khác |
+|---|---|---|
+| BKT (0.1) | Vòng học, công thức tính mức nắm, ngưỡng 0,95 | Đơn vị là khái niệm lấy từ tài liệu của người học, không phải quy tắc do chuyên gia soạn |
+| InstructKG (0.2) | Lấy khái niệm và quan hệ từ tài liệu, mỗi kết quả kèm câu trích | Không gom cụm bằng UMAP, HDBSCAN; dùng embedding tìm đoạn gần nghĩa. Lộ trình theo trình tự tài liệu |
+| CoLearn (0.3) | LLM chấm câu tự viết rồi đưa vào BKT; trả lời sai thì không cộng phần học được; đáp án nhiễu gắn hiểu sai; câu sau nhắm vào hiểu sai đã ghi | Thay mức LLM tự cho bằng số ý đúng trên tổng số ý. Muốn đạt phải trả lời đúng đủ các ý của khái niệm |
+| FSRS (0.4) | Mô hình trí nhớ và cách hẹn ngày ôn, tham số mặc định của bản 6 | Mỗi khái niệm là một mục nhớ, mỗi lần ôn hỏi câu mới |
+| OATutor (0.5) | Giá trị mặc định của bốn tham số BKT, chỉ tính lần trả lời đầu | Xác suất đoán trúng của câu trắc nghiệm bốn lựa chọn là 0,25 thay vì 0,10 |
 
 ### 0.1. Bayesian Knowledge Tracing (BKT)
 
-Mức đã đọc: phần mô hình (Corbett và Anderson, 1995, trang 256–261).
+Mức đã đọc: toàn văn (Corbett và Anderson, 1995).
 
-**Bài toán.** Theo dõi người học đã nắm từng quy tắc trong hệ dạy lập trình Lisp tới đâu.
+**Bài toán.** Theo dõi người học đã nắm từng quy tắc trong hệ dạy lập trình Lisp tới đâu, để biết khi nào cho luyện thêm, khi nào cho đi tiếp.
 
-**Cách làm.** Người học đọc phần chữ, rồi làm bài tới khi mọi quy tắc của mục đạt ngưỡng 0,95. Mỗi quy tắc ở một trong hai trạng thái: đã nắm hoặc chưa. Bốn tham số: khả năng đã nắm từ đầu, khả năng học được sau mỗi lần làm, đoán trúng, lỡ tay. Sau mỗi câu: `p(Ln) = p(Ln−1 | kết quả) + (1 − p(Ln−1 | kết quả)) · p(T)`.
+**Cách làm.** Người học đọc phần chữ, rồi làm bài tới khi mọi quy tắc của mục đạt ngưỡng 0,95 (trang 261).
 
-**Giới hạn.** Mô hình ghi rõ không có quên. Danh sách quy tắc do chuyên gia soạn, tham số ước lượng từ dữ liệu cho từng quy tắc, kết quả chỉ là đúng hoặc sai.
+- Mỗi quy tắc ở một trong hai trạng thái: đã nắm hoặc chưa.
+- Bốn tham số: khả năng đã nắm từ đầu (sau khi đọc phần chữ), khả năng học được sau mỗi lần làm, đoán trúng, lỡ tay. Tham số ước lượng từ dữ liệu cho từng quy tắc; bài không in giá trị cụ thể.
+- Sau mỗi câu: `p(Ln) = p(Ln−1 | kết quả) + (1 − p(Ln−1 | kết quả)) · p(T)`. Phần học được cộng cả khi trả lời đúng lẫn khi trả lời sai.
 
-**Gợi ý cho Masterly (M5).** Lấy vòng học và công thức làm lõi. Tham số dùng giá trị mặc định lúc đầu.
+**Bằng chứng.** Bốn thử nghiệm với người học thật, mỗi thử nghiệm về kiểm tra có 20–25 sinh viên.
+
+- Dùng chung một bộ tham số cho mọi quy tắc thì dự đoán khớp kết quả thật ở r = 0,47. Cho mỗi quy tắc một bộ riêng thì r = 0,85, sai số giảm từ 0,16 xuống 0,07.
+- 56% nhóm học theo BKT làm đúng từ 90% bài kiểm tra; nhóm chỉ làm bài bắt buộc là 24%. Nhóm BKT cũng làm nhiều hơn khoảng 76% số bài.
+- Sau khi đạt ngưỡng, kết quả kiểm tra thật thường thấp hơn dự đoán 5–10%.
+
+**Giới hạn.**
+
+- Mô hình ghi rõ không có quên và không theo dõi hiểu sai. Kết quả chỉ là đúng hoặc sai. Danh sách quy tắc do chuyên gia soạn.
+- Quy tắc đặt quá rộng thì người học được tính là đã nắm nhờ bài đơn giản, rồi sai khi gặp trường hợp phức tạp hơn (trang 265–266). Tác giả xử lý bằng cách tách quy tắc, từ 21 lên 55.
+- Tham số chung cho mọi người thì đánh giá quá cao người học yếu, khiến họ được luyện ít hơn mức cần.
+
+**Gợi ý cho Masterly (M5).**
+
+- Lấy vòng học, công thức và ngưỡng 0,95 làm lõi.
+- Lúc đầu dùng chung một bộ tham số mặc định vì chưa có dữ liệu. Đây là hạn chế đã biết; có dữ liệu thì ước lượng lại.
+- Khái niệm lấy từ tài liệu cũng có thể quá rộng, nên muốn đạt phải trả lời đúng đủ các ý của khái niệm.
 
 ### 0.2. InstructKG
 
@@ -79,9 +105,13 @@ Mức đã đọc: toàn văn kèm phụ lục (He và cộng sự, 2026, tiền
 - Với 6 người học giả, mức nắm ước lượng lệch so với mức thật 0,12; chọn chủ đề ngẫu nhiên là 0,16.
 - Điểm LLM chấm khớp với mức thật: r = 0,68 tính chung, nhưng trong nhóm yếu chỉ khoảng 0,15.
 
-**Giới hạn.** Tác giả nói rõ không khẳng định người học tiến bộ. Tham số BKT là giá trị chung, không ước lượng. Chấm kém nhất ở đúng nhóm cần nhất.
+**Giới hạn.** Tác giả nói rõ không khẳng định người học tiến bộ. Tham số BKT là giá trị chung, không ước lượng, và bài không ghi con số hay ngưỡng đạt. Không so với BKT gốc. Chấm kém nhất ở đúng nhóm cần nhất.
 
-**Gợi ý cho Masterly (M4, M5).** Cách đưa câu tự viết vào BKT, đáp án nhiễu gắn hiểu sai, câu sau nhắm vào hiểu sai. Không để điểm LLM một mình quyết định nắm vững.
+**Gợi ý cho Masterly (M4, M5).**
+
+- Lấy cách đưa câu tự viết vào BKT, đáp án nhiễu gắn hiểu sai, câu sau nhắm vào hiểu sai.
+- Không để LLM tự cho điểm. LLM chỉ xét từng ý đúng hay sai; `o` là số ý đúng trên tổng số ý, nên giải thích được và kiểm lại được.
+- Không dùng độ tin `w`: ý nào LLM chưa chắc thì hỏi lại rồi mới tính.
 
 ### 0.4. FSRS
 
@@ -93,10 +123,35 @@ Mức đã đọc: tài liệu thuật toán của dự án (bản 4 đến 7). 
 
 **Gợi ý cho Masterly (M5).** Dùng bản 6, tham số mặc định, mỗi khái niệm là một mục nhớ, mỗi lần hỏi câu mới.
 
-### 0.5. Các bài ảnh hưởng tới quyết định
+### 0.5. OATutor
+
+Mức đã đọc: các mục về BKT, chọn bài và dữ liệu trong bài báo (Pardos và cộng sự, CHI 2023); tệp tham số và phần tính mức nắm trong mã nguồn.
+
+**Bài toán.** Hệ dạy học thích ứng mã nguồn mở cho người làm nghiên cứu, kèm nội dung ba sách đại số.
+
+**Cách làm.** Mỗi kỹ năng có bốn tham số BKT; mỗi bài gắn với một hay nhiều kỹ năng. Hệ thống chọn bài có mức nắm trung bình thấp nhất, học tới khi mọi kỹ năng đạt ngưỡng. Câu trả lời là tự nhập hoặc trắc nghiệm, nhưng tham số không tách theo loại câu. BKT chỉ tính lần trả lời đầu của mỗi câu.
+
+**Các con số.**
+
+| | Trong mã nguồn | Trong bài báo |
+|---|---|---|
+| Bốn tham số BKT | Cả bốn đều là 0,10, ở mọi kỹ năng (1.258) | Không ghi giá trị mặc định |
+| Ngưỡng đạt | 0,95 | 0,85 trong ví dụ cấu hình (Hình 8) |
+| Tham số ước lượng từ dữ liệu | | Năm kỹ năng (Bảng 5): đã nắm từ đầu 0,12–0,70; học được 0,02–0,43; đoán trúng 0,08–0,78; lỡ tay 0,18–0,51 |
+
+**Giới hạn.** 0,10 là giá trị đặt sẵn, không phải số đo. Bảng 5 cho thấy số ước lượng khác xa 0,10 và khác nhau nhiều giữa các kỹ năng. Bài mô tả hệ thống, không đo người học tiến bộ.
+
+**Gợi ý cho Masterly (M5).**
+
+- Lấy 0,10 làm giá trị ban đầu cho cả bốn tham số, riêng đoán trúng của câu trắc nghiệm bốn lựa chọn là 0,25. Không lấy số ở Bảng 5 vì chúng chỉ đúng cho từng kỹ năng đại số đó.
+- Khi trích: các giá trị 0,10 dẫn mã nguồn, ngưỡng 0,95 dẫn bài BKT gốc. Chỉ nói là giá trị mặc định, không nói là đã được chứng minh.
+- Ghi lại từng câu trả lời để sau này ước lượng tham số, như họ làm bằng thư viện pyBKT.
+
+### 0.6. Các bài ảnh hưởng tới quyết định
 
 | Bài | Mức đã đọc | Cho biết |
 |---|---|---|
+| AMMORE (Henkel và cộng sự, 2025) | Phần đưa kết quả chấm vào BKT | LLM chấm câu trả lời mở môn toán rồi đưa kết quả đúng, sai vào BKT, gần với cách của Masterly. Chấm bằng luật làm 6,9% trong 2.388 học sinh bị xét sai mức nắm; LLM có suy luận từng bước giảm còn 2,6%. Tham số của họ (0,40; 0,05; 0,299; 0,299, ngưỡng 0,9) lấy từ bài khác, Masterly không dùng |
 | NUMI (Oreopoulos và cộng sự, 2026) | Mở đầu, thiết kế, kết luận | Hơn 6.000 học sinh, chia ngẫu nhiên. Bắt đúng ba câu liền làm tăng số người đạt chuỗi, nhưng tự nó không làm tăng điểm sau một tuần. Kết hợp AI giúp lúc sai thì có dấu hiệu tốt hơn. Tác giả gợi ý, chưa thử: kiểm nhớ lại sau một thời gian trước khi công nhận nắm vững |
 | Chung và cộng sự (2026) | Cách làm, kết quả chính | 770 học sinh, 5 tháng, chia ngẫu nhiên. Thứ tự chương cố định, chỉ chọn độ khó bài luyện theo người học: điểm thi không có AI tăng 0,15 độ lệch chuẩn, người mới học được lợi nhất. Cần 40 bài mỗi chương có người duyệt và dữ liệu thử trước. Với lập trình, chấm đúng sai lần nộp đầu không dùng được cho BKT |
 | Goh (2026) | Toàn văn | Từ tài liệu dựng đồ thị kỹ năng, câu hỏi, rồi xếp chỗ bắt đầu cho người học. Trong 50 quan hệ do LLM sinh, người duyệt giữ nguyên 23, sửa 11, bỏ 16; 35 trên 40 câu hỏi giữ nguyên. Cần giảng viên duyệt, chỉ mô phỏng |
@@ -540,9 +595,9 @@ Mức đã đọc: mục chính, chưa đọc phụ lục (Li và cộng sự, 2
 | Giai đoạn | Nguồn có cơ sở | Mức cơ sở |
 |---|---|---|
 | Lập lộ trình | InstructKG (0.2); Curriculum Brain, Graphusion, PersonaPath (4.5); GenMentor; bộ dữ liệu tiên quyết (4.4) | **Vừa cho từng bước** (lấy khái niệm, gộp, đối chiếu). **Yếu cho cả quá trình:** chưa có hệ thống nào dựng lộ trình từ tài liệu riêng và chứng minh bằng kết quả học |
-| Hỏi và chấm | CoLearn (0.3); Khan (đáp án có trước, tác tử toán, giải trước bằng mô hình suy luận); chấm bằng LLM (4.1); sinh câu hỏi (4.2) | **Vừa.** Có nhiều nghiên cứu, kết quả dao động; chưa có cách làm chung cho câu sinh từ tài liệu riêng |
+| Hỏi và chấm | CoLearn (0.3); AMMORE (0.6); Khan (đáp án có trước, tác tử toán, giải trước bằng mô hình suy luận); chấm bằng LLM (4.1); sinh câu hỏi (4.2) | **Vừa.** Có nhiều nghiên cứu, kết quả dao động; chưa có cách làm chung cho câu sinh từ tài liệu riêng |
 | Học từng phần | ES-LLMs; Khan (ngữ cảnh người học); Bastani; ICAP | **Khá.** Mẫu kiến trúc rõ, nhưng mới thử trong một bài, một buổi |
-| Nắm vững và ôn | BKT (0.1); CoLearn (0.3); FSRS (0.4); Khan (mức nắm vững theo luật); Hooshyar; học đến nắm vững | **Khá.** Nền tảng lâu đời; thiếu tham số cho người học mới; chưa có bằng chứng FSRS hơn lịch cố định khi ôn ít lần |
+| Nắm vững và ôn | BKT (0.1); CoLearn (0.3); FSRS (0.4); OATutor (0.5); Khan (mức nắm vững theo luật); Hooshyar; học đến nắm vững | **Khá.** Nền tảng lâu đời; thiếu tham số cho người học mới; chưa có bằng chứng FSRS hơn lịch cố định khi ôn ít lần |
 | Đánh giá | Khan (chỉ số, bộ chấm có hiệu chỉnh); ES-LLMs (mô phỏng); Scarlatos; nghiên cứu Khanmigo độc lập | **Vừa.** Biết cần đo gì; mô phỏng còn yếu |
 
 ## 6. Rút ra chung
@@ -573,6 +628,8 @@ Mức đã đọc: mục chính, chưa đọc phụ lục (Li và cộng sự, 2
 - AlRabah, A. và cộng sự (2026). Instructor-Aligned Knowledge Graphs for Personalized Learning (InstructKG). https://arxiv.org/abs/2602.17111
 - He, K. và cộng sự (2026). CoLearn: An Agentic Tutor that Learns its Learner in a Human–AI Co-Learning Loop. https://arxiv.org/abs/2609.21154
 - Open Spaced Repetition. The Algorithm (FSRS). https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm
+- Pardos, Z. A., Tang, M., Anastasopoulos, I., Sheel, S. K., Zhang, E. (2023). OATutor: An Open-source Adaptive Tutoring System and Curated Content Library for Learning Sciences Research. *CHI 2023*. https://doi.org/10.1145/3544548.3581574 ; mã nguồn: https://github.com/CAHLR/OATutor ; tệp tham số: https://github.com/CAHLR/OATutor-Content
+- Henkel, O. và cộng sự (2025). Learning to Love LLMs for Answer Interpretation: Chain-of-Thought Prompting and the AMMORE Dataset. *Journal of Learning Analytics* 12(1), 50–64. https://doi.org/10.18608/jla.2025.8621
 - Oreopoulos, P. và cộng sự (2026). Making AI Tutoring Productive: Evidence from a Mastery-Based Math Practice Experiment. EdWorkingPaper 26-1552. https://doi.org/10.26300/01qv-6c22
 - Chung, A. T.-H. và cộng sự (2026). Effective Personalized AI Tutors via LLM-Guided Reinforcement Learning. https://arxiv.org/abs/2608.16907
 - Goh, C. A. D. (2026). Finding Your Mastery Frontier: Prerequisite Graphs for Shorter Cold-Start Placement on Generated Course Ontologies. https://arxiv.org/abs/2612.15994

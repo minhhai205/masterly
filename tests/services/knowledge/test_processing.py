@@ -55,8 +55,9 @@ def chunk_rows(document_id):
     async def read(session):
         rows = await session.execute(
             text(
-                "SELECT ordinal, locator, vector_dims(embedding), term_count FROM chunks "
-                "WHERE document_id = :id ORDER BY ordinal"
+                "SELECT c.page_from, c.page_to, vector_dims(c.embedding), c.term_count "
+                "FROM chunks c JOIN document_sections s ON s.id = c.section_id "
+                "WHERE s.document_id = :id ORDER BY s.ordinal, c.ordinal"
             ),
             {"id": document_id},
         )
@@ -81,7 +82,7 @@ def test_a_document_becomes_ready_with_chunks_that_know_their_pages(owner, embed
     document_id = run(work)
     rows = chunk_rows(document_id)
     assert len(rows) == embedding["calls"] > 1
-    assert rows[0].locator["page"] == 1 and rows[-1].locator.get("page_end", rows[-1].locator["page"]) == 3
+    assert rows[0].page_from == 1 and rows[-1].page_to == 3
     assert all(row.vector_dims == 3 and row.term_count > 0 for row in rows)
 
 
@@ -122,39 +123,45 @@ def test_failures_are_marked_with_their_reason(owner, embedding):
 
 def test_a_document_deleted_while_processed_is_left_alone(owner, embedding, monkeypatch):
     store = store_of(owner)
-    original = processing.split_text
 
     async def work():
         base = await store.create_base("Xóa")
         document, _ = await store.add_document(base.id, "a.txt", b"words " * 50)
 
-        def split_then_delete(text):
-            chunks = original(text)
-            asyncio.get_running_loop().create_task(store.delete_document(document.id))
-            return chunks
+        async def embed_then_delete(texts):
+            await store.delete_document(document.id)
+            return [[1.0, 0.0, 0.0] for _ in texts]
 
-        monkeypatch.setattr(processing, "split_text", split_then_delete)
-        await asyncio.sleep(0)
+        monkeypatch.setattr(processing, "current_embedding", lambda: ("fake:model:3", embed_then_delete))
         assert await process(store, document.id) == "gone"
         assert await store.get_document(document.id) is None
 
     run(work)
 
 
-def test_processing_again_with_a_new_model_replaces_the_chunks(owner, embedding):
+def test_a_new_embedding_model_keeps_the_sections_and_their_concepts(owner, embedding):
+    from masterly.services.knowledge.store import ConceptRecord
+
     store = store_of(owner)
 
     async def work():
         base = await store.create_base("Đổi model")
         document, _ = await store.add_document(base.id, "a.txt", b"one two three")
         assert await process(store, document.id) == "ready"
+        [section] = await store.sections(document.id)
+        await store.save_concepts(
+            section.id, [ConceptRecord("", "Counting", "definition", [], None, "one two three")]
+        )
         embedding["key"] = "new:model:0"
         await store.set_embedding_model(base.id, "new:model:0")
         assert (await store.get_document(document.id)).status == "processing"
-        assert await store.chunk_count(document.id) == 0
+        embedding["calls"] = 0
         assert await process(store, document.id) == "ready"
-        assert await store.chunk_count(document.id) == 1
+        assert embedding["calls"] == 1 and await store.chunk_count(document.id) == 1
         assert (await store.get_base(base.id)).embedding_model == "new:model:0"
+        [after] = await store.sections(document.id)
+        assert after.id == section.id and after.concepts_status == "ready"
+        assert [concept.name for concept in after.concepts] == ["Counting"]
 
     run(work)
 
@@ -208,7 +215,11 @@ def chunk_texts(document_id):
 
     async def read(session):
         rows = await session.execute(
-            text("SELECT content, locator FROM chunks WHERE document_id = :id ORDER BY ordinal"),
+            text(
+                "SELECT c.content, c.page_from, c.page_to, c.image_id IS NOT NULL AS pictured "
+                "FROM chunks c JOIN document_sections s ON s.id = c.section_id "
+                "WHERE s.document_id = :id ORDER BY s.ordinal, c.ordinal"
+            ),
             {"id": document_id},
         )
         return rows.all()
@@ -230,7 +241,7 @@ def test_a_scanned_pdf_is_read_by_the_chat_model_page_by_page(owner, embedding, 
     # Both pages have no text: page 1's picture is drawn as a scan too.
     assert sorted(vision["sent"]) == ["scan", "scan"]
     chunks = chunk_texts(document_id)
-    assert "trang 2" in chunks[0][0] and chunks[0][1] == {"page": 1, "page_end": 2}
+    assert "trang 2" in chunks[0][0] and chunks[0][1:3] == (1, 2)
     assert [(kind, page, key) for kind, page, key, _ in image_rows(document_id)] == [
         ("scan", 1, ""),
         ("scan", 2, ""),
@@ -273,7 +284,7 @@ def test_figures_become_chunks_that_point_at_their_image(owner, embedding, visio
     chunks = chunk_texts(document_id)
     assert chunks[0][0].startswith("Chu trình nước")
     assert chunks[1][0].startswith("[Figure] Sơ đồ chu trình nước")
-    assert set(chunks[1][1]) == {"image"}
+    assert not chunks[0].pictured and chunks[1].pictured and chunks[1].page_from is None
     assert rows[0][0] == "figure" and kept is not None
 
 
@@ -290,8 +301,8 @@ def test_an_image_file_becomes_the_text_it_holds(owner, embedding, vision):
 
     document_id = run(work)
 
-    content, locator = chunk_texts(document_id)[0]
-    assert content.startswith("Bảng ghi chú") and set(locator) == {"image"}
+    chunk = chunk_texts(document_id)[0]
+    assert chunk.content.startswith("Bảng ghi chú") and chunk.pictured
 
 
 def test_a_chat_model_that_cannot_read_images(owner, embedding, vision):

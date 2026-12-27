@@ -89,8 +89,8 @@ export function BaseSettings({
       </Card>
 
       <Card
-        title={t("Delete knowledge base")}
-        description={t("Deletes the knowledge base with all its documents. This cannot be undone.")}
+        title={t("Delete document library")}
+        description={t("Deletes the document library with all its documents. This cannot be undone.")}
         danger
       >
         {confirming ? (
@@ -127,7 +127,7 @@ export function BaseSettings({
             className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-[12px] font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           >
             <Trash2 className="h-3 w-3" />
-            {t("Delete knowledge base")}
+            {t("Delete document library")}
           </button>
         )}
       </Card>

@@ -4,67 +4,64 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowLeft,
-  ArrowRight,
-  BookOpen,
+  Check,
   Compass,
-  Library,
-  LayoutGrid,
-  List,
+  ExternalLink,
+  FileText,
   Loader2,
-  NotebookPen,
-  PencilRuler,
-  RotateCcw,
+  RefreshCw,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  announcePathsChanged,
-  continueRoute,
-  deletePath,
-  newSessionRoute,
-  PathBusy,
-  renamePath,
-  resetPath,
-  sessionRoute,
-  setRecallTarget,
-} from "@/features/learning/api";
+import { DocumentBadge, useKnowledgeText } from "@/components/knowledge/DocumentStatus";
 import { baseRoute } from "@/features/knowledge/api";
-import { noteRoute } from "@/features/notes/api";
+import {
+  addConcepts,
+  announcePathsChanged,
+  approvePath,
+  arrangeOutline,
+  buildPath,
+  deletePath,
+  PathRefused,
+  renamePath,
+  setReminders,
+  startOver,
+  stopBuilding,
+  type PathDetail,
+  type PathDocument,
+} from "@/features/learning/api";
+
+import { BuildProgress } from "./BuildProgress";
+import { CandidateList } from "./CandidateList";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { PathOutline, pointAnchor, type PointSelection } from "./ModuleOutline";
-import { PathBoard } from "./PathBoard";
+import { Emblem } from "./emblems";
+import { OutlineView } from "./OutlineView";
+import { usePathText } from "./path-text";
+import { PathStatus } from "./PathCard";
 import { PathTitle } from "./PathTitle";
-import { ProfileCard } from "./ProfileCard";
-import { ReviewPlan } from "./ReviewPlan";
-import { SessionList } from "./SessionList";
-import { usePath, usePathSessions } from "./usePath";
+import { RebuildDialog } from "./RebuildDialog";
+import { PRIMARY, SMALL, StudyPanel } from "./StudyPanel";
+import { usePath } from "./usePath";
 import "./mastery-theme.css";
 
-/** Why the next step is what it is, by its kind. */
-const NEXT_REASONS: Record<string, string> = {
-  teach: "Learn this knowledge point first, then check that it is understood.",
-  practice: "Keep practising until you clear the mastery gate reliably.",
-  assess: "Explain it in your own words; that is what clears this point.",
-  review: "It is due for review, before it starts to fade.",
-  answer_pending: "Your tutor is waiting for your answer to a question.",
-};
+/** Building can go on without these, when the learner says so. */
+const SKIPPABLE = new Set(["documents_failed", "concepts_failed"]);
 
-/** One learning path: where it stands, its outline, its conversations, its learner. */
+/** One learning path: being built, waiting for the learner to go through it, or agreed. */
 export function PathPage({ pathId }: { pathId: string }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const text = usePathText();
   const { path, state, reload, setPath } = usePath(pathId);
-  const sessions = usePathSessions(pathId);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const [confirm, setConfirm] = useState<"reset" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"approve" | "delete" | "start-over" | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirmError, setConfirmError] = useState("");
-  const [savingTarget, setSavingTarget] = useState(false);
-  const [targetError, setTargetError] = useState("");
-  const [selectedPoint, setSelectedPoint] = useState<string | null>(null);
-  const [view, setView] = useState<"outline" | "board">("outline");
+  const [error, setError] = useState("");
 
   if (state === "not_found" || state === "error") {
     return (
@@ -103,95 +100,69 @@ export function PathPage({ pathId }: { pathId: string }) {
     );
   }
 
-  const { mastered, total } = path.map.counts;
-  const progress = total ? Math.round((mastered / total) * 100) : 0;
-  const noOutline = total === 0;
-  const latest = sessions.sessions?.[0];
-  const designHref = latest ? sessionRoute(pathId, latest.id) : `${newSessionRoute(pathId)}?start=1`;
-  // The next step of learning: the conversation holding an open question; else
-  // the latest conversation, asked to review what is due when something is.
-  const pending = path.next.action === "answer_pending" ? path.next.session_id : "";
-  const learnHref = pending
-    ? sessionRoute(pathId, pending)
-    : continueRoute(pathId, path.next.action === "review" ? "review" : "learn");
-  const learnLabel =
-    path.next.action === "answer_pending"
-      ? t("Answer in the original conversation")
-      : path.next.action === "review"
-        ? t("Start this review")
-        : path.next.action === "teach"
-          ? t("Learn this knowledge point")
-          : path.next.action === "complete"
-            ? t("Keep exploring")
-            : latest
-              ? t("Continue learning")
-              : t("Begin the first knowledge point");
-
-  const changeTarget = async (value: number) => {
-    setSavingTarget(true);
-    setTargetError("");
-    try {
-      setPath(await setRecallTarget(pathId, value));
-    } catch {
-      setTargetError(t("Could not save review target. Try again."));
-    } finally {
-      setSavingTarget(false);
-    }
-  };
-
-  const selection: PointSelection = {
-    pathId,
-    revision: path.revision,
-    selectedId: selectedPoint,
-    onSelect: setSelectedPoint,
-  };
-
-  const ask = (action: "reset" | "delete", trigger: HTMLElement) => {
-    triggerRef.current = trigger;
-    setConfirmError("");
-    setConfirm(action);
-  };
-
-  const busyMessage = t(
-    "The tutor is answering in one of this path's conversations. Try again when it has finished.",
-  );
-
-  const startOver = async () => {
+  /** Make a change on the server and show the path as it then is. */
+  const act = async (work: () => Promise<PathDetail>): Promise<boolean> => {
     setBusy(true);
-    setConfirmError("");
+    setError("");
     try {
-      setPath(await resetPath(pathId));
-      setSelectedPoint(null);
-      announcePathsChanged();
-      setConfirm(null);
-    } catch (error) {
-      setConfirmError(error instanceof PathBusy ? busyMessage : t("Could not start the path over. Try again."));
+      setPath(await work());
+      return true;
+    } catch (exc) {
+      setError(text.refusal(exc instanceof PathRefused ? exc.code : ""));
+      // What is shown may be older than what is there.
+      await reload();
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
+  const ask = (action: "approve" | "delete" | "start-over", trigger: HTMLElement) => {
+    triggerRef.current = trigger;
+    setError("");
+    setConfirm(action);
+  };
+
+  const approve = async () => {
+    await act(() => approvePath(pathId, path.revision));
+    setConfirm(null);
+    announcePathsChanged();
+  };
+
+  const restart = async () => {
+    if (await act(() => startOver(pathId))) setConfirm(null);
+    announcePathsChanged();
+  };
+
+  const remind = (on: boolean) =>
+    void act(async () => ({ ...path, study: await setReminders(pathId, on) })).then(
+      announcePathsChanged,
+    );
+
   const remove = async () => {
     setBusy(true);
-    setConfirmError("");
     try {
       await deletePath(pathId);
       announcePathsChanged();
       router.replace("/paths");
-    } catch (error) {
-      setConfirmError(error instanceof PathBusy ? busyMessage : t("Could not delete the learning path. Try again."));
+    } catch {
+      setError(t("Could not delete the learning path. Try again."));
       setBusy(false);
     }
   };
 
-  // The goal is shown on its own above them.
-  const materials = path.sources.filter((source) => source.kind !== "goal").slice(0, 5);
-  const primaryButton =
-    "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90";
+  const startBuild = async (skipFailed = false) => {
+    if (await act(() => buildPath(pathId, { skip_failed: skipFailed }))) announcePathsChanged();
+  };
+
+  const { parts, candidates } = path.outline;
+  const building = path.stage !== "";
+  const draft = path.status === "draft";
+  const failedDocuments = path.documents.filter((document) => document.status === "failed");
 
   return (
-    <main className="mastery-shell flex h-full flex-col overflow-y-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col lg:min-h-0 px-4 pb-40 pt-6 sm:px-7 sm:pb-10 lg:px-8 lg:py-8">
+    <main className="mastery-shell h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-6 sm:px-7 lg:px-8 lg:py-8">
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/paths"
@@ -202,24 +173,17 @@ export function PathPage({ pathId }: { pathId: string }) {
             {t("Learning paths")}
           </Link>
           <div className="flex items-center gap-2">
-            {!noOutline && (
-              <button
-                type="button"
-                onClick={(event) => ask("reset", event.currentTarget)}
-                aria-label={t("Start over")}
-                title={t("Start over")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] font-medium text-[var(--muted-foreground)] transition hover:text-[var(--foreground)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
-              >
-                <RotateCcw size={14} />
-                <span className="hidden sm:inline">{t("Start over")}</span>
+            {!building && parts.length > 0 && (
+              <button type="button" onClick={() => setRebuilding(true)} className={SMALL}>
+                <RefreshCw size={14} />
+                <span className="hidden sm:inline">{t("Build again")}</span>
               </button>
             )}
             <button
               type="button"
               onClick={(event) => ask("delete", event.currentTarget)}
               aria-label={t("Delete path")}
-              title={t("Delete path")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] font-medium text-[var(--muted-foreground)] transition hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
+              className={`${SMALL} hover:text-red-600`}
             >
               <Trash2 size={14} />
               <span className="hidden sm:inline">{t("Delete path")}</span>
@@ -227,8 +191,11 @@ export function PathPage({ pathId }: { pathId: string }) {
           </div>
         </div>
 
-        <header className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
+        <header className="mt-6 flex items-start gap-4">
+          <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--muted)] text-[var(--muted-foreground)] sm:flex">
+            <Emblem value={path.emoji} size={21} />
+          </span>
+          <div className="min-w-0 flex-1">
             <PathTitle
               name={path.name}
               onRename={async (name) => {
@@ -236,224 +203,262 @@ export function PathPage({ pathId }: { pathId: string }) {
                 announcePathsChanged();
               }}
             />
-            <p className="mt-1 max-w-3xl text-sm text-[var(--muted-foreground)]">{path.goal}</p>
-            {materials.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 pl-0 sm:pl-[60px]">
-                {materials.map((source) => {
-                  const chip =
-                    "inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[10px] text-[var(--muted-foreground)]";
-                  // A note is read as it reads now: open it.
-                  if (source.kind === "note")
-                    return (
-                      <Link
-                        key={source.id}
-                        href={noteRoute(source.source_id)}
-                        prefetch={false}
-                        title={source.label}
-                        className={`${chip} hover:text-[var(--foreground)]`}
-                      >
-                        <NotebookPen size={12} className="shrink-0" />
-                        <span className="truncate">{source.label}</span>
-                      </Link>
-                    );
-                  if (source.kind !== "knowledge_base")
-                    return (
-                      <span key={source.id} title={source.label} className={chip}>
-                        <BookOpen size={12} className="shrink-0" />
-                        <span className="truncate">{source.label}</span>
-                      </span>
-                    );
-                  // A knowledge base is searched as it reads now: open it.
-                  const document = source.metadata?.document_id;
-                  const base = source.metadata?.knowledge_base;
-                  return (
-                    <Link
-                      key={source.id}
-                      href={`${baseRoute(source.source_id)}${document ? `?document=${document}` : ""}`}
-                      prefetch={false}
-                      title={document && base ? `${source.label} · ${base}` : source.label}
-                      className={`${chip} hover:text-[var(--foreground)]`}
-                    >
-                      <Library size={12} className="shrink-0" />
-                      <span className="truncate">{source.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
+            <p className="mt-1 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-[var(--muted-foreground)]">
+              {path.goal}
+            </p>
+            {path.prior_knowledge && (
+              <p className="mt-1 max-w-3xl whitespace-pre-wrap text-[12.5px] leading-5 text-[var(--muted-foreground)]">
+                <span className="font-medium">{t("Already known")}:</span> {path.prior_knowledge}
+              </p>
             )}
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="text-[13px] tabular-nums text-[var(--muted-foreground)]">
-              {t("{{mastered}}/{{total}} knowledge points", { mastered, total })}
-            </span>
-            <span className="h-3 w-px bg-[var(--border)]" aria-hidden="true" />
-            <div className="flex items-center gap-2">
-              <div className="h-1 w-24 overflow-hidden rounded-full bg-[var(--muted)]">
-                <div
-                  className="h-full rounded-full bg-[var(--primary)] transition-[width] duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <span className="text-[13px] font-medium tabular-nums text-[var(--foreground)]">{progress}%</span>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--muted-foreground)]">
+              <PathStatus path={path} />
+              {path.concepts > 0 && (
+                <span>
+                  {t("{{parts}} parts · {{concepts}} concepts", { parts: path.parts, concepts: path.concepts })}
+                </span>
+              )}
             </div>
           </div>
         </header>
 
-        {/* On a phone the next step stays at the bottom of the screen. */}
-        <section className="fixed bottom-3 left-4 right-4 z-20 flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 p-4 backdrop-blur sm:static sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:rounded-none sm:border-0 sm:border-y sm:border-[var(--border)] sm:bg-transparent sm:px-0 sm:py-4 sm:backdrop-blur-none">
-          <div className="flex min-w-0 items-baseline gap-3">
-            <span className="shrink-0 text-[12px] text-[var(--muted-foreground)]">{t("Next up")}</span>
-            <div className="min-w-0">
-              <div className="truncate text-[14px] font-medium text-[var(--foreground)]">
-                {noOutline
-                  ? t("Design the outline")
-                  : path.next.knowledge_point_name || t("Every point is mastered")}
-              </div>
-              <p className="mt-0.5 truncate text-[12px] text-[var(--muted-foreground)]">
-                {noOutline
-                  ? t("This path has no outline yet. The tutor designs it with you in a conversation.")
-                  : path.next.knowledge_point_name && NEXT_REASONS[path.next.action]
-                    ? `${path.next.module_name} · ${t(NEXT_REASONS[path.next.action])}`
-                    : t("You have mastered the whole outline.")}
-              </p>
-            </div>
-          </div>
-          <Link href={noOutline ? designHref : learnHref} prefetch={false} className={primaryButton}>
-            {noOutline && <PencilRuler size={16} />}
-            {noOutline ? t("Design the outline with the tutor") : learnLabel}
-            <ArrowRight size={14} />
-          </Link>
-        </section>
+        {error && !confirm && (
+          <p
+            role="alert"
+            className="mt-5 flex items-start gap-2 rounded-xl border border-[var(--destructive)]/20 bg-[var(--destructive)]/5 p-3 text-[13px] text-[var(--destructive)]"
+          >
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            {error}
+          </p>
+        )}
 
-        <div className="mt-6 grid flex-1 items-start gap-7 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-stretch">
-          {noOutline ? (
-            <section className="mastery-map-paper flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] p-8 text-center">
-              <PencilRuler size={36} className="text-[var(--mastery-route)]" />
-              <h2 className="mt-4 text-lg font-semibold">{t("No outline yet")}</h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-[var(--muted-foreground)]">
-                {t(
-                  "In a conversation the tutor reads your materials, asks what you already know and how much time you have, then designs the outline with you.",
+        {building ? (
+          <>
+            <BuildProgress path={path} stopping={busy} onStop={() => void act(() => stopBuilding(pathId))} />
+            {path.documents.length > 0 && (
+              <div className="mx-auto mt-4 w-full max-w-xl">
+                <DocumentList documents={path.documents} />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {path.error && (
+              <section className="mt-5 rounded-xl border border-[var(--destructive)]/20 bg-[var(--destructive)]/5 p-4">
+                <p className="flex items-start gap-2 text-[13px] font-medium">
+                  <AlertCircle size={15} className="mt-0.5 shrink-0 text-[var(--destructive)]" />
+                  {text.error(path.error)}
+                </p>
+                {parts.length > 0 && (
+                  <p className="mt-1 pl-[23px] text-[12.5px] text-[var(--muted-foreground)]">
+                    {t("The outline below is the one from before.")}
+                  </p>
                 )}
-              </p>
-              <Link
-                href={designHref}
-                prefetch={false}
-                className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
-              >
-                {t("Design the outline with the tutor")}
-                <ArrowRight size={16} />
-              </Link>
-            </section>
-          ) : (
-            <div className="flex min-h-0 flex-col gap-5 lg:h-full">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-[12px] font-semibold text-[var(--foreground)]">{t("Path outline")}</h2>
-                <div className="flex items-center gap-0.5 rounded-lg bg-[var(--muted)] p-0.5">
-                  {(
-                    [
-                      ["outline", List, t("Outline")],
-                      ["board", LayoutGrid, t("Board")],
-                    ] as const
-                  ).map(([value, Icon, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setView(value)}
-                      aria-pressed={view === value}
-                      className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
-                        view === value
-                          ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
-                          : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      <Icon size={14} />
-                      {label}
+                <div className="mt-3 flex flex-wrap gap-2 pl-[23px]">
+                  <button type="button" onClick={() => void startBuild()} disabled={busy} className={PRIMARY}>
+                    {t("Try again")}
+                  </button>
+                  {SKIPPABLE.has(path.error) && failedDocuments.length < path.documents.length && (
+                    <button type="button" onClick={() => void startBuild(true)} disabled={busy} className={`${SMALL} h-9`}>
+                      {t("Go on without them")}
                     </button>
-                  ))}
+                  )}
+                  <button type="button" onClick={() => setRebuilding(true)} disabled={busy} className={`${SMALL} h-9`}>
+                    {t("Change the goal")}
+                  </button>
+                </div>
+              </section>
+            )}
+            {parts.length === 0 && !path.error && (
+              <section className="mastery-map-paper mt-8 flex min-h-60 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] p-8 text-center">
+                <Sparkles size={30} className="text-[var(--mastery-route)]" />
+                <h2 className="mt-4 text-lg font-semibold">
+                  {path.concepts || candidates.length ? t("The outline is empty") : t("This path is not built yet")}
+                </h2>
+                <p className="mt-2 max-w-md text-sm leading-6 text-[var(--muted-foreground)]">
+                  {candidates.length
+                    ? t("Add concepts from the list, or build the path again.")
+                    : path.documents.length
+                      ? t("The system reads the documents, finds the concepts in them and puts them in order.")
+                      : t("There are no documents: the system looks for pages on the web that teach your goal.")}
+                </p>
+                <button type="button" onClick={() => void startBuild()} disabled={busy} className={`${PRIMARY} mt-5`}>
+                  {busy && <Loader2 size={14} className="animate-spin" />}
+                  {t("Build the path")}
+                </button>
+              </section>
+            )}
+            {(parts.length > 0 || candidates.length > 0 || path.documents.length > 0) && (
+              <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0">
+                  {draft && parts.length > 0 && (
+                    <section className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="text-[13px] leading-6 text-[var(--muted-foreground)]">
+                        <p>
+                          {t("Go through the outline: reorder, rename, split, join or leave out. Changes are saved at once.")}
+                        </p>
+                        {path.documents.length !== 1 && (
+                          <p>{t("There is no single document to follow, so this order is suggested by the system.")}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => ask("approve", event.currentTarget)}
+                        disabled={busy}
+                        className={PRIMARY}
+                      >
+                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                        {t("Approve the outline")}
+                      </button>
+                    </section>
+                  )}
+                  {path.study && (
+                    <StudyPanel
+                      path={path}
+                      busy={busy}
+                      onReminders={remind}
+                      onStartOver={(trigger) => ask("start-over", trigger)}
+                    />
+                  )}
+                  <OutlineView
+                    parts={parts}
+                    study={path.study ? { pathId, progress: path.study } : undefined}
+                    saving={busy}
+                    onArrange={
+                      draft ? (next) => void act(() => arrangeOutline(pathId, path.revision, next)) : undefined
+                    }
+                  />
+                </div>
+                <div className="min-w-0 space-y-4">
+                  {draft && (parts.length > 0 || candidates.length > 0) && (
+                    <CandidateList
+                      candidates={candidates}
+                      saving={busy}
+                      onAdd={(id) => void act(() => addConcepts(pathId, path.revision, [id]))}
+                    />
+                  )}
+                  {path.documents.length > 0 && <DocumentList documents={path.documents} />}
                 </div>
               </div>
-              {/* The outline is the tall thing on this page, so it is the one that scrolls. */}
-              <div className="min-h-0 lg:min-h-[260px] lg:flex-1 lg:overflow-y-auto lg:pr-1">
-                {view === "outline" ? (
-                  <PathOutline
-                    map={path.map}
-                    pathName={path.name}
-                    nextId={path.next.knowledge_point_id}
-                    selection={selection}
-                  />
-                ) : (
-                  <PathBoard map={path.map} selection={selection} />
-                )}
-              </div>
-              <ReviewPlan
-                pathId={pathId}
-                reviews={path.reviews}
-                desiredRetention={path.review_settings.desired_retention}
-                saving={savingTarget}
-                error={targetError}
-                onRetentionChange={(value) => void changeTarget(value)}
-                onOpenPoint={(pointId) => {
-                  setView("outline");
-                  setSelectedPoint(pointId);
-                  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                  requestAnimationFrame(() =>
-                    document
-                      .getElementById(pointAnchor(pointId))
-                      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }),
-                  );
-                }}
-              />
-            </div>
-          )}
-          <div className="flex min-h-0 flex-col gap-5 lg:h-full">
-            <ProfileCard profile={path.learner_profile} />
-            <SessionList
-              pathId={pathId}
-              sessions={sessions.sessions}
-              failed={sessions.failed}
-              onRetry={() => void sessions.reload()}
-              newMode={noOutline ? "outline" : "study"}
-            />
-          </div>
-        </div>
+            )}
+          </>
+        )}
       </div>
 
-      {confirm === "reset" && (
+      {rebuilding && (
+        <RebuildDialog
+          path={path}
+          onClose={() => setRebuilding(false)}
+          onStarted={(next) => {
+            setPath(next);
+            setRebuilding(false);
+            announcePathsChanged();
+          }}
+        />
+      )}
+      {confirm === "approve" && (
+        <ConfirmDialog
+          title={t("Approve this outline?")}
+          description={`${t(
+            "The path is then learned in this order and the outline can no longer be edited. The concepts left out are let go; building the path again finds them again.",
+          )}${
+            candidates.some((item) => item.known)
+              ? ` ${t("What you said you know and this path needs comes first, with one question on each.")}`
+              : ""
+          }`}
+          confirmLabel={t("Approve")}
+          cancelLabel={t("Cancel")}
+          busy={busy}
+          error={error}
+          returnFocusRef={triggerRef}
+          onConfirm={() => void approve()}
+          onClose={() => setConfirm(null)}
+        />
+      )}
+      {confirm === "start-over" && (
         <ConfirmDialog
           title={t("Start this path over?")}
           description={t(
-            "The outline and its knowledge points stay. Mastery, every graded answer, the open question and the review schedule are cleared. Conversations stay.",
+            "Every answer, result and review date on it is deleted and cannot be brought back. The outline and the conversations stay.",
           )}
           confirmLabel={t("Start over")}
           cancelLabel={t("Cancel")}
+          destructive
           busy={busy}
-          error={confirmError}
+          error={error}
           returnFocusRef={triggerRef}
-          onConfirm={() => void startOver()}
+          onConfirm={() => void restart()}
           onClose={() => setConfirm(null)}
         />
       )}
       {confirm === "delete" && (
         <ConfirmDialog
           title={t("Delete this learning path?")}
-          description={
-            path.session_count
-              ? t(
-                  "Its outline, progress, the materials uploaded for it and its {{count}} conversations are deleted. This cannot be undone.",
-                  { count: path.session_count },
-                )
-              : t("Its outline, progress and the materials uploaded for it are deleted. This cannot be undone.")
-          }
+          description={t(
+            "Its outline is deleted and cannot be brought back. The documents stay in their document library.",
+          )}
           confirmLabel={t("Delete permanently")}
           cancelLabel={t("Cancel")}
           destructive
           busy={busy}
-          error={confirmError}
+          error={error}
           returnFocusRef={triggerRef}
           onConfirm={() => void remove()}
           onClose={() => setConfirm(null)}
         />
       )}
     </main>
+  );
+}
+
+/** What the path is built from, each opening in its library. */
+function DocumentList({ documents }: { documents: PathDocument[] }) {
+  const { t } = useTranslation();
+  const text = useKnowledgeText();
+  return (
+    <section className="rounded-xl border border-[var(--border)] bg-[var(--card)]">
+      <h2 className="border-b border-[var(--border)] px-4 py-3 text-[13px] font-semibold">
+        {t("Documents")} <span className="font-normal text-[var(--muted-foreground)]">({documents.length})</span>
+      </h2>
+      <ul className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto">
+        {documents.map((document) => (
+          <li key={document.id} className="flex items-start gap-2 px-4 py-2.5">
+            <FileText size={13} className="mt-1 shrink-0 text-[var(--muted-foreground)]" />
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`${baseRoute(document.library_id)}?document=${document.id}`}
+                prefetch={false}
+                title={`${document.library} / ${document.name}`}
+                className="block truncate text-[13px] leading-5 underline-offset-2 hover:underline"
+              >
+                {document.name}
+              </Link>
+              {(document.status !== "ready" || document.stage) && (
+                <span className="mt-1 block">
+                  <DocumentBadge document={document} />
+                </span>
+              )}
+              {document.status === "failed" && (
+                <span className="mt-1 block text-[11.5px] leading-4 text-red-600 dark:text-red-400">
+                  {text.failure(document.error)}
+                </span>
+              )}
+            </div>
+            {document.source_url && (
+              <a
+                href={document.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("Open the web page")}
+                title={document.source_url}
+                className="mt-0.5 shrink-0 p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >
+                <ExternalLink size={13} />
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

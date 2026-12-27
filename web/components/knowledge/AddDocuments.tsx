@@ -42,12 +42,14 @@ function chosen(file: File, path = ""): Chosen {
 
 interface AddDocumentsProps {
   base: KnowledgeBase;
+  /** Without an embedding model nothing uploaded could be processed. */
+  embeddingReady: boolean;
   /** After an upload; *allTaken* when no file was refused. */
   onUploaded: (allTaken: boolean) => Promise<void>;
 }
 
 /** Choose files or a whole folder, pick where they go, upload them to be processed. */
-export function AddDocuments({ base, onUploaded }: AddDocumentsProps) {
+export function AddDocuments({ base, embeddingReady, onUploaded }: AddDocumentsProps) {
   const { t } = useTranslation();
   const text = useKnowledgeText();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -202,7 +204,7 @@ export function AddDocuments({ base, onUploaded }: AddDocumentsProps) {
             disabled={uploading}
             className="max-w-56 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[12.5px] outline-none"
           >
-            <option value="">{t("Top of the knowledge base")}</option>
+            <option value="">{t("Top of the document library")}</option>
             {base.folders.map((path) => (
               <option key={path} value={path}>
                 {path}
@@ -281,7 +283,7 @@ export function AddDocuments({ base, onUploaded }: AddDocumentsProps) {
         <button
           type="button"
           onClick={() => void upload()}
-          disabled={!ready.length || uploading}
+          disabled={!ready.length || uploading || !embeddingReady}
           className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}

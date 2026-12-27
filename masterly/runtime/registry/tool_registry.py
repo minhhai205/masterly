@@ -88,8 +88,4 @@ def get_tool_registry() -> ToolRegistry:
             AskUserTool(),
         ):
             _default_registry.register(tool)
-        from masterly.capabilities.learning_path.tools import TUTOR_TOOL_TYPES
-
-        for tool_type in TUTOR_TOOL_TYPES:
-            _default_registry.register(tool_type())
     return _default_registry

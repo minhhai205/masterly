@@ -12,8 +12,6 @@ export type Command =
       session_id?: string;
       /** A new conversation on this learning path; never with `session_id`. */
       path_id?: string;
-      /** What that new conversation opens to do. */
-      learning_mode?: string;
       /** Given (even null), the question starts a branch after that message. */
       parent_message_id?: number | null;
       attachments?: string[];
@@ -21,9 +19,8 @@ export type Command =
       model: ModelChoice | null;
       /** The knowledge bases to search from now on; left out keeps the conversation's. */
       knowledge_bases?: string[];
-      /** The question card this message answers, or declines. */
-      mastery_answer?: { question_id: string; text: string };
-      mastery_skip?: { question_id: string };
+      /** On a learning path: what the learner did; left out, the message is for the tutor. */
+      study?: StudyAction;
       /** The note open beside the conversation. */
       note?: NoteRef;
     }
@@ -63,8 +60,6 @@ export interface EventMetadata {
   model?: string;
   /** On `session`: the chosen model is gone, the default answers. */
   model_reset?: boolean;
-  /** On `session_meta`: the mode the tutor switched the conversation to. */
-  learning_mode?: string;
   /** On `tool_call` and `tool_result`. */
   tool_name?: string;
   args?: Record<string, unknown>;
@@ -79,9 +74,8 @@ export interface EventMetadata {
     attachment?: string;
     /** On the knowledge tools: the base searched or listed. */
     knowledge_base?: string;
-    mastery_question?: MasteryQuestion;
-    mastery_grade?: { result?: GradeResult };
-    mastery_skip_question?: { skipped?: boolean; question_id?: string };
+    study_question?: StudyQuestion;
+    study_grade?: StudyGrade;
     /** On `note_edit`: the change to the open note, or why it was not made. */
     note?: NoteEdit;
   };
@@ -111,27 +105,72 @@ export interface AskQuestion {
   options: { label: string; description: string | null }[];
 }
 
-/** A question the tutor poses on a learning path, as its card shows it. */
-export interface MasteryQuestion {
-  question_id: string;
-  prompt: string;
-  question_type: string;
-  objective: { id: string; name: string };
-  difficulty: string;
-  /** Which answer on this point the next one will be. */
-  attempt: number;
-  options: { label: string; body: string }[];
-  allow_free_text: boolean;
+/** What the learner did on a learning path, other than write to the tutor. */
+export interface StudyAction {
+  action:
+    | "continue"
+    | "answer"
+    | "unknown"
+    | "hint"
+    | "report"
+    | "regrade"
+    | "later"
+    | "learn"
+    | "review";
+  question_id?: string;
+  text?: string;
+  concept_id?: string;
+  part_id?: string;
+  scope?: "due" | "all";
 }
 
-/** The verdict on an answer to a question card, with the answer key. */
-export interface GradeResult {
+/** A question on a learning path, as its card shows it. */
+export interface StudyQuestion {
   question_id: string;
-  is_correct: boolean;
-  learner_answer: string;
-  correct_label: string;
-  correct_body: string;
-  explanation: string;
+  concept: { id: string; name: string };
+  purpose: "practice" | "final" | "review" | "probe";
+  type: "choice" | "short" | "open";
+  prompt: string;
+  options: string[];
+  /** Which question of how many, at a part's end or in a review; 0 elsewhere. */
+  number: number;
+  total: number;
+  /** The learner was helped with it: being right then does not count. */
+  assisted: boolean;
+  /** Ideas the answer was not clear on: the learner adds to it. */
+  unclear: string[];
+  /** It was put during a review, if only to learn again what was forgotten. */
+  reviewing: boolean;
+  can_defer: boolean;
+}
+
+export interface GradedIdea {
+  text: string;
+  verdict: "yes" | "missing" | "wrong";
+  /** The learner's own words that decided it. */
+  said: string;
+  misconception: string;
+}
+
+/** What became of an answer. */
+export interface StudyGrade {
+  question_id: string;
+  status: "done" | "waiting" | "void";
+  result: "correct" | "partial" | "incorrect" | null;
+  /** Null when the learner said they did not know. */
+  response: string | null;
+  assisted: boolean;
+  /** Another question on the same concept comes first: nothing is told yet. */
+  withheld?: boolean;
+  /** Of a question that turned out to be faulty: what was wrong with it. */
+  why?: string;
+  answer?: string;
+  explanation?: string;
+  ideas?: GradedIdea[];
+  misconceptions?: string[];
+  quote?: string;
+  page?: number | null;
+  can_regrade?: boolean;
 }
 
 /** A web page, or a page of the learner's document, an answer can cite as `[number]`. */

@@ -18,7 +18,7 @@ export function EmbeddingMissing() {
       <div>
         <div className="font-medium">{t("No embedding model is set for your group.")}</div>
         <p className="mt-0.5 text-[12.5px] opacity-90">
-          {t("Documents wait until the group owner sets one in Settings, under Embedding models.")}
+          {t("Documents can be added once the group owner sets one in Settings, under Embedding models.")}
         </p>
       </div>
     </div>
@@ -63,7 +63,7 @@ export function KnowledgeHome() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("Documents")}</h1>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-              {t("Keep your study documents in knowledge bases for the tutor to search.")}
+              {t("Keep your study documents in document libraries for the tutor to search.")}
             </p>
           </div>
           <button
@@ -72,7 +72,7 @@ export function KnowledgeHome() {
             className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
           >
             <Plus size={16} />
-            {t("New knowledge base")}
+            {t("New document library")}
           </button>
         </header>
 
@@ -88,7 +88,7 @@ export function KnowledgeHome() {
             onClick={() => void load()}
             className="mt-8 text-sm text-[var(--muted-foreground)] underline underline-offset-4"
           >
-            {t("Could not load the knowledge bases. Try again")}
+            {t("Could not load the document libraries. Try again")}
           </button>
         )}
 
@@ -102,7 +102,7 @@ export function KnowledgeHome() {
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
                   <Library className="h-3.5 w-3.5" />
-                  {t("Knowledge bases")}
+                  {t("Document libraries")}
                   <span className="rounded-full bg-[var(--muted)] px-1.5 py-0.5 text-[10px]">
                     {bases.length}
                   </span>
@@ -116,8 +116,8 @@ export function KnowledgeHome() {
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder={t("Search knowledge bases…")}
-                      aria-label={t("Search knowledge bases…")}
+                      placeholder={t("Search document libraries…")}
+                      aria-label={t("Search document libraries…")}
                       className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] py-1.5 pl-8 pr-3 text-[12px] outline-none placeholder:text-[var(--muted-foreground)] focus:border-[var(--foreground)]/25"
                     />
                   </div>
@@ -127,7 +127,7 @@ export function KnowledgeHome() {
                 <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-12 text-center">
                   <Database className="mx-auto mb-2 h-6 w-6 text-[var(--muted-foreground)]" />
                   <div className="text-[13px] font-medium text-[var(--foreground)]">
-                    {t("No knowledge bases yet")}
+                    {t("No document libraries yet")}
                   </div>
                   <p className="mx-auto mt-1 max-w-sm text-[12px] leading-relaxed text-[var(--muted-foreground)]">
                     {t("Create one to upload documents and retrieve grounded context in chat.")}
@@ -138,7 +138,7 @@ export function KnowledgeHome() {
                     className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
                   >
                     <Plus size={14} />
-                    {t("New knowledge base")}
+                    {t("New document library")}
                   </button>
                 </div>
               ) : shown.length === 0 ? (

@@ -1,5 +1,5 @@
 import type { NoteEdit } from "@/features/notes/api";
-import type { AskCard, GradeResult, MasteryQuestion, Source, TurnEvent } from "./protocol";
+import type { AskCard, Source, StudyGrade, StudyQuestion, TurnEvent } from "./protocol";
 
 /** A tool the answer used, shown where in the answer it was called. */
 export interface ToolStep {
@@ -21,12 +21,10 @@ export interface ToolStep {
   /** On `ask_user`. The card is being written while the step runs. */
   card?: AskCard;
   reply?: CardReply;
-  /** On `mastery_quiz`: the question card it posed. */
-  question?: MasteryQuestion;
-  /** On `mastery_grade`: the verdict. */
-  grade?: GradeResult;
-  /** On `mastery_skip_question`: the question set aside. */
-  skipped?: string;
+  /** On `study_question`: the question put to the learner. */
+  question?: StudyQuestion;
+  /** On `study_grade`: the verdict, shown on the question's own card. */
+  grade?: StudyGrade;
   /** On `note_edit`: the change to the open note, or why it was not made. */
   note?: NoteEdit;
 }
@@ -47,36 +45,13 @@ const INPUT_OF: Record<string, string> = {
   // What it did to the open note comes with its result.
   note_edit: "",
   [ASK]: "intro",
-  // The tutor's tools on a learning path; what they read or change is the path.
-  mastery_status: "",
-  mastery_profile: "",
-  mastery_build: "",
-  mastery_revise: "",
-  mastery_quiz: "",
-  mastery_grade: "",
-  mastery_skip_question: "",
-  mastery_mode: "",
-  mastery_assess: "",
-  mastery_repair_question: "",
-  mastery_defer_objective: "",
+  // On a learning path: waiting for a verdict or a question, or one of them.
+  study_grade: "",
+  study_question: "",
 };
 
-/** The tutor's own tools, shown as what they did to the path. */
-export const TUTOR_TOOLS = new Set([
-  "mastery_status",
-  "mastery_profile",
-  "mastery_build",
-  "mastery_revise",
-  "mastery_quiz",
-  "mastery_grade",
-  "mastery_skip_question",
-  "mastery_mode",
-  "mastery_assess",
-  "mastery_repair_question",
-  "mastery_defer_objective",
-]);
-
-const QUIZ = "mastery_quiz";
+/** The steps of studying: shown while they run, then as what they brought. */
+export const STUDY_STEPS = new Set(["study_grade", "study_question"]);
 
 /** A draft knows only the first part of the id its call is dispatched under. */
 function callKey(id: string): string {
@@ -155,11 +130,8 @@ export function applyStep(steps: ToolStep[], event: TurnEvent, written = 0): Too
             attachment: metadata.tool_metadata?.attachment,
             base: metadata.tool_metadata?.knowledge_base ?? step.base,
             card: metadata.tool_metadata?.ask_user,
-            question: metadata.tool_metadata?.mastery_question,
-            grade: metadata.tool_metadata?.mastery_grade?.result,
-            skipped: metadata.tool_metadata?.mastery_skip_question?.skipped
-              ? metadata.tool_metadata.mastery_skip_question.question_id
-              : undefined,
+            question: metadata.tool_metadata?.study_question,
+            grade: metadata.tool_metadata?.study_grade,
             note: metadata.tool_metadata?.note,
           }
         : step,
@@ -184,7 +156,7 @@ export type AnswerPart =
   | { kind: "text"; text: string }
   | { kind: "steps"; steps: ToolStep[] }
   | { kind: "card"; step: ToolStep; card: AskCard }
-  | { kind: "question"; step: ToolStep; question: MasteryQuestion };
+  | { kind: "question"; step: ToolStep; question: StudyQuestion };
 
 /** The answer cut where its tools were called, in order. */
 export function answerParts(text: string, steps: ToolStep[]): AnswerPart[] {
@@ -204,8 +176,8 @@ export function answerParts(text: string, steps: ToolStep[]): AnswerPart[] {
       if (step.card) parts.push({ kind: "card", step, card: step.card });
       continue;
     }
-    if (step.tool === QUIZ && step.question) {
-      parts.push({ kind: "question", step, question: step.question });
+    if (STUDY_STEPS.has(step.tool) && step.state !== "running") {
+      if (step.question) parts.push({ kind: "question", step, question: step.question });
       continue;
     }
     const last = parts.at(-1);
@@ -214,22 +186,4 @@ export function answerParts(text: string, steps: ToolStep[]): AnswerPart[] {
   }
   pushText(characters.length);
   return parts;
-}
-
-/** What became of each question card: its verdict, or that it was set aside. */
-export interface QuestionOutcome {
-  grade?: GradeResult;
-  skipped?: boolean;
-}
-
-/** The outcome of every question card, from the steps of a whole conversation. */
-export function questionOutcomes(steps: ToolStep[]): Map<string, QuestionOutcome> {
-  const outcomes = new Map<string, QuestionOutcome>();
-  for (const step of steps) {
-    if (step.grade) outcomes.set(step.grade.question_id, { grade: step.grade });
-    else if (step.skipped && !outcomes.has(step.skipped)) {
-      outcomes.set(step.skipped, { skipped: true });
-    }
-  }
-  return outcomes;
 }

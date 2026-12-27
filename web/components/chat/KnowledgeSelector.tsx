@@ -40,7 +40,7 @@ export function KnowledgeSelector({
       </div>
       {knowledgeBases.length === 0 ? (
         <div className="px-3 py-4 text-center text-[12px] text-[var(--muted-foreground)]">
-          {t("No knowledge bases available")}
+          {t("No document libraries available")}
         </div>
       ) : (
         <div className="max-h-[280px] overflow-y-auto py-1">

@@ -58,6 +58,23 @@ def extract_text(
     return text, pages
 
 
+def extract_headings(data: bytes, ext: str) -> list[tuple[str, int, int]]:
+    """The headings the file declares, as (title, level, page; 0 when unknown).
+
+    A PDF's bookmarks or Word's heading styles; empty when it has none or they
+    cannot be read.
+    """
+    try:
+        if ext == "pdf":
+            return _pdf_headings(data)
+        if ext == "docx":
+            with _open_package(data) as package:
+                return _docx_headings(package)
+    except Exception:
+        return []
+    return []
+
+
 async def read_document(
     data: bytes,
     ext: str,
@@ -71,6 +88,26 @@ async def read_document(
     Raises :class:`DocumentError`; a file that takes longer than *seconds* is
     ``unreadable``. At most two documents are read at a time across the server.
     """
+    result = await _read(data, ext, max_chars, seconds, allow_empty)
+    return result["text"], result["pages"], result["length"]
+
+
+async def read_document_with_headings(
+    data: bytes,
+    ext: str,
+    *,
+    max_chars: int = MAX_CHARS,
+    seconds: float = 90,
+    allow_empty: bool = False,
+) -> tuple[str, int, list[tuple[str, int, int]]]:
+    """Like :func:`read_document`: the text, its pages and the headings the file declares."""
+    result = await _read(data, ext, max_chars, seconds, allow_empty)
+    return result["text"], result["pages"], [tuple(item) for item in result["headings"]]
+
+
+async def _read(
+    data: bytes, ext: str, max_chars: int, seconds: float, allow_empty: bool
+) -> dict[str, Any]:
     import asyncio
     import logging
 
@@ -101,7 +138,7 @@ async def read_document(
                 await process.wait()
     if "error" in result:
         raise DocumentError(result["error"])
-    return result["text"], result["pages"], result["length"]
+    return result
 
 
 _semaphore: Any = None
@@ -163,6 +200,55 @@ def _pdf(data: bytes, max_chars: int) -> tuple[str, int]:
         raise DocumentError("protected") from exc
     except Exception as exc:
         raise DocumentError("unreadable") from exc
+
+
+def _pdf_headings(data: bytes) -> list[tuple[str, int, int]]:
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):
+        return []
+    found: list[tuple[str, int, int]] = []
+
+    def walk(items: list[Any], level: int) -> None:
+        for item in items:
+            if isinstance(item, list):
+                walk(item, level + 1)
+                continue
+            try:
+                page = reader.get_destination_page_number(item)
+            except Exception:
+                page = None
+            title = " ".join(str(item.title or "").split())
+            if title and page is not None and page >= 0:
+                found.append((title, level, page + 1))
+
+    walk(reader.outline, 1)
+    return found
+
+
+def _docx_headings(package: zipfile.ZipFile) -> list[tuple[str, int, int]]:
+    levels: dict[str, int] = {}
+    styles = _xml(package, "word/styles.xml")
+    for style in styles.iter() if styles is not None else ():
+        if _name(style) != "style":
+            continue
+        name = next((_value(child) for child in style if _name(child) == "name"), "")
+        if found := re.fullmatch(r"heading (\d)", name.strip().lower()):
+            levels[_value(style, "styleId")] = int(found[1])
+    document = _xml(package, "word/document.xml")
+    headings = []
+    for node in document.iter() if document is not None else ():
+        if _name(node) != "p":
+            continue
+        style = next((_value(child) for child in node.iter() if _name(child) == "pStyle"), "")
+        if style in levels and (title := " ".join(_text(node).split())):
+            headings.append((title, levels[style], 0))
+    return headings
+
+
+def _value(node: Any, attribute: str = "val") -> str:
+    return next((v for key, v in node.attrib.items() if key.rsplit("}", 1)[-1] == attribute), "")
 
 
 def _open_package(data: bytes) -> zipfile.ZipFile:
@@ -293,8 +379,14 @@ def main() -> None:
     _limit_resources(int(sys.argv[3]) if len(sys.argv) > 3 else 60)
     allow_empty = len(sys.argv) > 4 and sys.argv[4] == "1"
     try:
-        text, pages = extract_text(sys.stdin.buffer.read(), ext, max_chars, allow_empty=allow_empty)
-        result: dict[str, Any] = {"text": text[:max_chars], "pages": pages, "length": len(text)}
+        data = sys.stdin.buffer.read()
+        text, pages = extract_text(data, ext, max_chars, allow_empty=allow_empty)
+        result: dict[str, Any] = {
+            "text": text[:max_chars],
+            "pages": pages,
+            "length": len(text),
+            "headings": extract_headings(data, ext),
+        }
     except DocumentError as exc:
         result = {"error": exc.code}
     except Exception:

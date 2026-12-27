@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu, bản 2
 
-Bản nháp, chờ duyệt. Cập nhật 17/12/2026 theo phần lõi mới. Vòng học mà thiết kế này phục vụ: `docs/researchs/04-khung-loi.md`.
+Bản nháp, chờ duyệt. Cập nhật 27/12/2026 theo phần lõi mới. Vòng học mà thiết kế này phục vụ: `docs/researchs/04-khung-loi.md`.
 
 ## 1. Tổng quan
 
@@ -97,6 +97,7 @@ có một lần trong một thư mục của kho; tải lên tệp trùng tên t
 | document_id | uuid, FK `documents` | |
 | ordinal | int | Thứ tự trong tài liệu |
 | title | text | Tên mục, ví dụ "2.1 Đạo hàm" |
+| content | text | Toàn bộ chữ của mục, giữ dấu trang; để tách khái niệm, tìm câu trích và giảng |
 | page_from, page_to | int, có thể trống | Trang hoặc slide đầu và cuối; trống khi tài liệu không có số trang |
 | concepts_status | text | Tình trạng lấy khái niệm: `pending` chưa đọc, `ready` xong, `failed` lỗi |
 
@@ -109,15 +110,16 @@ có một lần trong một thư mục của kho; tải lên tệp trùng tên t
 |---|---|---|
 | id | uuid, PK | |
 | section_id | uuid, FK `document_sections` | |
-| ordinal | int | Thứ tự trong mục |
+| ordinal | int | Thứ tự trong mục, theo vị trí câu trích |
 | name | text | |
-| role | text | Vai trò trong mục: `definition` mục này dạy khái niệm đó, `example` minh họa, `assumption` dùng như điều đã biết |
+| role | text | Vai trò trong mục: `definition` mục này dạy khái niệm đó, `example` chỉ minh họa |
+| ideas | jsonb | Các ý cần nắm mà mục này dạy, mỗi ý kèm câu trích và trang; trống khi `role` là `example` |
 | page | int, có thể trống | Trang có câu trích |
 | quote | text | Câu trích nguyên văn, đã đối chiếu với tài liệu |
 
 Một khái niệm xuất hiện ở mấy mục thì có bấy nhiêu dòng. Dòng `definition` dùng để lập lộ trình và để
-biết trang nào dùng để giảng; dòng `example`, `assumption` giúp tìm khái niệm cần biết trước. Không phụ
-thuộc mục tiêu của ai, nên nhiều lộ trình dùng chung được.
+biết trang nào dùng để giảng; dòng `example` cho biết chỗ có ví dụ. Thứ tự của tài liệu lấy từ thứ tự mục,
+rồi thứ tự khái niệm trong mục. Không phụ thuộc mục tiêu của ai, nên nhiều lộ trình dùng chung được.
 
 #### `chunks`: đoạn chữ để tìm kiếm
 
@@ -133,7 +135,7 @@ thuộc mục tiêu của ai, nên nhiều lộ trình dùng chung được.
 | search_text | tsvector | Tìm theo từ khóa (chỉ mục GIN), sinh từ `content` |
 | term_count | int | Số từ trong `search_text`, để xếp hạng theo từ khóa |
 
-Đoạn được cắt trong phạm vi một mục. Khái niệm và đoạn không nối thẳng với nhau, vì một khái
+Đoạn được cắt từ `content` của mục, không vắt qua hai mục. Khái niệm và đoạn không nối thẳng với nhau, vì một khái
 niệm có thể trải qua nhiều đoạn và một đoạn có thể chứa nhiều khái niệm; cả hai cùng thuộc về
 mục. Đổi mô hình embedding thì chỉ tính lại `embedding`, giữ mục, khái niệm và đoạn.
 
@@ -169,16 +171,24 @@ hỏi.
 | name, emoji | text | Tên và biểu tượng hiển thị |
 | goal | text | Mục tiêu học |
 | prior_knowledge | text | Điều người học đã biết, để gợi ý phần bỏ qua được |
-| ai_ordered | bool | Thứ tự do AI đề xuất vì tài liệu không có trình tự sẵn, để hiện rõ cho người học |
 | review_reminders | bool | Có nhắc ôn không |
-| status | text | `draft` đang lập dàn ý, `active` đã duyệt dàn ý |
+| status | text | `draft` chưa duyệt, `active` đã duyệt |
+| stage, progress | text, int | Bước đang chạy khi lập lộ trình và tiến độ 0–100; `stage` trống khi không chạy |
+| error | text | Mã lỗi khi lập, để báo và thử lại |
+| candidates | jsonb | Các khái niệm tách được mà chưa đưa vào lộ trình, kèm ý, nguồn và quan hệ của chúng, để người học chọn thêm; duyệt xong thì bỏ |
 | revision | int | Tăng mỗi lần ghi, để không ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
 
 Các tài liệu mà lộ trình dùng là quan hệ nhiều–nhiều với `documents`, lưu bằng bảng nối
 `path_documents` gồm hai khóa ngoại. Bảng nối được ghi ngay khi tạo lộ trình, để hệ thống biết phải
-chờ tài liệu nào xử lý xong; chọn cả một kho thì ghi từng tài liệu của kho đó. Hai tài liệu trùng nội
-dung thì gia sư chọn một tài liệu làm khung thứ tự khi dựng dàn ý.
+chờ tài liệu nào xử lý xong; chọn cả một kho thì ghi từng tài liệu của kho đó.
+
+Lập lộ trình chạy nền qua nhiều bước, nên bước đang chạy lưu ở `stage`: đóng trang vẫn chạy tiếp, máy chủ
+khởi động lại thì chạy lại từ các khái niệm đã tách của tài liệu. Thêm tài liệu vào lộ trình đang học cũng
+dùng các cột này, `status` vẫn là `active` nên người học vẫn học được.
+
+Lộ trình từ nhiều tài liệu, từ trang web hoặc không có tài liệu thì hiện rõ thứ tự là do hệ thống đề xuất;
+điều này biết được từ `path_documents`, không lưu thành cột.
 
 #### `path_parts`: phần của lộ trình
 
@@ -203,17 +213,21 @@ hoặc `known`. Lịch ôn nằm ở từng khái niệm; phần `known` không 
 | part_id | uuid, FK `path_parts` | Phần dạy khái niệm này |
 | position | int | Thứ tự dạy trong phần |
 | name | text | |
-| status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, cần học lại, `later` để sau |
-| mastery | real | Xác suất đã nắm P, từ 0 đến 1; ban đầu 0,25 |
+| status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, cần học lại, `later` để sau, `claimed` người học nói đã biết và chờ hỏi, `known` đã hỏi và đúng |
+| ideas | jsonb | Các ý cần nắm của khái niệm, tối đa 4, mỗi ý kèm câu trích, trang và khái niệm của tài liệu mà ý đó lấy từ |
+| mastery | real | Xác suất đã nắm P, từ 0 đến 1; ban đầu 0,10 |
 | stability | real, có thể trống | Độ bền trí nhớ S, tính bằng ngày; trống khi chưa tạm đạt lần nào |
 | difficulty | real, có thể trống | Độ khó D, từ 1 đến 10 |
 | last_review_at | timestamptz, có thể trống | Lần tạm đạt hoặc ôn gần nhất, để tính khả năng còn nhớ hôm nay |
 | next_review_at | timestamptz, có thể trống | Ngày ôn tới; trống khi không hẹn |
 
-Mỗi khái niệm chỉ thuộc một phần, để tiến độ không bị đếm ở hai nơi. Trong lúc lập, danh sách khái
-niệm đã chọn và gộp được giữ tạm để đối chiếu dàn ý có thiếu gì không; đối chiếu xong mới ghi phần và
-khái niệm vào bảng. Nội dung không học thì không ghi: đó là các khái niệm của tài liệu mà không khái
-niệm phải học nào nối tới.
+`ideas` được ghi lúc lập lộ trình, gộp từ các ý của những khái niệm tài liệu mà nó lấy từ, rồi giữ nguyên
+để giảng, soạn câu hỏi, chấm và xét đạt theo cùng một danh sách. Lộ trình không có tài liệu thì các ý không
+có câu trích. Ý nào đã được trả lời đúng thì tính từ `questions`, không lưu riêng.
+
+Mỗi khái niệm chỉ thuộc một phần, để tiến độ không bị đếm ở hai nơi. Lập và kiểm xong mới ghi phần và
+khái niệm vào bảng. Khái niệm chưa chọn nằm ở `candidates` của lộ trình; người học chọn thêm cái nào thì cái
+đó và kiến thức nền của nó mới thành dòng ở đây.
 
 Nguồn của khái niệm là quan hệ nhiều–nhiều với `document_concepts`, lưu bằng bảng nối
 `path_concept_sources` gồm hai khóa ngoại. Tên tài liệu, mục, trang và câu trích lấy từ phía tài liệu,
@@ -231,11 +245,13 @@ Khái niệm cần biết trước là quan hệ nhiều–nhiều của `path_c
 |---|---|---|
 | concept_id | uuid, PK, FK `path_concepts` | Khái niệm đang xét |
 | requires_id | uuid, PK, FK `path_concepts` | Khái niệm cần biết trước |
-| section_id | uuid, FK `document_sections`, có thể trống | Mục có căn cứ; trống khi tài liệu đã bị xóa |
-| quote | text | Câu trích làm căn cứ |
+| reason | text | Vì sao cần biết trước, ví dụ "thao tác trên cây viết bằng đệ quy" |
+| moved_up | bool | Vì quan hệ này mà khái niệm cần biết trước được thêm vào lộ trình hoặc được đưa lên trước so với tài liệu |
 
 Quan hệ nằm ở lộ trình chứ không ở tài liệu, vì chỉ xét giữa các khái niệm đã chọn và đã gộp, có thể từ
-nhiều tài liệu. Quan hệ chỉ dùng để tìm kiến thức hổng và ưu tiên khi ôn, không quyết định thứ tự học.
+nhiều tài liệu. Quan hệ dùng để thêm kiến thức nền và đưa nền lên trước khi lập lộ trình, tìm kiến thức hổng
+khi người học bị kẹt, và ưu tiên khi ôn. `moved_up` để lúc duyệt hiện được lý do, ví dụ "Đệ quy học trước vì
+Cây cần".
 
 #### `questions`: câu hỏi, câu trả lời và kết quả
 
@@ -244,18 +260,19 @@ nhiều tài liệu. Quan hệ chỉ dùng để tìm kiến thức hổng và �
 | id | uuid, PK | |
 | concept_id | uuid, FK `path_concepts` | Khái niệm mà câu hỏi kiểm |
 | purpose | text | `practice` luyện, `final` cuối phần, `review` ôn, `probe` hỏi thử khái niệm nền hoặc phần đã biết |
-| type | text | `choice` trắc nghiệm, `short` đáp số, `open` tự luận |
+| type | text | `choice` trắc nghiệm, `short` đáp án ngắn, `open` tự luận |
 | prompt | text | Đề |
 | options | jsonb, có thể trống | Các lựa chọn, với câu trắc nghiệm; mỗi lựa chọn sai kèm hiểu sai mà nó thể hiện |
+| explanation | text | Lời giải dựa trên đoạn nguồn, hiện cho người học sau khi chấm |
 | answer | text | Đáp án |
-| ideas | jsonb | Các ý cần có trong câu trả lời |
+| ideas | jsonb | Số thứ tự các ý được hỏi, trong `ideas` của khái niệm; trắc nghiệm và đáp án ngắn hỏi một ý |
 | quote | text | Câu trích từ tài liệu làm căn cứ |
 | page | int, có thể trống | Trang của câu trích |
 | status | text | `waiting` đang chờ trả lời hoặc chấm, `done` đã chấm, `skipped` bỏ qua, `void` hủy vì câu có lỗi |
 | response | text, có thể trống | Câu trả lời của người học; trống khi người học nói không nhớ |
 | assisted | bool | Người học đã được gợi ý trước khi trả lời |
 | result | text, có thể trống | `correct` đúng, `partial` thiếu ý, `incorrect` sai; trống khi chưa chấm |
-| detail | jsonb | Từng ý có, thiếu, sai hay chưa chắc, kèm chỗ người học đã viết; hiểu sai rút ra; kết quả cũ nếu đã chấm lại |
+| detail | jsonb | Từng ý có, thiếu, sai hay chưa chắc, kèm chỗ người học đã viết; hiểu sai rút ra; kết quả cũ nếu đã chấm lại; lý do nếu câu bị hủy |
 | review_no | int, có thể trống | Câu thuộc lần ôn thứ mấy của khái niệm; trống với câu không phải câu ôn |
 | answered_at | timestamptz, có thể trống | Lúc trả lời; trống khi chưa trả lời |
 | created_at | timestamptz | |
@@ -303,7 +320,7 @@ sửa; phần sửa nằm trong cuộc trò chuyện, không tính thêm là đ�
 | parent_id | bigint, FK `messages` | Tin nhắn trước trên cùng nhánh (sửa tin nhắn thì rẽ nhánh) |
 | role | text | `user` hoặc `assistant` |
 | content | text | |
-| extra | jsonb | Nguồn trích dẫn, bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
+| extra | jsonb | Nguồn trích dẫn, mã câu hỏi hiện trong tin nhắn (để mở đúng cuộc trò chuyện có câu đang chờ), bản ghi mục đính kèm, phần riêng của mô hình để gửi lại ở lượt sau |
 | created_at | timestamptz | |
 
 #### `turns`: một lượt hỏi đáp
@@ -401,10 +418,10 @@ sửa; phần sửa nằm trong cuộc trò chuyện, không tính thêm là đ�
 |---|---|---|
 | Xử lý tài liệu | Tệp gốc | `documents`, `document_sections`, `chunks`, `document_images`, rồi `document_concepts` |
 | Tạo lộ trình | Các tài liệu người học chọn | `learning_paths` (`draft`) và các tài liệu nối với nó |
-| Chọn và gộp khái niệm, tìm quan hệ | Mục, khái niệm và đoạn của các tài liệu đó | Chưa ghi, danh sách giữ tạm |
-| Dựng và đối chiếu dàn ý | Danh sách khái niệm và quan hệ vừa tìm | `path_parts`, `path_concepts`, nguồn và khái niệm cần biết trước của chúng |
-| Duyệt dàn ý | Dàn ý kèm nguồn | Câu `probe` cho phần người học nói đã biết, phần `known`, phần hay khái niệm người học bỏ, thứ tự người học đổi; đồng ý thì lộ trình thành `active` |
-| Dạy một khái niệm | Khái niệm chưa tạm đạt đầu tiên của phần → nguồn → mục → các đoạn của mục; hiểu sai đã ghi | |
+| Gộp khái niệm trùng, lập đồ thị phụ thuộc | Mục và khái niệm của các tài liệu đó | `stage`, `progress`; khái niệm và quan hệ giữ tạm |
+| Chọn theo mục tiêu, xếp, chia phần, kiểm | Khái niệm và quan hệ vừa tìm, thứ tự của tài liệu | `path_parts`, `path_concepts`, nguồn và khái niệm cần biết trước của chúng; `candidates` |
+| Duyệt dàn ý | Dàn ý kèm nguồn, `candidates` | Khái niệm người học chọn thêm; câu `probe` cho phần người học nói đã biết, phần `known`, phần hay khái niệm người học bỏ, thứ tự người học đổi; đồng ý thì lộ trình thành `active`, bỏ `candidates` |
+| Dạy một khái niệm | Khái niệm chưa tạm đạt đầu tiên của phần → nguồn → chữ của mục; hiểu sai đã ghi | |
 | Hỏi và chấm | Các câu đã hỏi về khái niệm, để không hỏi trùng | `questions` |
 | Cập nhật khái niệm | Các câu của khái niệm, theo thứ tự | `mastery`; tạm đạt thì `passed`, `stability`, `difficulty`, `next_review_at` |
 | Người học bị kẹt | Khái niệm cần biết trước | Câu `probe` |
@@ -420,8 +437,10 @@ sư sửa thì so với dàn ý trước khi sửa: chỉ khác ở chỗ ngư�
 cập nhật tiếp; hủy câu hoặc chấm lại thì tính lại từ đầu, xét các câu theo `answered_at`.
 
 - Không tính câu `void`, câu `skipped`, và câu `assisted` mà đúng. Câu `assisted` mà sai thì tính là sai.
-- Khái niệm từng bị quên khi ôn thì tính lại từ 0,25, chỉ xét các câu sau lần quên gần nhất.
-- Khái niệm thành `passed` khi đạt luật ở mục 3.4 của tài liệu phần lõi. Số câu tự làm đúng, số lần sai
+- Tỉ lệ ý đúng của một câu đếm từ `detail`; trắc nghiệm và đáp án ngắn thì theo `result`.
+- Khái niệm từng bị quên khi ôn thì tính lại từ 0,10, chỉ xét các câu sau lần quên gần nhất, kể cả khi xét
+  các ý đã trả lời đúng.
+- Khái niệm thành `passed` khi đạt luật ở mục 3.4 của tài liệu phần lõi. Các ý đã trả lời đúng, số lần sai
   liên tiếp và số lần đã giúp đếm từ `questions`, không lưu thành cột.
 - Câu cuối phần và câu ôn cập nhật `mastery` cùng cách. Câu cuối phần trả lời chưa đúng
   thì khái niệm về `learning` để luyện lại, rồi làm câu cuối phần mới.
@@ -437,8 +456,9 @@ Lịch ôn theo từng khái niệm, tính bằng FSRS-6. Khả năng còn nhớ
 | Lúc | `stability`, `difficulty` | `next_review_at` | Trạng thái |
 |---|---|---|---|
 | Vừa tạm đạt | Khởi tạo theo mức Good, học chật vật thì mức Hard | Hôm nay cộng `stability` ngày | `passed` |
-| Ôn: đúng câu đầu, hoặc đúng câu thứ hai | FSRS cập nhật theo mức Good hoặc Hard | Hôm ôn cộng `stability` ngày | `mastered` |
-| Ôn: quên | FSRS cập nhật theo mức Again | Hôm ôn cộng `stability` ngày | `relearn`; luyện đạt lại thì về `passed` |
+| Ôn: đúng câu đầu | FSRS cập nhật theo mức Good | Hôm ôn cộng `stability` ngày | `mastered` |
+| Ôn: thiếu ý ở câu đầu, đúng câu thứ hai | FSRS cập nhật theo mức Hard | Hôm ôn cộng `stability` ngày | `mastered` |
+| Ôn: sai câu đầu, chưa đúng ở câu thứ hai, không nhớ, hoặc cần gợi ý | FSRS cập nhật theo mức Again | Hôm ôn cộng `stability` ngày | `relearn`; luyện đạt lại thì về `passed` |
 | `stability` từ 60 ngày | Giữ nguyên | Trống, không hẹn nữa | `mastered` |
 
 Ôn trễ hay ôn sớm đều tính đúng, vì FSRS dùng số ngày thật đã qua. Học lại không khởi tạo lại trí nhớ, chỉ
@@ -488,9 +508,11 @@ dùng tiếp giá trị sau khi quên.
 ### 5.2. Hệ thống giữ
 
 - Quan hệ cần biết trước không tạo thành vòng, và chỉ nối các khái niệm cùng lộ trình.
+- Khái niệm cần biết trước đứng trước khái niệm cần nó, trừ chỗ người học tự đổi.
 - Lúc đối chiếu dàn ý, khái niệm phải học nào cũng có ít nhất một nguồn; trừ lộ trình lập khi
   không có tài liệu mà cũng không tìm được trên web.
 - Cả lộ trình chỉ có một câu đang chờ, hoặc một bộ câu cuối phần.
+- Câu hỏi chỉ hỏi các ý có trong `ideas` của khái niệm; câu ôn không dùng `choice`.
 - Bài cuối phần có câu cho mọi khái niệm của phần, trừ khái niệm `later`.
 - Cuộc trò chuyện, lộ trình và tài liệu nối với nhau phải cùng không gian học.
 - Mỗi thay đổi trong một lộ trình khóa dòng `learning_paths` của nó trước khi ghi, để hai thay đổi

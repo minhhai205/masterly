@@ -37,17 +37,8 @@ class AttachmentShelf:
         self,
         store: AttachmentStore,
         records: list[AttachmentRecord],
-        *,
-        path_sources: list[AttachmentRecord] | None = None,
-        texts: dict[str, str] | None = None,
     ) -> None:
-        """*path_sources*, the materials of the conversation's learning path, come
-        first; they are listed apart from what the learner attached. *texts*,
-        by record id, is read in place of the store: a note as it is now."""
         self._store = store
-        self._texts = texts or {}
-        self._path_ids = {record.id for record in path_sources or []}
-        records = [*(path_sources or []), *records]
         self._records: dict[str, AttachmentRecord] = {}
         self._names: dict[str, str] = {}
         for record in records:
@@ -69,26 +60,18 @@ class AttachmentShelf:
         """One line per attachment, for the model."""
         if not self._records:
             return ""
-        path_lines = [
-            f"- {name}: {record.name} ({_describe(record)})"
-            for name, record in self._records.items()
-            if record.id in self._path_ids
-        ]
         lines = [
             f"- {name}: {record.name} ({_describe(record)})"
             for name, record in self._records.items()
-            if record.id not in self._path_ids
         ]
         blocks = [
             "Only the id in front of an attachment is valid for `read_attachment`; images are "
             "shown in the messages themselves. Bracketed numbers inside an attachment are its "
             "own: never copy them as citations. A long one has an outline of the whole of it: "
-            "`read_attachment` with `outline` shows it."
+            "`read_attachment` with `outline` shows it.",
+            "Attached to this conversation by the user:",
+            *lines,
         ]
-        if path_lines:
-            blocks += ["The materials the learner chose for this learning path:", *path_lines]
-        if lines:
-            blocks += ["Attached to this conversation by the user:", *lines]
         return "\n".join(blocks)
 
     async def question_text(self, records: list[AttachmentRecord]) -> str:
@@ -235,8 +218,6 @@ class AttachmentShelf:
     # --- loading ------------------------------------------------------------
 
     async def _text(self, record: AttachmentRecord) -> str | None:
-        if record.id in self._texts:
-            return self._texts[record.id]
         try:
             return await self._store.read_text(record)
         except Exception:

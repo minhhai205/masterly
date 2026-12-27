@@ -13,8 +13,9 @@ hostile file can use up, hang or crash that process only.
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
+import html
 import io
 import json
 import re
@@ -37,7 +38,8 @@ FIGURE_SIDE = 1568
 SCAN_SIDE = 1800
 MAX_PIXELS = 40_000_000
 _MAX_UNPACKED_BYTES = 100 * 1024 * 1024
-_EMBED = re.compile(rb'r:embed="([^"]+)"')
+# What a Word or PowerPoint part is read for: pictures, and the text around them.
+_EMBED = re.compile(rb'r:embed="([^"]+)"|<w:t(?:\s[^>]*)?>([^<]*)</w:t>|(</w:p>)')
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ class DocumentImage:
     data: bytes
     mime: str
     sha256: str
+    # In a Word file, which has no pages: the paragraph the figure comes after.
+    after: str = ""
 
 
 @dataclass(frozen=True)
@@ -191,7 +195,7 @@ def _package(data: bytes, ext: str) -> DocumentImages:
     seen: set[str] = set()
     left = 0
     for part, page in parts:
-        for target in _embedded(package, part):
+        for target, after in _embedded(package, part):
             try:
                 raw = package.read(target)
             except KeyError:
@@ -199,7 +203,7 @@ def _package(data: bytes, ext: str) -> DocumentImages:
             encoded = _prepared(raw, FIGURE_SIDE)
             if encoded is None:
                 continue
-            found = _image("figure", page, *encoded)
+            found = replace(_image("figure", page, *encoded), after=after)
             if found.sha256 in seen:
                 continue
             seen.add(found.sha256)
@@ -210,8 +214,8 @@ def _package(data: bytes, ext: str) -> DocumentImages:
     return DocumentImages(images, left)
 
 
-def _embedded(package: zipfile.ZipFile, part: str) -> list[str]:
-    """The media files *part* shows, in order, from its relationships."""
+def _embedded(package: zipfile.ZipFile, part: str) -> list[tuple[str, str]]:
+    """The media files *part* shows, in order, each with the paragraph before it."""
     folder, name = part.rsplit("/", 1)
     try:
         body = package.read(part)
@@ -228,15 +232,17 @@ def _embedded(package: zipfile.ZipFile, part: str) -> list[str]:
             for m in re.finditer(rb'Target="([^"]+)"[^>]*?Id="([^"]+)"', rels)
         }
     )
-    paths = []
-    for rid in _EMBED.findall(body):
-        target = targets.get(rid.decode())
-        if not target or "://" in target:
-            continue
-        path = _resolve(folder, target)
-        if path not in paths:
-            paths.append(path)
-    return paths
+    paths: dict[str, str] = {}
+    before, words = "", ""
+    for rid, text, paragraph_ends in _EMBED.findall(body):
+        if text:
+            words += html.unescape(text.decode("utf-8", "ignore"))
+        elif paragraph_ends:
+            before, words = words if words.strip() else before, ""
+        target = targets.get(rid.decode()) if rid else None
+        if target and "://" not in target:
+            paths.setdefault(_resolve(folder, target), " ".join((words.strip() or before).split()))
+    return list(paths.items())
 
 
 def _resolve(folder: str, target: str) -> str:
@@ -286,7 +292,12 @@ async def read_images(
     return DocumentImages(
         [
             DocumentImage(
-                item["kind"], item["page"], base64.b64decode(item["data"]), item["mime"], item["sha256"]
+                item["kind"],
+                item["page"],
+                base64.b64decode(item["data"]),
+                item["mime"],
+                item["sha256"],
+                item["after"],
             )
             for item in result.get("images", [])
         ],
@@ -318,6 +329,7 @@ def main() -> None:
                     "page": image.page,
                     "mime": image.mime,
                     "sha256": image.sha256,
+                    "after": image.after,
                     "data": base64.b64encode(image.data).decode("ascii"),
                 }
                 for image in found.images

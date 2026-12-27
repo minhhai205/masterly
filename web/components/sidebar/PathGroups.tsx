@@ -137,7 +137,6 @@ export function PathGroups({
               >
                 <Emblem
                   value={path.emoji}
-                  done={path.map.complete}
                   size={14}
                   className="shrink-0 text-[var(--muted-foreground)]"
                 />

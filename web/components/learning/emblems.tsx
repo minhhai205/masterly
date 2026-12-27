@@ -1,6 +1,5 @@
 import {
   Brain,
-  CircleCheck,
   Compass,
   FlaskConical,
   Mountain,
@@ -23,19 +22,16 @@ export const EMBLEMS: { value: string; Icon: LucideIcon }[] = [
   { value: "🌌", Icon: Orbit },
 ];
 
-/** The path's emblem, or a check once every point is mastered. */
+/** The path's emblem. */
 export function Emblem({
   value,
-  done = false,
   size,
   className,
 }: {
   value: string;
-  done?: boolean;
   size: number;
   className?: string;
 }) {
-  if (done) return <CircleCheck size={size} strokeWidth={1.75} className={className} />;
   const found = EMBLEMS.find((emblem) => emblem.value === value);
   return found ? (
     <found.Icon size={size} strokeWidth={1.75} className={className} />

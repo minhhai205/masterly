@@ -166,12 +166,8 @@ class _Connection:
                     branch=command.branches,
                     parent_message_id=command.parent_message_id,
                     path_id=command.path_id,
-                    learning_mode=command.learning_mode,
                     attachments=command.attachments,
-                    card_answer=(
-                        command.mastery_answer.model_dump() if command.mastery_answer else None
-                    ),
-                    card_skip=command.mastery_skip.model_dump() if command.mastery_skip else None,
+                    study=command.study.model_dump(exclude_none=True) if command.study else None,
                     **chosen,
                 )
             else:

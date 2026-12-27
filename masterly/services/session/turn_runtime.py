@@ -19,23 +19,17 @@ import logging
 import time
 from typing import Any
 
-from masterly.capabilities.learning_path.loop import (
-    CARD_GRADE_KEY,
-    CARD_SKIP_KEY,
-    MODE_CHANGED_KEY,
-    MODE_KEY,
+from masterly.agents.study.capability import (
+    ACTION_KEY,
+    CAPABILITY as STUDY_CAPABILITY,
     PATH_KEY,
-    posted_a_card,
-)
-from masterly.capabilities.learning_path.mode import (
-    DEFAULT_MODE,
-    admission_error,
-    normalize_mode,
+    SHOWED_KEY,
+    STATE_KEY,
 )
 from masterly.core.citations import CitationLedger
 from masterly.core.context import TurnRuntimeContext, UnifiedContext
 from masterly.core.stream import StreamEvent, StreamEventType
-from masterly.core.trace import ANSWER_BEARING_CALL_KINDS, build_trace_metadata
+from masterly.core.trace import ANSWER_BEARING_CALL_KINDS
 from masterly.services.attachments import (
     AttachmentRecord,
     AttachmentShelf,
@@ -62,10 +56,8 @@ from .store import (
 
 logger = logging.getLogger(__name__)
 
-# Turns of a learning path's conversations run on its tutor.
-TUTOR_CAPABILITY = "learning_path"
-# Where a path's conversation keeps its mode, in ``sessions.preferences``.
-LEARNING_MODE = "learning_mode"
+# Where a path's conversation keeps what it is in the middle of, in ``sessions.preferences``.
+STUDY_STATE = "study"
 
 _FLUSH_SECONDS = 1.0
 _POLL_SECONDS = 1.0
@@ -105,9 +97,8 @@ class _Execution:
     session_id: str
     store: ChatStore
     capability: str
-    # The learning path the conversation belongs to, and what it is doing.
+    # The learning path the conversation belongs to.
     path_id: str | None
-    mode: str
     # The account's interface language: for a question that does not tell its own.
     language: str
     question: str
@@ -118,15 +109,14 @@ class _Execution:
     attachments: list[AttachmentRecord]
     attachment_store: AttachmentStore
     model: _ModelChoice
-    # The knowledge bases the turn searches, by id; a learning path's come from its sources.
+    # The knowledge bases the turn searches, by id; a learning path's come from its documents.
     knowledge_bases: list[str] | None = None
-    # The learning path as read for this turn.
-    path: Any = None
     # The note open beside the conversation (``OpenNote``), read as the question came.
     note: Any = None
-    #: The question card this message answers (``question_id``, ``text``) or declines.
-    card_answer: dict[str, str] | None = None
-    card_skip: dict[str, str] | None = None
+    # On a learning path: what the learner did (``StudyAction``), and what the
+    # conversation was in the middle of.
+    study: dict[str, Any] | None = None
+    study_state: dict[str, Any] | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     persisted: int = 0
     subscribers: list[asyncio.Queue[dict[str, Any] | None]] = field(default_factory=list)
@@ -175,77 +165,6 @@ class _Answer:
         )
 
 
-async def _read_path(execution: _Execution) -> Any:
-    """The conversation's learning path, read once per turn; None when there is
-    none or it cannot be read (the turn is still worth answering)."""
-    if not execution.path_id:
-        return None
-    if execution.path is not None:
-        return execution.path
-    from masterly.services.learning_paths import get_path_store
-
-    try:
-        execution.path = await get_path_store().get(execution.path_id)
-    except Exception:
-        logger.warning(
-            "Could not read learning path %s for turn %s", execution.path_id, execution.turn_id
-        )
-        return None
-    return execution.path
-
-
-async def _path_sources(execution: _Execution) -> tuple[list[AttachmentRecord], dict[str, str]]:
-    """The materials chosen for the conversation's learning path, those still
-    kept, and the text of its notes as they read now."""
-    from masterly.learning.models import TopicSourceKind
-
-    record = await _read_path(execution)
-    if record is None:
-        return [], {}
-    found: list[AttachmentRecord] = []
-    texts: dict[str, str] = {}
-    for source in sorted(record.state.sources, key=lambda item: item.position):
-        if not source.source_id:
-            continue
-        if source.kind == TopicSourceKind.NOTE:
-            note = await _path_note(source.source_id)
-            if note is not None:
-                found.append(note[0])
-                texts[note[0].id] = note[1]
-        elif source.kind in (TopicSourceKind.FILE, TopicSourceKind.CHAT):
-            kept = await execution.attachment_store.get(source.source_id)
-            if kept is not None:
-                found.append(kept)
-    return found, texts
-
-
-async def _path_note(note_id: str) -> tuple[AttachmentRecord, str] | None:
-    """A note chosen for the path, read like a Markdown file; None once it is
-    gone or empty."""
-    from masterly.multi_user.context import get_current_user
-    from masterly.services.notes.chat import note_name
-    from masterly.services.notes.store import NoteStore
-
-    try:
-        note = await NoteStore(get_current_user().id).get(note_id)
-    except Exception:
-        logger.warning("Could not read note %s of a learning path", note_id)
-        return None
-    text = (note.content or "") if note is not None else ""
-    if note is None or not text.strip():
-        return None
-    record = AttachmentRecord(
-        id=note.id,
-        kind="document",
-        name=f"{note_name(note.title, note.heading)}.md",
-        mime="text/markdown",
-        ext="md",
-        size=len(text.encode()),
-        chars=len(text),
-    )
-    return record, text
-
-
 def _records(rows: list[dict[str, Any]]) -> list[AttachmentRecord]:
     return [record for row in rows if (record := AttachmentRecord.from_dict(row)) is not None]
 
@@ -277,19 +196,16 @@ class TurnRuntime:
         branch: bool = False,
         parent_message_id: int | None = None,
         path_id: str | None = None,
-        learning_mode: str | None = None,
         attachments: list[str] | None = None,
         model: dict[str, str] | None | _Unchanged = _UNCHANGED,
         knowledge_bases: list[str] | _Unchanged = _UNCHANGED,
-        card_answer: dict[str, str] | None = None,
-        card_skip: dict[str, str] | None = None,
+        study: dict[str, Any] | None = None,
         note: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Save the question and start answering it.
 
-        A conversation on a learning path is answered by its tutor; any other by
-        chat. *card_answer* or *card_skip* says which question card the message
-        settles; it is settled before the tutor starts.
+        A conversation on a learning path goes on studying it; any other is chat.
+        *study* says what the learner did there, when it was not writing to the tutor.
         """
         self._ensure_accepting()
         store = get_session_store()
@@ -299,11 +215,8 @@ class TurnRuntime:
             if session is None:
                 raise TurnRejected("session_not_found", "Conversation not found.")
         elif path_id:
-            mode = await self._opening_mode(path_id, learning_mode)
             try:
-                session = await store.create_session(
-                    path_id=path_id, preferences={LEARNING_MODE: mode}
-                )
+                session = await store.create_session(path_id=path_id)
             except LookupError as exc:
                 raise TurnRejected("path_not_found", "Learning path not found.") from exc
         else:
@@ -312,7 +225,7 @@ class TurnRuntime:
             except LookupError as exc:
                 raise TurnRejected("workspace_not_found", "Workspace not found.") from exc
         sid = session["id"]
-        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        capability = STUDY_CAPABILITY if session.get("path_id") else "chat"
         opened = not session_id
 
         if branch:
@@ -343,8 +256,7 @@ class TurnRuntime:
                 attachments=[record.to_dict() for record in records],
                 metadata={
                     "turn_id": turn["id"],
-                    **({"mastery_answer": card_answer} if card_answer else {}),
-                    **({"mastery_skip": card_skip} if card_skip else {}),
+                    **({"study": study} if study and session.get("path_id") else {}),
                     **_selection_metadata(opened_note),
                 },
                 parent_message_id=parent,
@@ -364,25 +276,10 @@ class TurnRuntime:
             choice,
             session,
             knowledge_bases=searched,
-            card_answer=card_answer,
-            card_skip=card_skip,
+            study=study,
             note=opened_note,
         )
         return turn
-
-    @staticmethod
-    async def _opening_mode(path_id: str, wanted: str | None) -> str:
-        """The mode a new conversation on the path opens in; one it cannot enter gives way."""
-        wanted = normalize_mode(wanted)
-        if wanted == DEFAULT_MODE:
-            return DEFAULT_MODE
-        from masterly.services.learning_paths import get_path_store
-
-        record = await get_path_store().get(path_id)
-        has_outline = bool(record) and any(
-            module.knowledge_points for module in record.state.modules
-        )
-        return DEFAULT_MODE if admission_error(wanted, has_outline=has_outline) else wanted
 
     @staticmethod
     async def _attached(ids: list[str]) -> list[AttachmentRecord]:
@@ -467,7 +364,7 @@ class TurnRuntime:
             question = await store.get_message(session_id, last["parent_message_id"])
         if question is None or question["role"] != "user":
             raise TurnRejected("nothing_to_regenerate", "There is no question to answer again.")
-        capability = TUTOR_CAPABILITY if session.get("path_id") else "chat"
+        capability = STUDY_CAPABILITY if session.get("path_id") else "chat"
         turn = await self._begin(store, session_id, capability)
         try:
             choice = await self._choose_model(store, session, model)
@@ -488,6 +385,7 @@ class TurnRuntime:
             choice,
             session,
             knowledge_bases=searched,
+            study=(question["metadata"] or {}).get("study"),
             note=opened_note,
         )
         return turn
@@ -515,21 +413,18 @@ class TurnRuntime:
         session: dict[str, Any],
         *,
         knowledge_bases: list[str] | None = None,
-        card_answer: dict[str, str] | None = None,
-        card_skip: dict[str, str] | None = None,
+        study: dict[str, Any] | None = None,
         note: Any = None,
     ) -> None:
         from masterly.multi_user.context import get_current_user
 
         path_id = session.get("path_id")
-        mode = normalize_mode((session.get("preferences") or {}).get(LEARNING_MODE))
         execution = _Execution(
             turn_id=turn["id"],
             session_id=turn["session_id"],
             store=store,
             capability=turn["capability"],
             path_id=path_id,
-            mode=mode,
             language=get_current_user().language,
             question=question,
             question_id=question_id,
@@ -538,8 +433,8 @@ class TurnRuntime:
             attachment_store=get_attachment_store(),
             model=model,
             knowledge_bases=None if path_id else knowledge_bases,
-            card_answer=card_answer if path_id else None,
-            card_skip=card_skip if path_id else None,
+            study=study if path_id else None,
+            study_state=(session.get("preferences") or {}).get(STUDY_STATE) if path_id else None,
             note=note,
         )
         self._executions[execution.turn_id] = execution
@@ -562,7 +457,11 @@ class TurnRuntime:
             metadata={
                 "turn_id": execution.turn_id,
                 **(
-                    {PATH_KEY: execution.path_id, MODE_KEY: execution.mode}
+                    {
+                        PATH_KEY: execution.path_id,
+                        ACTION_KEY: execution.study,
+                        STATE_KEY: execution.study_state,
+                    }
                     if execution.path_id
                     else {}
                 ),
@@ -671,7 +570,6 @@ class TurnRuntime:
         if execution.note is not None:
             context.runtime.note = execution.note
             context.note_manifest = execution.note.manifest()
-        await self._settle_card(execution, context)
 
         async for event in run_turn(context):
             if event.type == StreamEventType.DONE:
@@ -692,136 +590,6 @@ class TurnRuntime:
                 # says where in it the tool row, or the learner's reply, belongs.
                 event.metadata.setdefault("assistant_content_offset", len(answer.text))
             self._publish(execution, event)
-            if context.metadata.pop(MODE_CHANGED_KEY, False):
-                # The tutor switched mode: the buttons above the conversation follow.
-                execution.mode = normalize_mode(context.metadata.get(MODE_KEY))
-                self._publish(
-                    execution,
-                    StreamEvent(
-                        type=StreamEventType.SESSION_META,
-                        source="turn_runtime",
-                        metadata={"learning_mode": execution.mode},
-                    ),
-                )
-
-    async def _settle_card(self, execution: _Execution, context: UnifiedContext) -> None:
-        """Grade a card answer, or drop a declined card, before the tutor writes a word.
-
-        Everything the verdict needs is already stored, so the learner sees it at
-        once instead of after a model round. The verdict goes out as a
-        ``mastery_grade`` result, which is what the card reads. Best effort: a card
-        that cannot be settled (stale, unreadable) is left for the tutor.
-        """
-        if not execution.path_id:
-            return
-        from masterly.capabilities.learning_path.tools import (
-            MasteryGradeTool,
-            MasterySkipQuestionTool,
-        )
-        from masterly.services.learning_paths import get_path_store
-
-        private = {
-            "_path_id": execution.path_id,
-            "_learning_mode": execution.mode,
-            "_session_id": execution.session_id,
-            "_turn_id": execution.turn_id,
-        }
-        answer = execution.card_answer or {}
-        if answer.get("question_id") and answer.get("text"):
-            question_id = answer["question_id"]
-            try:
-                result = await MasteryGradeTool().execute(
-                    **private, question_id=question_id, answer=answer["text"]
-                )
-            except Exception:
-                logger.warning(
-                    "Could not grade the card answer to %s in turn %s (session %s)",
-                    question_id,
-                    execution.turn_id,
-                    execution.session_id,
-                )
-                result = None
-            payload = (result.metadata or {}).get("mastery_grade") if result else None
-            if result is not None and result.success and isinstance(payload, dict):
-                context.metadata[CARD_GRADE_KEY] = payload
-                self._publish_card_step(
-                    execution, "mastery_grade", question_id, result.content, payload
-                )
-        skip = execution.card_skip or {}
-        if skip.get("question_id"):
-            question_id = skip["question_id"]
-            try:
-                record = await get_path_store().get(execution.path_id)
-                active = record.state.active_question if record else None
-                # Only the question the card named: another one is not what they declined.
-                if active is None or active.question.question_id != question_id:
-                    return
-                result = await MasterySkipQuestionTool().execute(**private)
-            except Exception:
-                logger.warning(
-                    "Could not drop the declined question %s in turn %s (session %s)",
-                    question_id,
-                    execution.turn_id,
-                    execution.session_id,
-                )
-                return
-            payload = (result.metadata or {}).get("mastery_skip_question")
-            if result.success and isinstance(payload, dict) and payload.get("skipped"):
-                context.metadata[CARD_SKIP_KEY] = payload
-                self._publish_card_step(
-                    execution, "mastery_skip_question", question_id, result.content, payload
-                )
-
-    def _publish_card_step(
-        self,
-        execution: _Execution,
-        tool: str,
-        question_id: str,
-        content: str,
-        payload: dict[str, Any],
-    ) -> None:
-        """One complete tool step, as if the tutor had called *tool* first."""
-        call_id = f"{tool}-{execution.turn_id}-{question_id}"
-        trace = build_trace_metadata(
-            call_id=call_id,
-            phase="grading",
-            label=tool,
-            call_kind="tool_call",
-            trace_id=call_id,
-            tool_name=tool,
-            tool_call_id=call_id,
-        )
-        self._publish(
-            execution,
-            StreamEvent(
-                type=StreamEventType.TOOL_CALL,
-                source="learning_path",
-                stage="grading",
-                content=tool,
-                metadata={
-                    **trace,
-                    "trace_kind": "tool_call",
-                    "args": {"question_id": question_id},
-                    "assistant_content_offset": 0,
-                },
-            ),
-        )
-        self._publish(
-            execution,
-            StreamEvent(
-                type=StreamEventType.TOOL_RESULT,
-                source="learning_path",
-                stage="grading",
-                content=content,
-                metadata={
-                    **trace,
-                    "tool": tool,
-                    "trace_kind": "tool_result",
-                    "success": True,
-                    "tool_metadata": {tool: payload},
-                },
-            ),
-        )
 
     @staticmethod
     async def _put_attachments(
@@ -834,12 +602,9 @@ class TurnRuntime:
                 execution.session_id, execution.parent_id
             )
         records = [*_records(earlier), *execution.attachments]
-        path_sources, path_texts = await _path_sources(execution)
-        if not records and not path_sources:
+        if not records:
             return
-        shelf = AttachmentShelf(
-            execution.attachment_store, records, path_sources=path_sources, texts=path_texts
-        )
+        shelf = AttachmentShelf(execution.attachment_store, records)
         context.runtime.attachments = shelf
         context.source_manifest = shelf.manifest()
         text = await shelf.question_text(execution.attachments)
@@ -856,14 +621,18 @@ class TurnRuntime:
     async def _put_knowledge(execution: _Execution, context: UnifiedContext, llm_config) -> None:
         """Give the turn the knowledge bases its conversation, or its learning path, searches."""
         from masterly.multi_user.context import get_current_user
-        from masterly.services.knowledge.chat import load_knowledge, path_bases
+        from masterly.services.knowledge.chat import MAX_BASES, load_knowledge
         from masterly.services.knowledge.processing import store_for
         from masterly.services.llm.capabilities import supports_vision
 
         wanted, only = execution.knowledge_bases or [], {}
         if execution.path_id:
-            record = await _read_path(execution)
-            wanted, only = path_bases(record.state.sources) if record else ([], {})
+            from masterly.services.learning_paths.paths import PathStore
+
+            # The documents the path was built from, by the library they are in.
+            for item in await PathStore(get_current_user().id).documents(execution.path_id):
+                only.setdefault(item.library_id, []).append(item.id)
+            wanted = list(only)[:MAX_BASES]
         if not wanted:
             return
         store = store_for(get_current_user())
@@ -909,9 +678,11 @@ class TurnRuntime:
         store = execution.store
         text = answer.text
         answer_id: int | None = None
+        if execution.path_id:
+            await self._keep_study_state(execution, context)
         try:
             # A turn that ended on a question card says what it says on the card.
-            if text.strip() or (outcome.status == "completed" and posted_a_card(context)):
+            if text.strip() or context.metadata.get(SHOWED_KEY):
                 answer_id = await store.add_message(
                     execution.session_id,
                     "assistant",
@@ -977,6 +748,18 @@ class TurnRuntime:
         self._send(execution, payload)
         if not execution.shutting_down:
             await self._name_session(execution, text if outcome.status == "completed" else "")
+
+    @staticmethod
+    async def _keep_study_state(execution: _Execution, context: UnifiedContext) -> None:
+        state = context.metadata.get(STATE_KEY)
+        if state == execution.study_state:
+            return
+        try:
+            await execution.store.update_session_preferences(
+                execution.session_id, {STUDY_STATE: state}, touch=False
+            )
+        except Exception:
+            logger.warning("Could not keep where session %s is", execution.session_id)
 
     @staticmethod
     def _answer_metadata(context: UnifiedContext, model: str) -> dict[str, Any] | None:

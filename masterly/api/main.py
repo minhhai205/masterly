@@ -55,6 +55,19 @@ async def _resume_documents() -> None:
         logger.info("Resumed processing %d document(s)", count)
 
 
+async def _resume_paths() -> None:
+    """Build on the learning paths the last shutdown left half built."""
+    from masterly.services.learning_paths.building import resume_building
+
+    try:
+        count = await resume_building()
+    except Exception:
+        logger.warning("Could not resume building learning paths", exc_info=True)
+        return
+    if count:
+        logger.info("Resumed building %d learning path(s)", count)
+
+
 async def _fail_interrupted_turns() -> None:
     """Close turns a previous process left unfinished, or their sessions stay busy."""
     from masterly.services.session.store import fail_interrupted_turns
@@ -74,12 +87,19 @@ async def lifespan(app: FastAPI):
     get_path_service().get_workspace_dir().mkdir(parents=True, exist_ok=True)
     await _fail_interrupted_turns()
     await _resume_documents()
+    await _resume_paths()
     app.state.ready = True
     yield
     app.state.ready = False
+    from masterly.services.learning_paths.building import get_path_builder
+
+    await get_path_builder().close()
     from masterly.services.knowledge.processing import get_document_queue
 
     await get_document_queue().close()
+    from masterly.services.knowledge.concepts import get_concept_reader
+
+    await get_concept_reader().close()
     from masterly.services.session.turn_runtime import close_turn_runtime
 
     # Before the database goes away: unfinished answers still get saved.

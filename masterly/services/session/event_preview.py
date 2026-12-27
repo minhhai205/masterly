@@ -30,11 +30,11 @@ def _metadata(event: dict[str, Any]) -> dict[str, Any]:
 
 
 #: Tool-metadata keys an interactive card travels under: the generic
-#: ``ask_user`` one and the mastery course's own question card. A card is the
+#: ``ask_user`` one, and a learning path's question and verdict on it. A card is the
 #: one trace row a settled message cannot be rendered without, so both have to
 #: be named here — a preview that drops one leaves the learner looking at a
 #: question they can no longer answer.
-_CARD_METADATA_KEYS = ("ask_user", "mastery_question")
+_CARD_METADATA_KEYS = ("ask_user", "study_question", "study_grade")
 
 
 def _carries_card(event: dict[str, Any]) -> bool:
