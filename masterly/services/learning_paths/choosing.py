@@ -21,8 +21,10 @@ PLAIN_PART = 4
 
 _CHOOSE_SYSTEM = """A learner has a goal and a list of concepts found in their documents. For \
 every concept say:
-- "needed": true when it is part of what the goal asks to learn. When the goal is the whole subject \
-or document, everything that teaches the subject is needed. A concept that is only background for \
+- "needed": true when it is part of what the goal asks to learn. When the goal names the subject \
+of a whole document, as its title and sections show, everything that document teaches is needed. \
+When the goal is one topic of a document, such as one of its chapters, only what belongs to that \
+topic is needed and other topics are not. A concept that is only background for \
 the goal is not "needed": background is added separately. When unsure, true.
 - "known": true only when the learner's own words say they already know this concept. Knowing a \
 subject in general does not mean knowing its advanced concepts. When unsure, false.
@@ -47,11 +49,16 @@ class Choice:
     known: set[str]
 
 
-async def choose(concepts: list[Found], goal: str, prior_knowledge: str) -> Choice:
-    """Which concepts the goal is about and which the learner says they know.
+async def choose(
+    concepts: list[Found], goal: str, prior_knowledge: str, documents: list[str] = ()
+) -> Choice:
+    """Which concepts the goal is about and which the learner says they know;
+    *documents* say what those the learner chose are: their titles and sections.
     One the model does not speak of counts as needed. Raises :class:`NoAnswer`."""
     choice = Choice(set(), set())
     known = prior_knowledge.strip() or "(the learner said nothing)"
+    titles = "".join(f"\n- {title}" for title in documents)
+    chosen = f"\n\nDocuments the learner chose:{titles}" if titles else ""
     for start in range(0, len(concepts), PER_CALL):
         group = concepts[start : start + PER_CALL]
         waiting = dict(enumerate(group))
@@ -62,7 +69,7 @@ async def choose(concepts: list[Found], goal: str, prior_knowledge: str) -> Choi
             for item in await ask_list(
                 TaskKind.PATH_BUILDING,
                 _CHOOSE_SYSTEM,
-                f"Goal:\n{goal}\n\nWhat the learner already knows:\n{known}\n\nConcepts:\n{shown}",
+                f"Goal:\n{goal}{chosen}\n\nWhat the learner already knows:\n{known}\n\nConcepts:\n{shown}",
                 key="concepts",
             ):
                 at = number(item.get("n"), len(group))

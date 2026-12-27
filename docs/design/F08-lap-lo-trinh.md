@@ -37,7 +37,7 @@ PostgreSQL
 | Tách khái niệm | Mô hình | Đọc các mục chưa đọc. Kết quả nằm ở tài liệu nên lộ trình khác dùng lại |
 | Gộp khái niệm trùng | Embedding và mô hình | Mỗi khái niệm được so với ba khái niệm gần nghĩa nhất; mô hình quyết cặp nào là một. Các ý được gộp lại, quá bốn ý thì tách thành khái niệm riêng. Ý nào mô hình bỏ sót thì hệ thống thêm lại |
 | Tìm khái niệm cần học trước | Mô hình | Đọc cả danh sách, cho biết mỗi khái niệm cần khái niệm nào trước và vì sao, tối đa ba. Quan hệ ngược thứ tự tài liệu phải có đoạn văn làm chứng và được xác nhận lại |
-| Chọn theo mục tiêu | Mô hình | Mỗi khái niệm: mục tiêu có cần không, người học đã nói là biết chưa. Không chắc thì coi là cần |
+| Chọn theo mục tiêu | Mô hình | Mỗi khái niệm: mục tiêu có cần không, người học đã nói là biết chưa. Mục tiêu là chủ đề của tài liệu người học chọn thì cần cả tài liệu; chỉ là một phần thì cần phần đó. Không chắc thì coi là cần |
 | Sắp thứ tự, chia phần | Hệ thống, mô hình | Hệ thống thêm kiến thức nền, sắp thứ tự; mô hình chỉ chọn chỗ cắt phần, đặt tên và mục tiêu của phần |
 
 Sắp thứ tự gồm bốn việc, theo đúng thứ tự này:
@@ -83,9 +83,13 @@ Lập:
 - **Thứ tự tài liệu là chính, đồ thị chỉ sửa.** Tác giả đã sắp để dạy được. Thứ tự gốc đã ổn thì kết quả
   giữ nguyên nó.
 - **Quan hệ ngược tài liệu phải được xác nhận.** Quan hệ thuận mà sai thì chỉ thừa một khái niệm; quan hệ
-  ngược mà sai thì đảo hỏng một thứ tự đang đúng.
+  ngược mà sai thì đảo hỏng một thứ tự đang đúng. Tìm đoạn văn làm chứng thì chấp nhận cả cách gọi tắt: sách
+  viết "gọi đệ quy" vẫn là nhắc tới "Hàm đệ quy".
 - **Khái niệm gần nghĩa phải được mô hình xác nhận mới gộp.** Ngăn xếp và hàng đợi cũng gần nghĩa mà không
   phải một.
+- **Lộ trình viết theo ngôn ngữ của mục tiêu.** Mục tiêu không cho biết (chỉ có tên riêng, từ tiếng Anh) thì
+  theo tài liệu, sau cùng mới theo ngôn ngữ giao diện, để tên phần và khái niệm không lẫn hai thứ tiếng.
+  Tên khái niệm giữ như tài liệu gọi.
 - **Chỉ ghi khi lập xong cả lộ trình.** Dừng hay lỗi giữa chừng thì lộ trình cũ còn nguyên.
 - **Mô hình không trả lời thì chỉ dừng khi buộc phải dừng.** Không gộp được ý thì giữ các ý như cũ; không
   chia được phần thì cứ bốn khái niệm một phần. Thiếu câu trả lời ở bước tìm cặp trùng, tìm quan hệ hoặc

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from masterly.services.knowledge.store import SectionRecord
 from masterly.services.learning_paths import choosing, merging, relating
-from masterly.services.learning_paths.found import Found
+from masterly.services.learning_paths.found import Found, path_language
 from masterly.services.llm.structured import NoAnswer
 from tests.services.learning_paths.helpers import FakeModel, run
 
@@ -118,6 +118,21 @@ def test_a_relation_against_the_documents_needs_a_passage_and_a_yes(monkeypatch)
 # --- choosing ------------------------------------------------------------------
 
 
+def test_a_document_may_call_a_concept_by_part_of_its_name(monkeypatch):
+    concepts = [concept("Sắp xếp trộn", section="1"), concept("Hàm đệ quy", place=1, section="2")]
+    sections = {"1": section("1", "Mỗi nửa lại gọi đệ quy sắp xếp trộn."), "2": section("2", "Hàm đệ quy…")}
+    model = FakeModel().install(monkeypatch, relating)
+    model.answers = {
+        "relations": [{"concept": 1, "requires": 2, "reason": "gọi trên từng nửa"}],
+        "confirmed": [{"item": 1}],
+    }
+
+    found = run(lambda: relating.relate(concepts, sections, "vi"))
+
+    assert [(r.concept, r.requires) for r in found] == [(concepts[0].id, concepts[1].id)]
+    assert "gọi đệ quy sắp xếp trộn" in model.prompts("confirmed")[0]
+
+
 def test_a_concept_the_model_forgets_is_asked_for_again_then_kept(monkeypatch):
     concepts = [concept(name) for name in ("a", "b", "c", "d")]
     model = FakeModel().install(monkeypatch, choosing)
@@ -152,3 +167,21 @@ def test_parts_keep_every_concept_in_order(monkeypatch):
     model.answers = {"parts": NoAnswer("x")}
     parts = run(lambda: choosing.cut_into_parts(concepts, "g", "vi"))
     assert [c for p in parts for c in p.concepts] == ids and parts[0].name == "a"
+
+
+def test_a_path_is_written_in_the_language_of_the_goal_or_the_documents():
+    vietnamese = [Found("Scrum", [{"text": "Nhóm rà soát kết quả"}, {"text": "Sprint lặp lại"}])]
+    english = [Found("Scrum", [{"text": "The team reviews the résumé"}])]
+
+    assert path_language("Học về Scrum", "", english, "en") == "vi"
+    assert path_language("Scrum", "", vietnamese, "en") == "vi"
+    assert path_language("Learn Scrum", "", english, "en") == "en"
+    assert path_language("Scrum", "", english, "vi") == "vi"
+
+
+def test_the_documents_the_learner_chose_are_shown_when_choosing(monkeypatch):
+    model = FakeModel().install(monkeypatch, choosing)
+
+    run(lambda: choosing.choose([Found("a", [])], "mục tiêu", "", ["bai3.pdf – Bài 3"]))
+
+    assert "Documents the learner chose:\n- bai3.pdf – Bài 3" in model.prompts("concepts")[0]

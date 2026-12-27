@@ -50,10 +50,11 @@ def model(monkeypatch):
     def concepts_of(prompt):
         """Every section, or topic list, teaches what its title says; also marks what is needed."""
         if "Concepts:\n" in prompt:
-            unwanted = {number_of(prompt, "Đồ thị")} if "Đồ thị" in prompt else set()
+            listed = prompt.split("Concepts:\n")[1]
+            unwanted = {number_of(listed, "Đồ thị")} if "Đồ thị" in listed else set()
             return [
                 {"n": int(n), "needed": int(n) not in unwanted}
-                for n in re.findall(r"(?m)^(\d+)\. ", prompt.split("Concepts:\n")[1])
+                for n in re.findall(r"(?m)^(\d+)\. ", listed)
             ]
         if "<section>" not in prompt:
             return [{"name": "Tự viết", "ideas": [{"text": "một ý"}]}]

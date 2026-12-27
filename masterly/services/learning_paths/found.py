@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+import unicodedata
 import uuid
 
 
@@ -44,10 +45,27 @@ def number(value: Any, count: int) -> int | None:
 
 
 LANGUAGES = {"vi": "Vietnamese", "en": "English"}
+# Letters only Vietnamese uses; "à", "é" or "ô" would also be French.
+_VIETNAMESE = frozenset("ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ")
+
+
+def is_vietnamese(text: str) -> bool:
+    return not _VIETNAMESE.isdisjoint(unicodedata.normalize("NFC", text).casefold())
+
+
+def path_language(goal: str, prior_knowledge: str, concepts: list[Found], account: str) -> str:
+    """The language a path is written in: the learner's own words show it, else what
+    the documents teach, else the one *account* reads the pages in."""
+    if is_vietnamese(f"{goal} {prior_knowledge}"):
+        return "vi"
+    ideas = [idea["text"] for concept in concepts for idea in concept.ideas]
+    if ideas and 2 * sum(map(is_vietnamese, ideas)) > len(ideas):
+        return "vi"
+    return account
 
 
 def language_name(code: str) -> str:
     return LANGUAGES.get(code, "English")
 
 
-__all__ = ["Found", "language_name", "listed", "number"]
+__all__ = ["Found", "is_vietnamese", "language_name", "listed", "number", "path_language"]
