@@ -98,3 +98,21 @@ def test_a_long_section_is_cut_and_nothing_is_lost():
 def test_a_short_text_is_one_section_and_an_empty_one_none():
     assert [s.content for s in split_sections("Chỉ một câu.")] == ["Chỉ một câu."]
     assert split_sections("--- Page 1 ---\n\n--- Page 2 ---\n") == []
+
+
+def test_a_bare_heading_takes_its_title_from_the_line_below():
+    sections = split_sections("Bài 3:\nQuy trình quản lý dự án\n" + "Nội dung của bài học này. " * 60)
+
+    assert [section.title for section in sections] == ["Bài 3: Quy trình quản lý dự án"]
+
+
+def test_slides_that_go_on_under_one_title_stay_together():
+    slide = "Nội dung khá dài của một slide. " * 45
+    text = "\n\n".join(
+        f"--- Page {n} ---\n{title}\n{slide}"
+        for n, title in enumerate(["Mở đầu", "Bản đồ (1/2)", "Bản đồ (2/2)", "Kết"], 1)
+    )
+
+    pages = [(section.page_from, section.page_to) for section in split_sections(text)]
+
+    assert not any(last == 2 for _, last in pages) and pages[0][0] == 1 and pages[-1][1] == 4

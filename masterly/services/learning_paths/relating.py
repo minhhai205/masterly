@@ -18,7 +18,7 @@ from masterly.services.knowledge.store import SectionRecord
 from masterly.services.llm.structured import NoAnswer, ask_list
 from masterly.services.model_selection.tasks import TaskKind
 
-from .found import Found, language_name, listed, number
+from .found import Found, is_vietnamese, language_name, listed, number
 
 logger = logging.getLogger(__name__)
 
@@ -131,8 +131,34 @@ async def _without_unfounded(
     return kept
 
 
+def _shorter(name: str) -> list[list[str]]:
+    """What a text may call *name* in passing, the longest first: "Hàm đệ quy" is "đệ quy" too."""
+    words = name.split()
+    # One Vietnamese syllable is no word; one long word of another language is.
+    least = 2 if is_vietnamese(name) else 1
+    return [
+        [
+            " ".join(run)
+            for run in (words[i : i + size] for i in range(len(words) - size + 1))
+            if size > 1 or len(run[0]) >= 5
+        ]
+        for size in range(len(words) - 1, least - 1, -1)
+    ]
+
+
 def _passages(texts: list[str], names: list[str]) -> list[str]:
-    """Where *texts* speak of something by one of its *names*."""
+    """Where *texts* speak of something by one of its *names*, or else by part of one.
+    Whether they do mean it is for the model to say."""
+    found = _mentions(texts, names)
+    runs = [_shorter(unicodedata.normalize("NFC", name)) for name in names]
+    for size in range(max(map(len, runs), default=0)):
+        if found:
+            break
+        found = _mentions(texts, [part for run in runs if size < len(run) for part in run[size]])
+    return found
+
+
+def _mentions(texts: list[str], names: list[str]) -> list[str]:
     wanted = [
         r"\s+".join(re.escape(word) for word in unicodedata.normalize("NFC", name).split())
         for name in names

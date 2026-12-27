@@ -34,7 +34,7 @@ from masterly.services.knowledge.store import KnowledgeError, KnowledgeStore, Se
 from masterly.services.llm.structured import NoAnswer
 
 from .choosing import choose, cut_into_parts
-from .found import Found
+from .found import Found, path_language
 from .merging import from_documents, merge
 from .paths import (
     Outline,
@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 1.0
 # Documents of one path read for concepts at a time.
 READ_TOGETHER = 2
+# Section titles that tell the model what a document is about.
+SHOWN_SECTIONS = 40
 
 
 class BuildError(Exception):
@@ -74,6 +76,12 @@ class _Build:
         self.user = user
         self.library: KnowledgeStore = store_for(user)
         self.skip_failed = skip_failed
+
+    def language(self, concepts: list[Found] = ()) -> str:
+        """The language to write the path in, given what its documents teach."""
+        return path_language(
+            self.path.goal, self.path.prior_knowledge, list(concepts), self.user.language
+        )
 
     async def step(self, stage: str, progress: int = 0) -> None:
         if not await self.paths.report(self.path.id, stage, progress):
@@ -101,15 +109,21 @@ class _Build:
         else:
             await self.step("concepts")
             concepts = await write_concepts(
-                self.path.goal, self.path.prior_knowledge, self.user.language
+                self.path.goal, self.path.prior_knowledge, self.language()
             )
             if not concepts:
                 raise BuildError("no_concepts")
             order = [WRITTEN]
         await self.step("relating")
-        relations = await relate(concepts, sections, self.user.language)
+        relations = await relate(concepts, sections, self.language(concepts))
         await self.step("choosing")
-        choice = await choose(concepts, self.path.goal, self.path.prior_knowledge)
+        choice = await choose(
+            concepts,
+            self.path.goal,
+            self.path.prior_knowledge,
+            # Pages found on the web were not chosen by the learner.
+            [] if from_web else _contents(documents, read),
+        )
         await self.step("arranging")
         outline = await self._arranged(
             concepts, relations, choice.needed, choice.known, order, in_turn=from_web
@@ -123,7 +137,7 @@ class _Build:
         """Pages found for the goal, now documents of the path; nothing when none could be."""
         if current_embedding() is None:
             return []  # nothing could be kept to look things up in
-        topics = await plan_topics(self.path.goal, self.path.prior_knowledge, self.user.language)
+        topics = await plan_topics(self.path.goal, self.path.prior_knowledge, self.language())
         await self.step("searching", 20)
         pages = await find_pages(topics)
         await self.step("searching", 90)
@@ -250,7 +264,7 @@ class _Build:
             if before is not None:
                 moved.add((before, concept))
         parts = await cut_into_parts(
-            [by_id[item] for item in sequence], self.path.goal, self.user.language
+            [by_id[item] for item in sequence], self.path.goal, self.language(concepts)
         )
         return Outline(
             parts=parts,
@@ -272,6 +286,19 @@ class _Build:
 def _being_read(documents: dict[str, PathDocumentRecord], document_id: str) -> bool:
     document = documents.get(document_id)
     return document is not None and document.stage == "concepts"
+
+
+def _contents(
+    documents: list[PathDocumentRecord], read: list[tuple[str, list[SectionRecord]]]
+) -> list[str]:
+    """What each document read is about: its file name and its sections' titles."""
+    names = {document.id: document.name for document in documents}
+    described = []
+    for document_id, own in read:
+        titles = list(dict.fromkeys(section.title for section in own if section.title))
+        shown = "; ".join(titles[:SHOWN_SECTIONS]) + ("; …" if len(titles) > SHOWN_SECTIONS else "")
+        described.append(names.get(document_id, "") + (f" (sections: {shown})" if shown else ""))
+    return described
 
 
 async def new_library(library: KnowledgeStore, name: str, workspace_id: str | None = None) -> str:

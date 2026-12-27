@@ -25,6 +25,7 @@ from masterly.services.llm.structured import NoAnswer, ask_list
 from masterly.services.model_selection.tasks import TaskKind
 
 from .chunking import count_tokens
+from .figures import FIGURE_LINE
 from .store import ConceptRecord, KnowledgeStore, SectionRecord
 
 logger = logging.getLogger(__name__)
@@ -54,10 +55,18 @@ For each concept give:
 or uses a concept taught elsewhere.
 - "quote": 5 to 30 words copied exactly from the section that show the concept is there.
 - "ideas": for a "definition", the 2 to 4 things a learner must grasp to know it, each \
-{"text": a short statement in the document's language, "quote": 5 to 30 words copied exactly from \
+{"text": one short sentence in the document's language, "quote": 5 to 30 words copied exactly from \
 the section}. If there are more than 4, it is more than one concept: split it. For an "example", [].
 
-Cover everything the section teaches, including formulas, rules and procedures. Take only what \
+Cover everything the section teaches, including formulas, rules and procedures. A line \
+"[Figure: …]" tells what a figure shows: a diagram, chart or table teaches as text does, and on a \
+slide it may be all there is, so take what it teaches too. A table, chart or diagram, also one \
+that goes on over several pages, is one concept, named after the heading above it: its ideas say \
+what it shows as a whole, taking rows together, never one concept for each row, cell or box. When \
+the section also teaches its rows one by one, the table is no concept: what it adds goes to the \
+ideas of theirs. Pass over pictures that only \
+decorate. An idea is about the subject, never about the page, table or figure that shows it ("the \
+table compares…", "this cell is empty"). Take only what \
 the section says; add nothing of your own. Copy quotes character by character, from one place, \
 without "…". Skip what is not subject matter: tables of contents, prefaces, thanks, author and \
 course information, reference lists, exercise statements. If nothing is left, return an empty list.
@@ -117,6 +126,12 @@ def _find(letters: _Letters, quote: Any) -> tuple[int, int | None] | None:
         return None
     at = letters.text.find(wanted)
     return None if at < 0 else (letters.offsets[at], letters.pages[at])
+
+
+def _in_figure(content: str, offset: int) -> bool:
+    """Whether what stands at *offset* describes a figure."""
+    start = content.rfind("\n", 0, offset) + 1
+    return FIGURE_LINE.match(content, start) is not None
 
 
 def _clean(text: Any, limit: int) -> str:
@@ -191,6 +206,7 @@ async def _requote(section: SectionRecord, letters: _Letters, found: list[_Found
 
 def _checked(section: SectionRecord, letters: _Letters, found: list[_Found]) -> list[ConceptRecord]:
     """The concepts whose quotes are in the section, in the order they stand there."""
+    content = unicodedata.normalize("NFC", section.content)
     kept: list[tuple[int, ConceptRecord]] = []
     names: set[str] = set()
     dropped = 0
@@ -203,7 +219,10 @@ def _checked(section: SectionRecord, letters: _Letters, found: list[_Found]) -> 
                 dropped += 1
                 continue
             places.append((place, quote))
-            ideas.append({"text": text, "quote": quote, "page": place[1]})
+            idea = {"text": text, "quote": quote, "page": place[1]}
+            if _in_figure(content, place[0]):
+                idea["figure"] = True  # words about a figure, not the document's own
+            ideas.append(idea)
         place, quote = _find(letters, concept.quote), concept.quote
         if place is None and places:
             # One of its ideas shows the concept is there.
@@ -217,6 +236,10 @@ def _checked(section: SectionRecord, letters: _Letters, found: list[_Found]) -> 
         if same in names:
             continue
         names.add(same)
+        # Where the text itself first teaches it: an overview figure names everything early.
+        told = [item for item in places if not _in_figure(content, item[0][0])]
+        if told and _in_figure(content, place[0]):
+            place, quote = min(told, key=lambda item: item[0][0])
         kept.append(
             (place[0], ConceptRecord("", concept.name, concept.role, ideas, place[1], quote))
         )

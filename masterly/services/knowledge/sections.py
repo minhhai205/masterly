@@ -34,6 +34,14 @@ _LESSON = re.compile(
     re.IGNORECASE,
 )
 _NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){0,3})\.?\s+(\S.*)$")
+_PAGE_START = r"\n(?=--- (?:Page|Slide) \d+ ---\n)"
+# A slide title that counts its slides: "(1/3)", "(tiếp)".
+_PART_OF = re.compile(r"\s*\((?:\d+\s*/\s*\d+|\d+|tiếp(?: theo)?|cont\.?|continued)\)\s*$", re.IGNORECASE)
+_BARE_NUMBER = re.compile(
+    r"^(?:chương|phần|bài|buổi|tuần|mục|chapter|part|lesson|unit|section|lecture|week)"
+    r"\s+(?:\d+|[ivxlc]+)\s*[.:\-–—|]?$",
+    re.IGNORECASE,
+)
 # The dots or the gap that lead to a page number in a table of contents.
 _CONTENTS_LINE = re.compile(r"(?:\.{3,}|…{1,}|(?:\s\.){3,}|\s{3,})\s*\d*\s*$")
 
@@ -95,14 +103,27 @@ def _heading_level(line: str) -> tuple[int, str] | None:
     return None
 
 
+def _whole_title(title: str, lines: list[str], index: int) -> str:
+    """*title*, with the line below when it only says "Bài 3:" and that names it."""
+    if not _BARE_NUMBER.match(title) or index + 1 >= len(lines):
+        return title
+    below = " ".join(lines[index + 1].split())
+    if not re.search(r"[^\W\d_]", below) or len(below) > 110 or below[-1] in ".;,":
+        return title
+    if _MARKER.match(below) or below.startswith("[Figure: ") or _heading_level(below):
+        return title
+    return f"{title.rstrip(' .:-–—|')}: {below}"
+
+
 def _shown_headings(text: str) -> list[tuple[int, str, int]]:
     """Headings the text itself shows, as (offset, title, level)."""
     found = []
     offset = 0
-    for line in text.splitlines(keepends=True):
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
         heading = _heading_level(line)
         if heading:
-            found.append((offset, heading[1], heading[0]))
+            found.append((offset, _whole_title(heading[1], lines, index), heading[0]))
         offset += len(line)
     # A line that comes back again and again is a running header.
     seen = Counter(_plain(title) for _, title, _ in found)
@@ -206,10 +227,26 @@ def _joined(blocks: list[_Block]) -> list[_Block]:
     return kept
 
 
+def _same_topic(body: str, pages: list[tuple[int, int]], size: int) -> list[tuple[int, int]]:
+    """*pages* with those that go on under one title, "Mô hình (1/2)" and "(2/2)", kept together."""
+    joined: list[tuple[int, int]] = []
+    title, used = "", 0
+    for first, last in pages:
+        tokens = count_tokens(body[first:last])
+        name = _plain(_PART_OF.sub("", _first_line(body[first:last])))
+        if joined and name and name == title and used + tokens <= size:
+            joined[-1] = (joined[-1][0], last)
+            used += tokens
+        else:
+            joined.append((first, last))
+            title, used = name, tokens
+    return joined
+
+
 def _cuts(text: str, start: int, end: int, size: int) -> list[tuple[int, int]]:
     """*start*–*end* in runs of about *size* tokens, cut at a page, a paragraph or a line."""
     body = text[start:end]
-    for pattern in (r"\n(?=--- (?:Page|Slide) \d+ ---\n)", r"\n\s*\n", r"\n", r"(?<=[.!?…;])\s+"):
+    for pattern in (_PAGE_START, r"\n\s*\n", r"\n", r"(?<=[.!?…;])\s+"):
         places = [match.end() for match in re.finditer(pattern, body)]
         pieces = [
             (first, last)
@@ -218,6 +255,8 @@ def _cuts(text: str, start: int, end: int, size: int) -> list[tuple[int, int]]:
         ]
         if max((count_tokens(body[a:b]) for a, b in pieces), default=0) <= size:
             break
+    if pattern == _PAGE_START:
+        pieces = _same_topic(body, pieces, size)
     runs: list[list[int]] = []
     used = 0
     for first, last in pieces:
@@ -238,7 +277,7 @@ def _cuts(text: str, start: int, end: int, size: int) -> list[tuple[int, int]]:
 def _first_line(text: str) -> str:
     for line in _MARKER.sub("", text).splitlines():
         line = " ".join(line.split())
-        if len(re.findall(r"[^\W\d_]", line)) >= 3:
+        if len(re.findall(r"[^\W\d_]", line)) >= 3 and not line.startswith("[Figure: "):
             return line if len(line) <= 80 else line[:80].rsplit(" ", 1)[0] + "…"
     return ""
 
