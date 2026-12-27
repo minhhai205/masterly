@@ -1,4 +1,5 @@
-"""Learning paths: create one, follow its building, review and agree to its outline.
+"""Learning paths: create one, follow its building, review and agree to its outline,
+and see how far the learner is on it. Studying itself goes on in its conversations.
 
 Refusals carry a code in ``detail`` that the page translates.
 """
@@ -21,6 +22,9 @@ from masterly.services.knowledge.processing import (
 from masterly.services.knowledge.store import KnowledgeError
 from masterly.services.learning_paths.building import get_path_builder, new_library
 from masterly.services.learning_paths.paths import ArrangedPart, PathError, PathRecord, PathStore
+from masterly.services.study.flow import answered
+from masterly.services.study.reviews import progress
+from masterly.services.study.store import StudyStore
 
 router = APIRouter()
 
@@ -97,8 +101,18 @@ class Approve(BaseModel):
     revision: int
 
 
+class Reminders(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    on: bool
+
+
 def _store() -> PathStore:
     return PathStore(get_current_user().id)
+
+
+def _studies() -> StudyStore:
+    return StudyStore(get_current_user().id)
 
 
 def _refused(exc: PathError | KnowledgeError) -> HTTPException:
@@ -122,7 +136,13 @@ async def _detail(store: PathStore, path_id: str) -> dict[str, Any]:
         **path.to_dict(),
         "documents": [item.to_dict() for item in await store.documents(path_id)],
         "outline": await store.outline(path_id),
+        "study": await _progress(path_id) if path.status == "active" else None,
     }
+
+
+async def _progress(path_id: str) -> dict[str, Any] | None:
+    studied = await _studies().load(path_id)
+    return progress(studied) if studied else None
 
 
 def _needs_embedding() -> None:
@@ -133,7 +153,9 @@ def _needs_embedding() -> None:
 
 @router.get("")
 async def list_paths():
-    return {"paths": [path.to_dict() for path in await _store().list_paths()]}
+    paths = await _store().list_paths()
+    counts = await _studies().overview()
+    return {"paths": [{**path.to_dict(), "study": counts.get(path.id)} for path in paths]}
 
 
 @router.post("", status_code=201)
@@ -320,8 +342,45 @@ async def add_concepts(path_id: str, body: AddConcepts):
 async def approve_path(path_id: str, body: Approve):
     store = _store()
     try:
-        if not await store.approve(path_id, body.revision):
+        language = get_current_user().language
+        if not await store.approve(path_id, body.revision, account_language=language):
             raise _not_found()
     except PathError as exc:
         raise _refused(exc) from exc
     return await _detail(store, path_id)
+
+
+@router.get("/{path_id}/progress")
+async def get_progress(path_id: str):
+    """Where the learner stands on each concept, and what is due for review."""
+    await _own(_store(), path_id)
+    return await _progress(path_id)
+
+
+@router.get("/{path_id}/concepts/{concept_id}/questions")
+async def list_questions(path_id: str, concept_id: str):
+    """The questions answered on a concept, newest first, as their cards showed them."""
+    studied = await _studies().load(path_id)
+    concept = studied.concept(concept_id) if studied else None
+    if studied is None or concept is None:
+        raise _not_found()
+    return {"questions": answered(studied, concept)}
+
+
+@router.put("/{path_id}/reminders")
+async def set_reminders(path_id: str, body: Reminders):
+    if not await _studies().set_reminders(path_id, body.on):
+        raise _not_found()
+    return await _progress(path_id)
+
+
+@router.post("/{path_id}/start-over")
+async def start_over(path_id: str):
+    """Forget every answer and every review on the path; its outline and its
+    conversations stay. Refused while one of them is being answered."""
+    path = await _own(_store(), path_id)
+    if path.status != "active":
+        raise HTTPException(status_code=409, detail="not_approved")
+    if not await _studies().start_over(path_id):
+        raise HTTPException(status_code=409, detail="answering")
+    return await _detail(_store(), path_id)

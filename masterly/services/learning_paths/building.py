@@ -269,7 +269,9 @@ class _Build:
         return Outline(
             parts=parts,
             concepts=[
-                OutlineConcept(item.id, item.name, item.ideas, item.sources, item.id in known)
+                OutlineConcept(
+                    item.id, item.name, item.ideas, item.sources, item.id in known, item.id in needed
+                )
                 for item in concepts
             ],
             relations=[

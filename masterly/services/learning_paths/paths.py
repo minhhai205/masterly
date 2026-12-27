@@ -35,6 +35,8 @@ from masterly.db.models import (
     Workspace,
 )
 
+from .found import path_language
+
 
 class PathError(ValueError):
     """A refused change; ``code`` is what the page translates."""
@@ -54,8 +56,9 @@ class OutlineConcept:
     ideas: list[dict[str, Any]]
     # The document concepts it was put together from.
     sources: list[str] = field(default_factory=list)
-    # The learner says they know it already.
+    # The learner says they know it already; the goal itself asks for it.
     known: bool = False
+    needed: bool = False
 
 
 @dataclass
@@ -454,7 +457,11 @@ class PathStore:
 
     @staticmethod
     async def _add_concept(
-        db: AsyncSession, concept: OutlineConcept, part_id: uuid.UUID, position: int
+        db: AsyncSession,
+        concept: OutlineConcept,
+        part_id: uuid.UUID,
+        position: int,
+        status: str = "new",
     ) -> None:
         concept_id = uuid.UUID(concept.id)
         db.add(
@@ -464,6 +471,7 @@ class PathStore:
                 position=position,
                 name=concept.name,
                 ideas=concept.ideas,
+                status=status,
             )
         )
         await db.flush()
@@ -798,18 +806,75 @@ class PathStore:
             await self._changed(db, row)
             return True
 
-    async def approve(self, path_id: str, revision: int) -> bool:
-        """The learner agrees to the outline: the path can be learned, and what was
-        left out of it is let go. False when the path is not theirs."""
+    async def approve(self, path_id: str, revision: int, *, account_language: str = "vi") -> bool:
+        """The learner agrees to the outline: the path can be learned.
+
+        What they said they know, as far as the goal or the outline needs it, becomes
+        a first part, to be asked about; the rest left out is let go. False when the
+        path is not theirs.
+        """
         async with self._db() as db:
             row = await self._draft(db, path_id, revision)
             if row is None:
                 return False
-            if not await self._concepts(db, row.id):
+            concepts = await self._concepts(db, row.id)
+            if not concepts:
                 raise PathError("empty")
+            await self._claim(db, row, {str(concept.id) for concept in concepts}, account_language)
             row.status, row.candidates, row.error = "active", {}, ""
             await self._changed(db, row)
             return True
+
+
+    async def _claim(
+        self, db: AsyncSession, row: LearningPath, outline: set[str], account_language: str
+    ) -> None:
+        """Put what the learner says they know in front, as concepts to be asked about."""
+        candidates = _read_candidates(row.candidates)
+        known = {concept.id: concept for concept in candidates.concepts if concept.known}
+        needs: dict[str, list[str]] = {}
+        for relation in candidates.relations:
+            needs.setdefault(relation.concept, []).append(relation.requires)
+        reached = [concept.id for concept in known.values() if concept.needed]
+        reached += [other for concept in outline for other in needs.get(concept, ())]
+        claimed: set[str] = set()
+        while reached:
+            concept_id = reached.pop()
+            if concept_id in known and concept_id not in claimed:
+                claimed.add(concept_id)
+                reached += needs.get(concept_id, ())
+        if not claimed:
+            return
+        for part in await self._parts(db, row.id):
+            part.position += 1
+        language = path_language(
+            row.goal, row.prior_knowledge, list(known.values()), account_language
+        )
+        first = PathPart(
+            id=uuid.uuid4(),
+            path_id=row.id,
+            position=0,
+            name="Điều bạn đã biết" if language == "vi" else "What you already know",
+            objective=(
+                "Mỗi khái niệm một câu hỏi; trả lời đúng thì không phải học lại."
+                if language == "vi"
+                else "One question on each concept; a right answer means it need not be taught."
+            ),
+        )
+        db.add(first)
+        await db.flush()
+        place = {concept: index for index, concept in enumerate(candidates.order)}
+        for index, concept_id in enumerate(
+            sorted(claimed, key=lambda item: place.get(item, len(place)))
+        ):
+            await self._add_concept(db, known[concept_id], first.id, index, status="claimed")
+        await db.flush()
+        inside = outline | claimed
+        db.add_all(
+            self._relation_row(OutlineRelation(r.concept, r.requires, r.reason))
+            for r in candidates.relations
+            if r.concept in inside and r.requires in claimed
+        )
 
 
 @dataclass
@@ -835,6 +900,7 @@ def _candidates(
                 "ideas": concept.ideas,
                 "sources": concept.sources,
                 "known": concept.known,
+                "needed": concept.needed,
             }
             for concept in sorted(concepts, key=lambda item: place.get(item.id, len(place)))
         ],

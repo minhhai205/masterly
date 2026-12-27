@@ -213,7 +213,7 @@ hoặc `known`. Lịch ôn nằm ở từng khái niệm; phần `known` không 
 | part_id | uuid, FK `path_parts` | Phần dạy khái niệm này |
 | position | int | Thứ tự dạy trong phần |
 | name | text | |
-| status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, cần học lại, `later` để sau |
+| status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, cần học lại, `later` để sau, `claimed` người học nói đã biết và chờ hỏi, `known` đã hỏi và đúng |
 | ideas | jsonb | Các ý cần nắm của khái niệm, tối đa 4, mỗi ý kèm câu trích, trang và khái niệm của tài liệu mà ý đó lấy từ |
 | mastery | real | Xác suất đã nắm P, từ 0 đến 1; ban đầu 0,10 |
 | stability | real, có thể trống | Độ bền trí nhớ S, tính bằng ngày; trống khi chưa tạm đạt lần nào |

@@ -80,21 +80,32 @@ class _Asks(_Command):
         return "knowledge_bases" in self.model_fields_set
 
 
-class CardAnswer(BaseModel):
-    """An answer sent from a question card; it is graded before the tutor starts."""
+class StudyAction(BaseModel):
+    """What the learner did in a learning path's conversation, other than write to the tutor.
+
+    ``answer``, ``unknown``, ``hint``, ``report`` (it is wrong) and ``regrade`` are about
+    a question; ``later`` and ``learn`` about a concept or a part; ``review`` goes over a
+    concept, a part, everything (``scope`` "all") or what is due.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    question_id: str = Field(min_length=1, max_length=64)
-    text: str = Field(min_length=1, max_length=MAX_REPLY_CHARS)
+    action: Literal[
+        "continue", "answer", "unknown", "hint", "report", "regrade", "later", "learn", "review"
+    ]
+    question_id: str | None = Field(default=None, pattern=_UUID)
+    text: str = Field(default="", max_length=MAX_REPLY_CHARS)
+    concept_id: str | None = Field(default=None, pattern=_UUID)
+    part_id: str | None = Field(default=None, pattern=_UUID)
+    scope: Literal["due", "all"] | None = None
 
-
-class CardSkip(BaseModel):
-    """A question the learner declined on its card."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    question_id: str = Field(min_length=1, max_length=64)
+    @model_validator(mode="after")
+    def _names_what_it_is_about(self) -> StudyAction:
+        if self.action in ("answer", "unknown", "hint", "report", "regrade") and not self.question_id:
+            raise ValueError("this action is about a question")
+        if self.action == "answer" and not self.text.strip():
+            raise ValueError("an answer needs a text")
+        return self
 
 
 class StartTurn(_Asks):
@@ -116,11 +127,8 @@ class StartTurn(_Asks):
     attachments: list[Annotated[str, Field(pattern="^[0-9a-f]{32}$")]] = Field(
         default_factory=list, max_length=MAX_ATTACHMENTS
     )
-    # What a new conversation on a path opens to do (only with ``path_id``).
-    learning_mode: Literal["outline", "study"] | None = None
-    # The question card this message answers or declines.
-    mastery_answer: CardAnswer | None = None
-    mastery_skip: CardSkip | None = None
+    # On a learning path: what the learner did; left out, the message is for the tutor.
+    study: StudyAction | None = None
 
     @property
     def branches(self) -> bool:
@@ -219,9 +227,8 @@ __all__ = [
     "PROTOCOL_VERSION",
     "Ping",
     "Regenerate",
-    "CardAnswer",
-    "CardSkip",
     "StartTurn",
+    "StudyAction",
     "SubmitReply",
     "SubscribeTurn",
     "Unsubscribe",

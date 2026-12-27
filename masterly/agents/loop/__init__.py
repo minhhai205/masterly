@@ -7,9 +7,8 @@ subclassed by each loop that has its own protocol:
 
 * :class:`masterly.agents.chat.agentic_pipeline.AgenticChatPipeline` — chat,
   and the deep modes that run on chat's own protocol;
-* :class:`masterly.capabilities.mastery.pipeline.MasteryLoopPipeline` —
-  mastery tutoring, whose protocol (a posed question ends the turn) is not
-  chat's.
+* :class:`masterly.agents.study.pipeline.StudyPipeline` — the tutor of a
+  learning path, which says what the system decided for the turn.
 """
 
 from masterly.agents.loop.pipeline import AgenticLoopPipeline

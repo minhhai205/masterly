@@ -28,6 +28,8 @@ import {
   deletePath,
   PathRefused,
   renamePath,
+  setReminders,
+  startOver,
   stopBuilding,
   type PathDetail,
   type PathDocument,
@@ -42,15 +44,12 @@ import { usePathText } from "./path-text";
 import { PathStatus } from "./PathCard";
 import { PathTitle } from "./PathTitle";
 import { RebuildDialog } from "./RebuildDialog";
+import { PRIMARY, SMALL, StudyPanel } from "./StudyPanel";
 import { usePath } from "./usePath";
 import "./mastery-theme.css";
 
 /** Building can go on without these, when the learner says so. */
 const SKIPPABLE = new Set(["documents_failed", "concepts_failed"]);
-const PRIMARY =
-  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90 disabled:opacity-50";
-const SMALL =
-  "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-[12px] font-medium text-[var(--muted-foreground)] transition hover:text-[var(--foreground)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40 disabled:opacity-50";
 
 /** One learning path: being built, waiting for the learner to go through it, or agreed. */
 export function PathPage({ pathId }: { pathId: string }) {
@@ -59,7 +58,7 @@ export function PathPage({ pathId }: { pathId: string }) {
   const text = usePathText();
   const { path, state, reload, setPath } = usePath(pathId);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const [confirm, setConfirm] = useState<"approve" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"approve" | "delete" | "start-over" | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -118,7 +117,7 @@ export function PathPage({ pathId }: { pathId: string }) {
     }
   };
 
-  const ask = (action: "approve" | "delete", trigger: HTMLElement) => {
+  const ask = (action: "approve" | "delete" | "start-over", trigger: HTMLElement) => {
     triggerRef.current = trigger;
     setError("");
     setConfirm(action);
@@ -129,6 +128,16 @@ export function PathPage({ pathId }: { pathId: string }) {
     setConfirm(null);
     announcePathsChanged();
   };
+
+  const restart = async () => {
+    if (await act(() => startOver(pathId))) setConfirm(null);
+    announcePathsChanged();
+  };
+
+  const remind = (on: boolean) =>
+    void act(async () => ({ ...path, study: await setReminders(pathId, on) })).then(
+      announcePathsChanged,
+    );
 
   const remove = async () => {
     setBusy(true);
@@ -303,8 +312,17 @@ export function PathPage({ pathId }: { pathId: string }) {
                       </button>
                     </section>
                   )}
+                  {path.study && (
+                    <StudyPanel
+                      path={path}
+                      busy={busy}
+                      onReminders={remind}
+                      onStartOver={(trigger) => ask("start-over", trigger)}
+                    />
+                  )}
                   <OutlineView
                     parts={parts}
+                    study={path.study ? { pathId, progress: path.study } : undefined}
                     saving={busy}
                     onArrange={
                       draft ? (next) => void act(() => arrangeOutline(pathId, path.revision, next)) : undefined
@@ -341,15 +359,35 @@ export function PathPage({ pathId }: { pathId: string }) {
       {confirm === "approve" && (
         <ConfirmDialog
           title={t("Approve this outline?")}
-          description={t(
+          description={`${t(
             "The path is then learned in this order and the outline can no longer be edited. The concepts left out are let go; building the path again finds them again.",
-          )}
+          )}${
+            candidates.some((item) => item.known)
+              ? ` ${t("What you said you know and this path needs comes first, with one question on each.")}`
+              : ""
+          }`}
           confirmLabel={t("Approve")}
           cancelLabel={t("Cancel")}
           busy={busy}
           error={error}
           returnFocusRef={triggerRef}
           onConfirm={() => void approve()}
+          onClose={() => setConfirm(null)}
+        />
+      )}
+      {confirm === "start-over" && (
+        <ConfirmDialog
+          title={t("Start this path over?")}
+          description={t(
+            "Every answer, result and review date on it is deleted and cannot be brought back. The outline and the conversations stay.",
+          )}
+          confirmLabel={t("Start over")}
+          cancelLabel={t("Cancel")}
+          destructive
+          busy={busy}
+          error={error}
+          returnFocusRef={triggerRef}
+          onConfirm={() => void restart()}
           onClose={() => setConfirm(null)}
         />
       )}

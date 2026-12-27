@@ -23,8 +23,9 @@ import {
   visiblePath,
   type ChatMessage,
 } from "@/features/chat/conversation";
-import { QuestionCardsContext, type QuestionCards } from "@/features/chat/question-cards";
-import { openCard, questionOutcomes, type CardReply } from "@/features/chat/steps";
+import { QuestionCardsContext, readCards, type QuestionCards } from "@/features/chat/question-cards";
+import type { StudyAction } from "@/features/chat/protocol";
+import { openCard, type CardReply } from "@/features/chat/steps";
 import { useAttachments } from "@/features/chat/useAttachments";
 import { sessionRoute } from "@/features/learning/api";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
@@ -33,7 +34,7 @@ import { ChatNotes, useNotesOpen, type NoteLines } from "@/components/notes/Chat
 import { announceNoteEdited, announceNotesChanged } from "@/features/notes/api";
 import { flushNote } from "@/features/notes/useNoteText";
 import { Composer } from "./Composer";
-import { Answer, LiveAnswer, NoteSelectionChip, Question } from "./MessageItem";
+import { Answer, LiveAnswer, NoteSelectionChip, Question, StudyMove } from "./MessageItem";
 import { RestoreButton } from "./RestoreButton";
 
 /** The longest answer to a card the server takes. */
@@ -47,14 +48,18 @@ interface ChatViewProps {
   newKey?: string;
   /** The page of a conversation, once it has an id. */
   routeFor?: (id: string) => string;
-  /** Sent on its own as the first question of a new conversation. */
-  opening?: string;
+  /** Sent on its own, once: what a button that led here asked for. */
+  opening?: { study: StudyAction; content: string };
+  /** On a learning path, under the last message while no question is open. */
+  onward?: ReactNode;
   /** In place of the greeting above an empty composer. */
   empty?: ReactNode;
   /** At the top of the conversation, above its messages. */
   lead?: ReactNode;
   /** Called each time an answer finishes. */
   onAnswered?: () => void;
+  /** Called once *opening* is on its way. */
+  onOpened?: () => void;
 }
 
 /** One conversation, or the start of a new one when there is no id. */
@@ -63,9 +68,11 @@ export function ChatView({
   newKey = NEW,
   routeFor = chatRoute,
   opening,
+  onward,
   empty,
   lead,
   onAnswered,
+  onOpened,
 }: ChatViewProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -206,13 +213,30 @@ export function ChatView({
     return () => observer.disconnect();
   }, [hasContent, load, measure]);
 
-  // The question a new conversation opens with, sent once.
+  // On a learning path the reader starts at the verdict, or where the lesson begins,
+  // not at its end.
+  const followStep = useCallback(
+    (study?: StudyAction) => {
+      const card = study?.question_id && study.action !== "hint" ? study.question_id : "";
+      follow(card ? `[data-question="${CSS.escape(card)}"]` : "[data-latest]");
+    },
+    [follow],
+  );
+
+  // What the conversation was opened to do, sent once.
   const openingSent = useRef(false);
   useEffect(() => {
-    if (!opening || sessionId || openingSent.current || connection !== "open") return;
-    if (path.length > 0) return;
-    openingSent.current = chat.ask(newKey, opening, []);
-  }, [opening, sessionId, connection, path.length, chat, newKey]);
+    if (!opening || openingSent.current || connection !== "open" || load !== "ready") return;
+    if (busy || (!sessionId && path.length > 0)) return;
+    openingSent.current = chat.ask(id, opening.content, [], undefined, opening.study);
+    if (openingSent.current) onOpened?.();
+  }, [opening, sessionId, connection, load, busy, path.length, chat, id, onOpened]);
+
+  // Going on with the path from outside a card: follow what comes from its start.
+  const lastStudy = last?.id !== undefined && last.id < 0 ? last.study : undefined;
+  useLayoutEffect(() => {
+    if (lastStudy && !lastStudy.question_id) followStep();
+  }, [lastStudy, followStep]);
 
   const turnId = turn?.id;
   const previousTurn = useRef(turnId);
@@ -270,29 +294,21 @@ export function ChatView({
         }
       : undefined;
 
-  // Question cards: what became of each, and answering the newest one, which
-  // starts the next turn. An answer arrives in a later turn than its card.
-  const questionCards = useMemo<QuestionCards>(() => {
-    const allSteps = [...path.flatMap((message) => message.steps ?? []), ...(steps ?? [])];
-    const sent = new Map<string, { answer?: string }>();
-    for (const message of path) {
-      if (message.card) sent.set(message.card.questionId, { answer: message.card.answer });
-    }
-    const posed = allSteps.filter((step) => step.tool === "mastery_quiz" && step.question);
-    const ask = (questionId: string, content: string, answer?: string) => {
-      if (!chat.ask(id, content, [], undefined, { questionId, answer })) return false;
-      follow();
-      return true;
-    };
-    return {
-      outcomes: questionOutcomes(allSteps),
-      sent,
-      latest: posed.at(-1)?.question?.question_id,
+  // Question cards: the verdict on each, and which one waits. An answer starts
+  // the next turn, which brings its verdict.
+  const cards = useMemo(() => readCards(path, steps), [path, steps]);
+  const questionCards = useMemo<QuestionCards>(
+    () => ({
+      ...cards,
       canSend: !busy && !offline && !conversation?.archived,
-      answer: (questionId, text) => ask(questionId, text, text),
-      skip: (questionId) => ask(questionId, t("Let's skip this question.")),
-    };
-  }, [path, steps, busy, offline, conversation?.archived, chat, id, t, follow]);
+      act: (study, text) => {
+        if (!chat.ask(id, text, [], undefined, study)) return false;
+        followStep(study);
+        return true;
+      },
+    }),
+    [cards, busy, offline, conversation?.archived, chat, id, followStep],
+  );
 
   const send = async () => {
     const content = draft.trim();
@@ -491,7 +507,14 @@ export function ChatView({
   }
 
   const row = (message: ChatMessage) =>
-    !conversation ? null : message.role === "user" ? (
+    !conversation ? null : message.study ? (
+      <StudyMove
+        key={message.id}
+        message={message}
+        isOwner={isOwner}
+        onRetry={message === last && message.failure?.retryable ? regenerate : undefined}
+      />
+    ) : message.role === "user" ? (
       <Question
         key={message.id}
         message={message}
@@ -537,15 +560,18 @@ export function ChatView({
               )}
               {lead}
               {shown.map(row)}
+              {!hasLive && !cards.open && !last?.failure && onward}
               {hasLive && (
-                <LiveAnswer
-                  key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
-                  text={finishing ? finishing.content : text}
-                  steps={finishing ? finishing.steps : steps}
-                  sources={finishing ? sources.get(finishing.id) : liveSources}
-                  cardActions={cardActions}
-                  onShown={finishing ? settled : undefined}
-                />
+                <div data-latest>
+                  <LiveAnswer
+                    key={turn?.id ?? (finishing ? settling?.turn : "waiting")}
+                    text={finishing ? finishing.content : text}
+                    steps={finishing ? finishing.steps : steps}
+                    sources={finishing ? sources.get(finishing.id) : liveSources}
+                    cardActions={cardActions}
+                    onShown={finishing ? settled : undefined}
+                  />
+                </div>
               )}
             </div>
           </div>

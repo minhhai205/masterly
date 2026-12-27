@@ -1,6 +1,6 @@
 import type { Attachment } from "./attachments";
 import type { ModelChoice } from "./models";
-import type { EventMetadata, Source, TurnEvent } from "./protocol";
+import type { EventMetadata, Source, StudyAction, TurnEvent } from "./protocol";
 import { withSources, NO_SOURCES, type SourceMap } from "./citations";
 import { applyStep, settle, type ToolStep } from "./steps";
 
@@ -24,8 +24,8 @@ export interface ChatMessage {
   sources?: Source[];
   /** On a question: what it came with. */
   attachments?: Attachment[];
-  /** On a question: the question card it answered or declined. */
-  card?: CardMessage;
+  /** On a question: what the learner did on their learning path by it. */
+  study?: StudyAction;
   /** On a question: the lines of the open note it was asked about. */
   noteSelection?: NoteSelectionShown;
   /** On an answer: the model that wrote it. */
@@ -36,13 +36,6 @@ export interface ChatMessage {
 export interface NoteSelectionShown {
   name: string;
   lines: number;
-}
-
-/** A message sent from a question card. */
-export interface CardMessage {
-  questionId: string;
-  /** Absent when the card was declined. */
-  answer?: string;
 }
 
 /** The answer being written. */
@@ -74,8 +67,6 @@ export interface Conversation {
   knowledgeBases?: string[];
   /** The learning path the conversation belongs to; its tutor answers it. */
   pathId?: string | null;
-  /** On a path: what the conversation is doing (outline, study, review). */
-  learningMode?: string;
   /** The note open beside it, opened again with it. */
   noteId?: string | null;
 }
@@ -169,7 +160,7 @@ export function addQuestion(
   parentId: number | null,
   id: number,
   attachments: Attachment[] = [],
-  card?: CardMessage,
+  study?: StudyAction,
   noteSelection?: NoteSelectionShown,
 ): Conversation {
   return {
@@ -182,7 +173,7 @@ export function addQuestion(
         content,
         parentId,
         attachments,
-        ...(card ? { card } : {}),
+        ...(study ? { study } : {}),
         ...(noteSelection ? { noteSelection } : {}),
       },
     ],
@@ -221,13 +212,8 @@ export function confirmQuestion(
 /** Apply one event of the conversation's turn; events already applied change nothing. */
 export function applyEvent(conversation: Conversation, event: TurnEvent): Conversation {
   if (event.type === "session_meta") {
-    const { title, learning_mode: learningMode } = event.metadata;
-    if (!title && !learningMode) return conversation;
-    return {
-      ...conversation,
-      ...(title ? { title } : {}),
-      ...(learningMode ? { learningMode } : {}),
-    };
+    const { title } = event.metadata;
+    return title ? { ...conversation, title } : conversation;
   }
   const turn = conversation.turn;
   if (!turn || turn.id !== event.turn_id || event.seq <= turn.lastSeq) return conversation;

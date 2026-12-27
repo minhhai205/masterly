@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowDown,
@@ -16,10 +17,18 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ArrangedPart, PathConcept, PathPart } from "@/features/learning/api";
+import {
+  studyRoute,
+  type ArrangedPart,
+  type ConceptProgress,
+  type PathConcept,
+  type PathPart,
+  type StudyProgress,
+} from "@/features/learning/api";
 import Tooltip from "@/shared/ui/Tooltip";
 
 import { ConceptDetail } from "./ConceptDetail";
+import { ConceptStudy } from "./ConceptStudy";
 import {
   arranged,
   conceptNotes,
@@ -31,6 +40,7 @@ import {
   stepPart,
   type ConceptNotes,
 } from "./outline";
+import { doneOf, StatusIcon, useStatusLabel } from "./progress";
 
 function Action({
   label,
@@ -61,14 +71,17 @@ function Action({
 /**
  * The outline: its parts, each with its concepts in learning order. With
  * *onArrange* the learner can move, split, join, rename and leave out; every
- * change is given whole, to be saved at once.
+ * change is given whole, to be saved at once. With *study*, of an approved path,
+ * each concept shows where the learner stands on it.
  */
 export function OutlineView({
   parts,
   onArrange,
   saving = false,
+  study,
 }: {
   parts: PathPart[];
+  study?: { pathId: string; progress: StudyProgress };
   onArrange?: (parts: ArrangedPart[]) => void;
   saving?: boolean;
 }) {
@@ -148,6 +161,7 @@ export function OutlineView({
                     <p className="text-[12.5px] leading-5 text-[var(--muted-foreground)]">{part.objective}</p>
                   )}
                 </div>
+                {study && <PartStudy part={part} {...study} />}
                 {onArrange && (
                   <div className="flex shrink-0 items-center">
                     <Action label={t("Rename part")} onClick={() => setEditing(part.id)} disabled={saving}>
@@ -213,6 +227,12 @@ export function OutlineView({
                     concept={concept}
                     number={number}
                     notes={notes.get(concept.id)}
+                    study={
+                      study && {
+                        pathId: study.pathId,
+                        progress: study.progress.concepts[concept.id],
+                      }
+                    }
                     open={open.has(concept.id)}
                     onToggle={() => toggle(concept.id)}
                     onBringUp={
@@ -330,10 +350,46 @@ function PartFields({
   );
 }
 
+/** How much of a part is done, and the way into it. */
+function PartStudy({
+  part,
+  pathId,
+  progress,
+}: {
+  part: PathPart;
+  pathId: string;
+  progress: StudyProgress;
+}) {
+  const { t } = useTranslation();
+  const status = progress.parts[part.id];
+  const passed = part.concepts.some((concept) =>
+    ["passed", "mastered"].includes(progress.concepts[concept.id]?.status ?? ""),
+  );
+  const over = status === "passed" || status === "known";
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] leading-5">
+      <span className="tabular-nums text-[var(--muted-foreground)]">
+        {status === "later" ? `${t("Left for later")} · ` : ""}
+        {doneOf(progress, part.concepts)}/{part.concepts.length}
+      </span>
+      {(!over || passed) && progress.current_part !== part.id && (
+        <Link
+          href={studyRoute(pathId, { action: over ? "review" : "learn", part: part.id })}
+          prefetch={false}
+          className="font-medium text-[var(--primary)] hover:underline"
+        >
+          {over ? t("Review this part") : t("Learn this part")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function ConceptRow({
   concept,
   number,
   notes,
+  study,
   open,
   onToggle,
   onBringUp,
@@ -342,6 +398,7 @@ function ConceptRow({
   concept: PathConcept;
   number: number;
   notes?: ConceptNotes;
+  study?: { pathId: string; progress?: ConceptProgress };
   open: boolean;
   onToggle: () => void;
   /** Put a concept this one needs right before it. */
@@ -349,6 +406,8 @@ function ConceptRow({
   actions?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const statusLabel = useStatusLabel();
+  const progress = study?.progress;
   return (
     <div className="px-4 py-2.5">
       <div className="flex items-start gap-2">
@@ -373,6 +432,12 @@ function ConceptRow({
             className={`mt-[5px] shrink-0 text-[var(--muted-foreground)] transition-transform ${open ? "rotate-90" : ""}`}
           />
           <span className="min-w-0 flex-1 text-[13.5px] leading-6">{concept.name}</span>
+          {progress && (
+            <span className="mt-0.5 flex h-5 shrink-0 items-center gap-1.5 text-[11.5px] leading-5 text-[var(--muted-foreground)]">
+              {progress.due ? t("Review today") : progress.status !== "new" ? statusLabel(progress.status) : ""}
+              <StatusIcon status={progress.status} />
+            </span>
+          )}
         </button>
         {actions && (
           <div className="flex shrink-0 items-center transition-opacity md:opacity-0 md:group-hover/row:opacity-100 md:focus-within:opacity-100">
@@ -410,6 +475,9 @@ function ConceptRow({
         ))}
         {open && (
           <div className="mt-2 mb-1.5 rounded-lg bg-[var(--muted)]/50 p-3">
+            {study && progress && (
+              <ConceptStudy pathId={study.pathId} conceptId={concept.id} progress={progress} />
+            )}
             <ConceptDetail ideas={concept.ideas} sources={concept.sources} requires={concept.requires} />
           </div>
         )}

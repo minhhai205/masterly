@@ -72,7 +72,9 @@ export function RebuildDialog({
         {path.concepts > 0 && (
           <p className="flex items-start gap-2 text-[12.5px] leading-5 text-[var(--muted-foreground)]">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-            {t("The outline there is now, with your changes, is replaced when the new one is done.")}
+            {path.status === "active"
+              ? t("The outline there is now is replaced when the new one is done, and what you have learned on it, with its answers and reviews, is lost.")
+              : t("The outline there is now, with your changes, is replaced when the new one is done.")}
           </p>
         )}
         {error && (

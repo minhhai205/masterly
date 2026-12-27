@@ -116,6 +116,8 @@ Xem lại và duyệt:
 - **Thêm một khái niệm thì kiến thức nền của nó vào theo,** trừ cái người học đã biết. Nó đứng đúng chỗ theo thứ
   tự gốc, trước khái niệm cần nó.
 - **Duyệt xong không sửa nữa.** Tiến độ học gắn với từng khái niệm; muốn khác thì lập lại.
+- **Điều người học nói đã biết thành phần đầu tiên khi duyệt,** nếu mục tiêu hay một khái niệm của lộ trình cần tới
+  nó. Mỗi khái niệm được hỏi một câu thay vì tin ngay; cái không cần tới thì bỏ.
 - **Lập lại được với mục tiêu khác.** Nhanh hơn lần đầu vì khái niệm của tài liệu đã có. Tài liệu tìm trên web
   mà mục tiêu đổi thì tìm lại.
 
@@ -123,12 +125,12 @@ Xem lại và duyệt:
 
 | Màn | Nội dung |
 |---|---|
-| Danh sách lộ trình | Thẻ từng lộ trình: biểu tượng, tên, mục tiêu, trạng thái (bước đang lập, lập chưa xong, chờ xem lại, đã duyệt), số phần, số khái niệm |
+| Danh sách lộ trình | Thẻ từng lộ trình: biểu tượng, tên, mục tiêu, trạng thái (bước đang lập, lập chưa xong, chờ xem lại, đã duyệt), số phần, số khái niệm; đang học thì số khái niệm đã xong và cần ôn |
 | Tạo lộ trình | Hai bước. Mục tiêu: mục tiêu, điều đã biết, biểu tượng. Tài liệu: tải tệp lên, hoặc chọn kho hay từng tài liệu trong kho; bỏ qua được. Tệp bị từ chối thì nêu lý do rồi mới đi tiếp |
 | Đang lập | Các bước, bước đang chạy kèm tiến độ, danh sách tài liệu, nút Dừng |
 | Lập chưa xong | Lý do, nút Thử lại, Bỏ qua và làm tiếp (khi có phần lỗi), Đổi mục tiêu; bản trước đó vẫn hiện bên dưới |
 | Xem lại | Các phần và khái niệm, kéo thả hoặc dùng nút; mỗi khái niệm mở ra ý cần nắm kèm câu trích, khái niệm cần học trước kèm lý do, chỗ trong tài liệu (bấm mở đúng trang). Bên phải: khái niệm không đưa vào lộ trình, tài liệu. Nút Duyệt |
-| Đã duyệt | Như trên, chỉ xem; nút Lập lại |
+| Đã duyệt | Tiến độ và các nút học, ôn (F09–F11); nút Lập lại |
 
 ## 6. Giới hạn
 
@@ -136,5 +138,4 @@ Xem lại và duyệt:
 - Trên 150 khái niệm thì hỏi quan hệ theo từng nhóm, chỉ gửi tên của cả danh sách.
 - Tìm web: tối đa 12 chủ đề, mỗi chủ đề giữ nhiều nhất 2 trang, mỗi trang đọc 30.000 ký tự.
 - Chưa thêm tài liệu được vào lộ trình đã duyệt.
-- Khái niệm người học nói đã biết chưa được hỏi kiểm.
 - Lộ trình chỉ nằm ở không gian học mặc định.

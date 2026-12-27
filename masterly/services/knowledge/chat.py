@@ -176,27 +176,6 @@ async def resolve_bases(
     return [base for base in bases if base.id in keep][:MAX_BASES]
 
 
-def path_bases(sources: list[Any]) -> tuple[list[str], dict[str, list[str]]]:
-    """The knowledge bases among a learning path's sources (ids, in order), and
-    for those chosen only in part, the documents chosen."""
-    ids: list[str] = []
-    whole: set[str] = set()
-    only: dict[str, list[str]] = {}
-    for source in sorted(sources, key=lambda item: item.position):
-        if str(getattr(source.kind, "value", source.kind)) != "knowledge_base":
-            continue
-        if not source.source_id or not source.available:
-            continue
-        if source.source_id not in ids:
-            ids.append(source.source_id)
-        document = str((source.metadata or {}).get("document_id") or "")
-        if document:
-            only.setdefault(source.source_id, []).append(document)
-        else:
-            whole.add(source.source_id)
-    return ids, {base: documents for base, documents in only.items() if base not in whole}
-
-
 async def load_knowledge(
     store: KnowledgeStore,
     bases: list[BaseRecord],
@@ -231,7 +210,6 @@ __all__ = [
     "document_path",
     "list_files",
     "load_knowledge",
-    "path_bases",
     "report",
     "resolve_bases",
 ]

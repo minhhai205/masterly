@@ -65,13 +65,17 @@ const TASK_TEXT: Record<string, { label: string; detail: string }> = {
     label: "Building learning paths",
     detail: "Relates the concepts, picks those the goal needs and groups them into parts.",
   },
+  question_writing: {
+    label: "Writing questions",
+    detail: "Writes each question of a learning path from the documents.",
+  },
+  answer_grading: {
+    label: "Grading answers",
+    detail: "Grades answers in your own words idea by idea, and looks again at a question you got wrong.",
+  },
   mastery_goal_name: {
     label: "Mastery goal names",
     detail: "Turns what you asked to learn into a short name.",
-  },
-  mastery_ask_hint: {
-    label: "Study composer hint",
-    detail: "Offers a question to ask about the current waypoint.",
   },
 };
 

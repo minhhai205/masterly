@@ -216,7 +216,6 @@ async def delete_session(session_id: str):
     """Delete a conversation for good, with the attachments only it used.
     Refused while it is being answered."""
     from masterly.services.attachments.cleanup import discard_unused
-    from masterly.services.learning_paths import get_path_store
 
     try:
         attached = await get_session_store().delete_conversation(session_id)
@@ -224,7 +223,7 @@ async def delete_session(session_id: str):
         raise HTTPException(status_code=409, detail="The answer is still being written") from exc
     if attached is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    await discard_unused(attached, keep=await get_path_store().source_attachments())
+    await discard_unused(attached)
     return {"deleted": True}
 
 

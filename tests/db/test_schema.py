@@ -31,7 +31,7 @@ TABLES = {
     "path_concepts",
     "path_concept_sources",
     "path_concept_prerequisites",
-    "assessments",
+    "questions",
     "document_libraries",
     "documents",
     "document_sections",

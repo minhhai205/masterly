@@ -36,6 +36,7 @@ const REFUSALS: Record<string, string> = {
   empty: "The outline has no concept yet.",
   embedding_not_set: "No embedding model is set for your group.",
   document_not_found: "A chosen document no longer exists.",
+  answering: "A conversation of this path is still being answered. Wait until it is done.",
 };
 
 export function usePathText() {

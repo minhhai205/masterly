@@ -13,7 +13,7 @@ import {
 } from "@/components/learning/LearningShell";
 import { PathCard } from "@/components/learning/PathCard";
 import "@/components/learning/mastery-theme.css";
-import { listPaths, PATHS_CHANGED, type LearningPath } from "@/features/learning/api";
+import { listPaths, PATHS_CHANGED, type ListedPath } from "@/features/learning/api";
 
 /** How often the page asks again while a path is being built. */
 const POLL_MS = 3000;
@@ -21,7 +21,7 @@ const POLL_MS = 3000;
 /** Every learning path of the account, and the way to start a new one. */
 export default function PathsPage() {
   const { t } = useTranslation();
-  const [paths, setPaths] = useState<LearningPath[] | null>(null);
+  const [paths, setPaths] = useState<ListedPath[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
 

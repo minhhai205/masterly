@@ -45,10 +45,9 @@ erDiagram
     path_parts ||--o{ path_concepts : "dạy"
     path_concepts }o--o{ document_concepts : "lấy từ"
     path_concepts }o--o{ path_concepts : "cần biết trước"
-    learning_paths ||--o{ assessments : "có"
+    path_concepts ||--o{ questions : "được kiểm bằng"
     learning_paths |o--o{ sessions : "học qua"
     workspaces ||--o{ sessions : "chứa"
-    sessions |o--o{ assessments : "chấm trong"
     sessions ||--o{ messages : "gồm"
     sessions ||--o{ turns : "gồm"
     turns |o--o| messages : "tạo câu trả lời"
@@ -64,7 +63,7 @@ erDiagram
 - Theo tài khoản: `workspaces`, `memories`.
 - Theo không gian học: trò chuyện (`sessions`, `messages`, `turns`, `turn_events`),
   lộ trình (`learning_paths`, `path_documents`, `path_parts`, `path_concepts`,
-  `path_concept_sources`, `path_concept_prerequisites`, `assessments`), tài liệu (`document_libraries`,
+  `path_concept_sources`, `path_concept_prerequisites`, `questions`), tài liệu (`document_libraries`,
   `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks`), ghi chép (`notes`).
 
 ## 3. Các bảng
@@ -162,7 +161,7 @@ và chú thích nguồn (cuộc trò chuyện, ghi chép hay tài liệu đã si
 | path_id | uuid, FK `learning_paths`, có thể trống | Lộ trình đang học trong cuộc trò chuyện này |
 | title | text | |
 | summary | jsonb | Tóm tắt phần đầu khi cuộc trò chuyện dài |
-| preferences | jsonb | Chế độ, công cụ, kho tài liệu đang chọn |
+| preferences | jsonb | Mô hình, kho tài liệu đang chọn; với lộ trình: đang học hay ôn tới đâu |
 | archived_at | timestamptz | |
 | created_at, updated_at | timestamptz | |
 
@@ -221,12 +220,11 @@ ghi khi đã lập xong cả lộ trình.
 | name, emoji | text | Tên và biểu tượng hiển thị |
 | goal | text | Mục tiêu học |
 | prior_knowledge | text | Điều người học cho biết đã biết |
-| review_reminders | bool | Có nhắc ôn không; chưa dùng |
+| review_reminders | bool | Có nhắc ôn không |
 | status | text | `draft` chưa duyệt, `active` đã duyệt |
 | stage, progress | text, int | Bước đang chạy khi lập lộ trình và tiến độ 0–100; `stage` trống khi không chạy |
 | error | text | Vì sao lần lập gần nhất dừng (mã, trang tự dịch) |
 | candidates | jsonb | Khái niệm tìm thấy mà không đưa vào lộ trình, kèm quan hệ và thứ tự gốc, để người học thêm lại; duyệt xong thì bỏ |
-| state | jsonb | Trạng thái theo cách học cũ; lộ trình mới để trống |
 | revision | int | Tăng mỗi lần ghi; thay đổi gửi kèm revision lúc đọc thì bị từ chối khi không còn khớp, tránh ghi đè lên bản mới hơn |
 | created_at, updated_at | timestamptz | |
 
@@ -240,7 +238,7 @@ ghi khi đã lập xong cả lộ trình.
 | path_id | uuid, FK `learning_paths` | |
 | position | int | Thứ tự trong lộ trình |
 | name, objective | text | Tên và điều làm được sau khi học |
-| status | text | `new`, `learning`, `passed`, `later`, `known`; lúc lập là `new` |
+| status | text | `new` chưa học, `learning` đang học, `passed` đã qua câu cuối phần, `later` để sau, `known` người học đã biết, đã hỏi kiểm |
 | created_at, updated_at | timestamptz | |
 
 `path_concepts`
@@ -251,7 +249,7 @@ ghi khi đã lập xong cả lộ trình.
 | part_id | uuid, FK `path_parts` | |
 | position | int | Thứ tự trong phần |
 | name | text | |
-| status | text | `new`, `learning`, `passed`, `mastered`, `relearn`, `later`; lúc lập là `new` |
+| status | text | `new` chưa học, `learning` đang học, `passed` tạm đạt, `mastered` nắm vững, `relearn` quên khi ôn, `later` để sau, `claimed` người học nói đã biết và chờ hỏi, `known` đã hỏi và đúng |
 | ideas | jsonb | Các ý cần nắm, tối đa 4: nội dung, câu trích, trang, khái niệm của tài liệu mà ý lấy từ |
 | mastery | real | Xác suất đã nắm, ban đầu 0,10 |
 | stability, difficulty | real, có thể trống | Độ bền (ngày) và độ khó của trí nhớ, để hẹn ôn |
@@ -269,20 +267,29 @@ từ đó (`concept_id`, `document_concept_id`). Xóa tài liệu thì mất cá
 | reason | text | Vì sao cần |
 | moved_up | bool | Vì quan hệ này mà khái niệm cần biết trước được thêm vào, hoặc đứng sớm hơn so với tài liệu |
 
-`assessments`: mỗi câu trả lời đã chấm là một dòng; là căn cứ để xét nắm vững và
-xếp lịch ôn. Câu sai chưa làm đúng lại là lỗi đang mở; không có bảng lỗi riêng. Điểm bị
-bỏ khỏi dàn ý thì các dòng của nó bị xóa.
+`questions`: mỗi câu hỏi là một dòng, kèm câu trả lời và kết quả. Mức nắm, số lần đã giúp và các ý đã
+trả lời đúng đều tính lại được từ đây.
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
 | id | uuid, PK | |
-| path_id | uuid, FK `learning_paths` | |
-| knowledge_point_id | text | Điểm kiến thức (mã trong `state`) |
-| session_id | uuid, FK `sessions`, có thể trống | |
-| kind | text | `quiz`, `qualitative`, `review` |
-| result | text | `correct`, `incorrect`, `partial` |
-| question | jsonb | Mã câu, đề, loại, các lựa chọn, đáp án, giải thích, độ khó, câu trả lời được chấm; với phần tự giải thích là nhận xét của AI |
-| detail | jsonb | Lượt, chất lượng câu trả lời (dùng cho lịch ôn), số câu đã làm ở điểm đó, loại lỗi, đã hủy và lý do, đã sửa đáp án |
+| concept_id | uuid, FK `path_concepts` | Khái niệm mà câu hỏi kiểm |
+| purpose | text | `practice` luyện, `final` cuối phần, `review` ôn, `probe` hỏi thử khái niệm nền hoặc phần đã biết |
+| type | text | `choice` trắc nghiệm, `short` đáp án ngắn, `open` tự luận |
+| prompt | text | Đề |
+| options | jsonb, có thể trống | Các lựa chọn, với câu trắc nghiệm; mỗi lựa chọn sai kèm hiểu sai mà nó thể hiện |
+| explanation | text | Lời giải dựa trên đoạn nguồn, hiện cho người học sau khi chấm |
+| answer | text | Đáp án |
+| ideas | jsonb | Số thứ tự các ý được hỏi, trong `ideas` của khái niệm; trắc nghiệm và đáp án ngắn hỏi một ý |
+| quote | text | Câu trích từ tài liệu làm căn cứ |
+| page | int, có thể trống | Trang của câu trích |
+| status | text | `waiting` đang chờ trả lời hoặc chấm, `done` đã chấm, `skipped` bỏ qua, `void` hủy vì câu có lỗi |
+| response | text, có thể trống | Câu trả lời của người học; trống khi người học nói không biết |
+| assisted | bool | Người học đã được gợi ý trước khi trả lời |
+| result | text, có thể trống | `correct` đúng, `partial` thiếu ý, `incorrect` sai; trống khi chưa chấm |
+| detail | jsonb | Từng ý có, thiếu, sai hay chưa chắc, kèm chỗ người học đã viết; hiểu sai rút ra; kết quả cũ nếu đã chấm lại; lý do nếu câu bị hủy |
+| review_no | int, có thể trống | Câu thuộc lần ôn thứ mấy của khái niệm; trống với câu không phải câu ôn |
+| answered_at | timestamptz, có thể trống | Lúc trả lời; trống khi chưa trả lời |
 | created_at | timestamptz | |
 
 ### 3.5. Tài liệu
@@ -467,6 +474,7 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | 0006 | F14 | `notes`: thêm `folder`, `revision`; `workspaces`: thêm `note_folders` |
 | 0007 | Phần lõi | `knowledge_bases` đổi tên thành `document_libraries`; thêm `document_sections`, `document_concepts`; `chunks` thuộc về mục, ghi trang và ảnh bằng cột riêng; `documents`: thêm `source_url`. Đoạn cũ bị xóa, tài liệu được xử lý lại từ tệp gốc |
 | 0008 | Phần lõi | Thêm `path_documents`, `path_parts`, `path_concepts`, `path_concept_sources`, `path_concept_prerequisites`; `learning_paths`: thêm tên, biểu tượng, điều đã biết, bước lập, tiến độ, lỗi, khái niệm chưa chọn, trạng thái `draft`. Lộ trình cũ và cuộc trò chuyện của chúng bị xóa |
+| 0009 | Phần lõi | Thêm `questions`, bỏ `assessments` và `learning_paths.state`; khái niệm thêm trạng thái `claimed`, `known` |
 
 | Chức năng | Ghi | Đọc thêm |
 |---|---|---|
@@ -478,9 +486,9 @@ chức năng nào cần đổi bảng thì thêm migration mới và sửa bản
 | F06 Điều chỉnh bộ nhớ người học | `memories` | `messages` |
 | F07 Tải lên và sắp xếp tài liệu học | `document_libraries`, `documents`, `document_sections`, `document_concepts`, `document_images`, `chunks` | `groups` |
 | F08 Lập lộ trình | `learning_paths`, `path_*`, `document_libraries`, `documents` (trang tìm trên web), `document_concepts` | `document_sections` |
-| F09 Học một điểm kiến thức | `learning_paths`, `assessments` | `chunks` |
-| F10 Ôn tập theo lịch | `learning_paths`, `assessments` | |
-| F11 Theo dõi tiến độ lộ trình | `learning_paths`, `assessments` (học lại từ đầu) | |
+| F09 Học và kiểm tra một khái niệm | `questions`, `path_concepts`, `path_parts`, `sessions` | `path_concept_sources`, `document_sections`, `chunks` |
+| F10 Ôn tập theo lịch | `questions`, `path_concepts` | `path_concept_prerequisites` |
+| F11 Theo dõi tiến độ lộ trình | `learning_paths` (nhắc ôn), `questions` và `path_*` (học lại từ đầu) | |
 | F14 Ghi chép trong lúc học | `notes`, `workspaces` (thư mục ghi chép) | |
 
 ## 7. Chạy cơ sở dữ liệu khi phát triển

@@ -1,4 +1,5 @@
 import type { DocumentStage, DocumentStatus } from "@/features/knowledge/api";
+import type { StudyAction, StudyGrade, StudyQuestion } from "@/features/chat/protocol";
 import { apiFetch, apiUrl } from "@/lib/api";
 
 /** What building a path is doing, in this order; "" when it is not being built. */
@@ -34,6 +35,56 @@ export interface LearningPath {
   session_count: number;
   created_at: number;
   updated_at: number;
+}
+
+/** A path in the list, with how far the learner is; null until the outline is approved. */
+export interface ListedPath extends LearningPath {
+  study: { total: number; passed: number; known: number; due: number } | null;
+}
+
+export type ConceptStatus =
+  | "new"
+  | "learning"
+  | "passed"
+  | "mastered"
+  | "relearn"
+  | "later"
+  /** The learner says they know it: to be asked about. */
+  | "claimed"
+  | "known";
+export type PartStatus = "new" | "learning" | "passed" | "later" | "known";
+
+/** Where the learner stands on a concept. */
+export interface ConceptProgress {
+  status: ConceptStatus;
+  /** The chance that they know it, 0–1. */
+  mastery: number;
+  /** The chance that they still remember it, 0–1; null until it is passed. */
+  recall: number | null;
+  next_review_at: number | null;
+  due: boolean;
+  /** Questions answered on it. */
+  questions: number;
+}
+
+export interface StudyProgress {
+  concepts: Record<string, ConceptProgress>;
+  parts: Record<string, PartStatus>;
+  current_part: string | null;
+  /** Concepts to review today. */
+  due: number;
+  next_review_at: number | null;
+  reminders: boolean;
+  finished: boolean;
+}
+
+/** A question answered on a concept, as its card showed it. */
+export interface AnsweredQuestion extends StudyGrade {
+  purpose: StudyQuestion["purpose"];
+  type: StudyQuestion["type"];
+  prompt: string;
+  options: string[];
+  answered_at: number | null;
 }
 
 export interface PathDocument {
@@ -109,6 +160,8 @@ export interface Candidate {
 export interface PathDetail extends LearningPath {
   documents: PathDocument[];
   outline: { parts: PathPart[]; candidates: Candidate[] };
+  /** Null until the outline is approved. */
+  study: StudyProgress | null;
 }
 
 /** A conversation of a path, as the sidebar lists it. */
@@ -151,8 +204,8 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<T> 
   );
 }
 
-export async function listPaths(): Promise<LearningPath[]> {
-  return (await json<{ paths: LearningPath[] }>(await apiFetch(apiUrl(BASE)))).paths;
+export async function listPaths(): Promise<ListedPath[]> {
+  return (await json<{ paths: ListedPath[] }>(await apiFetch(apiUrl(BASE)))).paths;
 }
 
 export async function getPath(id: string): Promise<PathDetail> {
@@ -233,6 +286,23 @@ export async function deletePath(id: string): Promise<void> {
   await send(pathUrl(id), "DELETE");
 }
 
+export function setReminders(id: string, on: boolean): Promise<StudyProgress> {
+  return send(pathUrl(id, "/reminders"), "PUT", { on });
+}
+
+/** Forget every answer and review; the outline and the conversations stay. */
+export function startOver(id: string): Promise<PathDetail> {
+  return send(pathUrl(id, "/start-over"), "POST");
+}
+
+export async function answeredQuestions(
+  id: string,
+  conceptId: string,
+): Promise<AnsweredQuestion[]> {
+  const url = pathUrl(id, `/concepts/${encodeURIComponent(conceptId)}/questions`);
+  return (await json<{ questions: AnsweredQuestion[] }>(await apiFetch(url))).questions;
+}
+
 interface StoredSession {
   id: string;
   title: string;
@@ -265,3 +335,35 @@ export function announcePathsChanged(): void {
 export const pathRoute = (id: string) => `/paths/${id}`;
 export const sessionRoute = (pathId: string, sessionId: string) =>
   `/paths/${pathId}/sessions/${sessionId}`;
+
+/** What a button asks a conversation of the path to open with. */
+export interface StudyRequest {
+  action: "continue" | "learn" | "review";
+  concept?: string;
+  part?: string;
+  scope?: StudyAction["scope"];
+}
+
+/** A conversation of the path, a new one by default, opened to do *request*. */
+export function studyRoute(pathId: string, request: StudyRequest, sessionId = "new"): string {
+  const query = new URLSearchParams({ do: request.action });
+  if (request.concept) query.set("concept", request.concept);
+  if (request.part) query.set("part", request.part);
+  if (request.scope) query.set("scope", request.scope);
+  return `${sessionRoute(pathId, sessionId)}?${query}`;
+}
+
+/** The request in the address of a conversation; undefined when there is none. */
+export function readRequest(
+  query: Record<string, string | string[] | undefined>,
+): StudyRequest | undefined {
+  const text = (name: string) => (typeof query[name] === "string" ? query[name] : undefined);
+  const action = text("do");
+  if (action !== "continue" && action !== "learn" && action !== "review") return undefined;
+  return {
+    action,
+    concept: text("concept"),
+    part: text("part"),
+    scope: text("scope") === "all" ? "all" : undefined,
+  };
+}

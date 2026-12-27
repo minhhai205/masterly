@@ -246,7 +246,6 @@ class LearningPath(Base):
     # {"concepts": [...], "relations": [...], "order": [concept ids]}.
     candidates: Mapped[dict] = _empty_object()
     status: Mapped[str] = mapped_column(Text, server_default="active")
-    state: Mapped[dict] = _empty_object()
     revision: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
@@ -292,7 +291,9 @@ class PathConcept(Base):
     __tablename__ = "path_concepts"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('new', 'learning', 'passed', 'mastered', 'relearn', 'later')", name="status"
+            "status IN ('new', 'learning', 'passed', 'mastered', 'relearn', 'later', "
+            "'claimed', 'known')",
+            name="status",
         ),
         CheckConstraint("mastery BETWEEN 0 AND 1", name="mastery"),
         CheckConstraint("stability > 0", name="stability"),
@@ -354,26 +355,43 @@ class PathConceptPrerequisite(Base):
     moved_up: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
-class Assessment(Base):
-    """One graded answer; the evidence mastery and the review schedule are computed from."""
+class Question(Base):
+    """A question about one concept, with the learner's first answer to it and how it went."""
 
-    __tablename__ = "assessments"
+    __tablename__ = "questions"
     __table_args__ = (
-        CheckConstraint("kind IN ('quiz', 'qualitative', 'review')", name="kind"),
-        CheckConstraint("result IN ('correct', 'incorrect', 'partial')", name="result"),
-        Index("ix_assessments_path_point", "path_id", "knowledge_point_id", "created_at"),
+        CheckConstraint("purpose IN ('practice', 'final', 'review', 'probe')", name="purpose"),
+        CheckConstraint("type IN ('choice', 'short', 'open')", name="type"),
+        CheckConstraint("status IN ('waiting', 'done', 'skipped', 'void')", name="status"),
+        CheckConstraint("result IN ('correct', 'partial', 'incorrect')", name="result"),
+        Index("ix_questions_concept", "concept_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = _id()
-    path_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("learning_paths.id", ondelete="CASCADE")
+    concept_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("path_concepts.id", ondelete="CASCADE")
     )
-    knowledge_point_id: Mapped[str] = mapped_column(Text)
-    session_id: Mapped[uuid.UUID | None] = _fk("sessions.id", ondelete="SET NULL", nullable=True)
-    kind: Mapped[str] = mapped_column(Text)
-    result: Mapped[str] = mapped_column(Text)
-    question: Mapped[dict] = _empty_object()
+    purpose: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+    prompt: Mapped[str] = mapped_column(Text)
+    # On a choice: [{"text", "misconception"}], in the order shown.
+    options: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    explanation: Mapped[str] = mapped_column(Text, server_default="")
+    answer: Mapped[str] = mapped_column(Text, server_default="")
+    # The ideas asked about, numbered from 1 in the concept's own list.
+    ideas: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    quote: Mapped[str] = mapped_column(Text, server_default="")
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(Text, server_default="waiting")
+    # Null when the learner said they did not know.
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assisted: Mapped[bool] = mapped_column(server_default=text("false"))
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # {"ideas": [{"idea", "verdict", "said", "misconception"}], "misconceptions": [...],
+    #  "before": the concept as it was, "previous": an earlier grading, "why": of a void one}.
     detail: Mapped[dict] = _empty_object()
+    review_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = _created()
 
 

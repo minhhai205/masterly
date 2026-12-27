@@ -76,6 +76,10 @@ export function FailureNotice({
   const known: Record<string, string> = {
     server_shutdown: t("The server restarted while answering."),
     empty_answer: t("The model returned an empty answer."),
+    answer_not_graded: t("Your answer is kept, but the model did not grade it."),
+    question_not_written: t("The model did not write a usable question."),
+    path_not_approved: t("Approve the outline before studying this path."),
+    path_not_found: t("This learning path no longer exists."),
     model_not_configured: isOwner
       ? t("No language model is configured for your group yet.")
       : t("No language model is configured yet. Please ask your group owner."),
@@ -201,6 +205,37 @@ export function Question({
   );
 }
 
+/** Shown elsewhere: an answer on its question's card, going on by the next step. */
+const SILENT = new Set(["answer", "unknown", "continue"]);
+
+/** What the learner did on their path by a button. */
+export function StudyMove({
+  message,
+  isOwner,
+  onRetry,
+}: {
+  message: ChatMessage;
+  isOwner: boolean;
+  onRetry?: () => void;
+}) {
+  const silent = SILENT.has(message.study?.action ?? "");
+  if (silent && !message.failure) return null;
+  return (
+    <div className="flex flex-col items-center">
+      {!silent && (
+        <p className="max-w-[75%] break-words rounded-full border border-[var(--border)] px-3 py-1 text-center text-[13px] text-[var(--muted-foreground)]">
+          {message.content}
+        </p>
+      )}
+      {message.failure && (
+        <div className="w-full">
+          <FailureNotice failure={message.failure} isOwner={isOwner} onRetry={onRetry} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface AnswerProps extends BranchProps {
   isOwner: boolean;
   sources?: SourceMap;
@@ -227,7 +262,7 @@ export function Answer({
         <FailureNotice failure={message.failure} isOwner={isOwner} onRetry={onRegenerate} />
       )}
       <div className="-ml-1.5 mt-1.5 flex items-center">
-        <CopyButton text={message.content} />
+        {message.content.trim() && <CopyButton text={message.content} />}
         {onRegenerate && (
           <button
             type="button"

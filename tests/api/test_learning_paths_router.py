@@ -126,7 +126,19 @@ def test_from_files_to_an_agreed_path(app, needs_db, world):
         assert [c["name"] for c in added["outline"]["parts"][0]["concepts"]] == ["Ngăn xếp", "Hàng đợi"]
 
         done = client.post(f"{URL}/{path['id']}/approve", json={"revision": added["revision"]}).json()
-        assert done["status"] == "active"
+        assert done["status"] == "active" and added["study"] is None
+        assert done["study"]["concepts"][stack]["status"] == "new" and done["study"]["due"] == 0
+        assert done["study"]["current_part"] == done["outline"]["parts"][0]["id"]
+        off = client.put(f"{URL}/{path['id']}/reminders", json={"on": False}).json()
+        assert off["reminders"] is False
+        assert client.get(f"{URL}/{path['id']}/progress").json() == off
+        asked = client.get(f"{URL}/{path['id']}/concepts/{stack}/questions")
+        assert asked.json() == {"questions": []}
+        assert client.get(f"{URL}/{path['id']}/concepts/{path['id']}/questions").status_code == 404
+        assert client.get(URL).json()["paths"][0]["study"] == {
+            "total": 2, "passed": 0, "known": 0, "due": 0,
+        }  # fmt: skip
+        assert client.post(f"{URL}/{path['id']}/start-over").json()["status"] == "active"
         assert client.put(
             f"{URL}/{path['id']}/outline", json={**body, "revision": done["revision"]}
         ).json()["detail"] == "approved"
@@ -136,6 +148,7 @@ def test_from_files_to_an_agreed_path(app, needs_db, world):
         assert client.get(URL).json()["paths"][0]["concepts"] == 2
         assert client.delete(f"{URL}/{path['id']}").json() == {"deleted": True}
         assert client.get(f"{URL}/{path['id']}").status_code == 404
+        assert client.get(f"{URL}/{path['id']}/progress").status_code == 404
         # The documents stay.
         assert len(client.get(f"/api/v1/knowledge-bases/{first['library_id']}").json()["documents"]) == 2
 
