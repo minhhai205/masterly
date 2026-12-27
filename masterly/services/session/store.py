@@ -124,8 +124,8 @@ _CARD_SQL = " OR ".join(
         "{metadata,ask_user}",
         "{metadata,ask_user_resolved}",
         "{metadata,tool_metadata,ask_user}",
-        "{metadata,mastery_question}",
-        "{metadata,tool_metadata,mastery_question}",
+        "{metadata,tool_metadata,study_question}",
+        "{metadata,tool_metadata,study_grade}",
     )
 )
 _ASK_USER_SQL = " OR ".join(

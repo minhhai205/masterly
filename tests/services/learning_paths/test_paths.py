@@ -48,7 +48,7 @@ async def a_document(owner, name="ctdl.txt"):
     return library, document, {concept.name: concept.id for concept in concepts}
 
 
-async def a_draft(owner, chosen=("mảng", "danh sách", "ngăn xếp")):
+async def a_draft(owner, chosen=("mảng", "danh sách", "ngăn xếp"), known=()):
     """A path with *chosen* in one part, the others left out: a stack needs a list,
     a tree needs recursion, recursion needs a stack."""
     _, document, sources = await a_document(owner)
@@ -59,7 +59,13 @@ async def a_draft(owner, chosen=("mảng", "danh sách", "ngăn xếp")):
     outline = Outline(
         parts=[OutlinePart("Cơ bản", "Dùng được danh sách", [ids[n] for n in chosen])],
         concepts=[
-            OutlineConcept(ids[n], n, [{"text": n, "quote": n, "page": 1, "source": sources[n]}], [sources[n]])
+            OutlineConcept(
+                ids[n],
+                n,
+                [{"text": n, "quote": n, "page": 1, "source": sources[n]}],
+                [sources[n]],
+                known=n in known,
+            )
             for n in NAMES
         ],
         relations=[
@@ -166,6 +172,20 @@ def test_an_agreed_path_no_longer_changes(owner):
         await store.fail(path_id, "stopped")
         path = await store.get(path_id)
         assert (path.goal, path.stage, path.error, path.concepts) == ("Mục tiêu mới", "", "stopped", 3)
+
+    run(work)
+
+
+def test_what_the_learner_says_they_know_comes_first_as_far_as_it_is_needed(owner):
+    async def work():
+        # A tree needs recursion, recursion needs a stack; the array is needed by nothing.
+        store, path_id, ids = await a_draft(owner, ("cây",), ("mảng", "ngăn xếp", "đệ quy"))
+        assert await store.approve(path_id, (await store.get(path_id)).revision)
+        outline = await store.outline(path_id)
+        assert names_of(outline) == [["ngăn xếp", "đệ quy"], ["cây"]]
+        assert outline["parts"][0]["name"] == "Điều bạn đã biết"
+        assert [c["status"] for c in outline["parts"][0]["concepts"]] == ["claimed", "claimed"]
+        assert [r["name"] for r in outline["parts"][1]["concepts"][0]["requires"]] == ["đệ quy"]
 
     run(work)
 

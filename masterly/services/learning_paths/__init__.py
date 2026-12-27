@@ -1,17 +1,1 @@
-"""Learning paths kept on PostgreSQL, one store per account."""
-
-from .store import (
-    LearningPathStore,
-    PathAnswering,
-    PathNotFound,
-    PathRecord,
-    get_path_store,
-)
-
-__all__ = [
-    "LearningPathStore",
-    "PathAnswering",
-    "PathNotFound",
-    "PathRecord",
-    "get_path_store",
-]
+"""Learning paths: built from the learner's documents, reviewed, then studied."""
