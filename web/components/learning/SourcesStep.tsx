@@ -72,7 +72,7 @@ export function SourcesStep(props: SourcesStepProps) {
     },
     {
       key: "knowledge",
-      label: t("Knowledge bases"),
+      label: t("Document libraries"),
       icon: Library,
       count: props.knowledge.size,
     },
@@ -283,7 +283,7 @@ function KnowledgePanel({
       </p>
     );
   if (bases.length === 0)
-    return <p className="text-sm text-[var(--muted-foreground)]">{t("No knowledge bases available")}</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">{t("No document libraries available")}</p>;
   return (
     <div className="space-y-3">
       <ul className="max-h-[300px] space-y-1.5 overflow-y-auto overscroll-contain pr-1">
@@ -398,7 +398,7 @@ function KnowledgePanel({
                                 {(whole || failed || document.status === "processing") && (
                                   <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
                                     {whole
-                                      ? t("Covered by the whole knowledge base")
+                                      ? t("Covered by the whole document library")
                                       : failed
                                         ? t("Could not be processed")
                                         : t("Processing")}
@@ -418,7 +418,7 @@ function KnowledgePanel({
         })}
       </ul>
       <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-        {t("The tutor searches a knowledge base rather than reading it whole.")}{" "}
+        {t("The tutor searches a document library rather than reading it whole.")}{" "}
         <Link
           href={documentsRoute}
           className="underline underline-offset-4 hover:text-[var(--foreground)]"

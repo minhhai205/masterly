@@ -40,12 +40,13 @@ const REFUSALS: Record<string, string> = {
   folder_taken: "A folder with this name is already there.",
   into_itself: "A folder cannot go inside itself.",
   name_taken: "That name is already used here.",
-  needs_reprocess: "Process the knowledge base again with the new embedding model first.",
+  needs_reprocess: "Process the document library again with the new embedding model first.",
   no_folder: "That folder no longer exists.",
   not_found: "It no longer exists. Reload the page.",
+  not_ready: "The document is still being processed.",
   too_large: "Larger than {{mb}} MB.",
   too_many_files: "At most {{count}} files at a time.",
-  too_many_folders: "This knowledge base has too many folders.",
+  too_many_folders: "This document library has too many folders.",
   unsupported: "This file type is not supported.",
 };
 
@@ -54,6 +55,7 @@ const STAGES: Record<string, string> = {
   images: "Reading images",
   chunking: "Splitting into passages",
   embedding: "Indexing",
+  concepts: "Finding concepts",
 };
 
 export function useKnowledgeText() {
@@ -78,7 +80,7 @@ export function useKnowledgeText() {
 export function DocumentBadge({ document }: { document: KnowledgeDocument }) {
   const { t } = useTranslation();
   const text = useKnowledgeText();
-  if (document.status === "processing") {
+  if (document.status === "processing" || document.stage === "concepts") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />

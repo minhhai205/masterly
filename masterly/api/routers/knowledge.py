@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from masterly.multi_user.context import get_current_user
 from masterly.services.attachments.store import max_upload_bytes
+from masterly.services.knowledge.concepts import get_concept_reader
 from masterly.services.knowledge.processing import (
     current_embedding,
     get_document_queue,
@@ -34,6 +35,7 @@ _STATUS = {
     "folder_taken": 409,
     "needs_reprocess": 409,
     "not_failed": 409,
+    "embedding_not_set": 409,
 }
 # Opened in the page rather than downloaded; served so that nothing in them runs.
 _PREVIEW = {
@@ -95,6 +97,12 @@ def _base_out(base: BaseRecord, current: str | None) -> dict:
     }
 
 
+def _stop(document_id: str) -> None:
+    """Nothing works on a document that is going away."""
+    get_document_queue().cancel(document_id)
+    get_concept_reader().cancel(document_id)
+
+
 async def _own_base(store: KnowledgeStore, base_id: str) -> BaseRecord:
     base = await store.get_base(base_id)
     if base is None:
@@ -104,14 +112,14 @@ async def _own_base(store: KnowledgeStore, base_id: str) -> BaseRecord:
 
 async def _own_document(store: KnowledgeStore, base_id: str, document_id: str) -> DocumentRecord:
     document = await store.get_document(document_id)
-    if document is None or document.knowledge_base_id != base_id:
+    if document is None or document.library_id != base_id:
         raise HTTPException(status_code=404, detail="Document not found")
     return document
 
 
 @router.get("")
 async def list_bases(workspace_id: str | None = None):
-    """The workspace's knowledge bases; the default is made the first time."""
+    """The workspace's document libraries."""
     try:
         bases = await _store().list_bases(workspace_id)
     except LookupError as exc:
@@ -156,9 +164,8 @@ async def delete_base(base_id: str):
         raise _refused(exc) from exc
     if gone is None:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
-    queue = get_document_queue()
     for document in gone:
-        queue.cancel(document.id)
+        _stop(document.id)
     return {"deleted": True}
 
 
@@ -211,12 +218,15 @@ async def upload(
 
     *paths*, when given, is each file's path inside a picked folder, so the
     folder's structure is kept under *folder*. Each file is taken or refused
-    on its own; the refused come back with their code.
+    on its own; the refused come back with their code. Without an embedding
+    model nothing could be processed, so nothing is taken.
     """
     store = _store()
     base = await _own_base(store, base_id)
     current = _current_model()
-    if base.embedding_model and current and base.embedding_model != current:
+    if current is None:
+        raise HTTPException(status_code=409, detail="embedding_not_set")
+    if base.embedding_model and base.embedding_model != current:
         raise HTTPException(status_code=409, detail="needs_reprocess")
     if len(files) > MAX_FILES:
         raise HTTPException(status_code=413, detail="too_many_files")
@@ -243,7 +253,7 @@ async def upload(
             raise HTTPException(status_code=404, detail="Knowledge base not found")
         document, replaced = result
         if replaced is not None:
-            queue.cancel(replaced.id)
+            _stop(replaced.id)
         queue.schedule(document.id, user)
         added.append(document.to_dict())
     return {"documents": added, "refused": refused}
@@ -304,12 +314,35 @@ async def retry(base_id: str, document_id: str):
     return document.to_dict()
 
 
+@router.get("/{base_id}/documents/{document_id}/concepts")
+async def list_concepts(base_id: str, document_id: str):
+    """The document's sections with the concepts found in each."""
+    store = _store()
+    document = await _own_document(store, base_id, document_id)
+    return {
+        "document": document.to_dict(),
+        "sections": [section.to_dict() for section in await store.sections(document_id)],
+    }
+
+
+@router.post("/{base_id}/documents/{document_id}/concepts", status_code=202)
+async def find_concepts(base_id: str, document_id: str):
+    """Read the sections not read yet, or that failed, for the concepts they teach."""
+    store = _store()
+    document = await _own_document(store, base_id, document_id)
+    if document.status != "ready":
+        raise HTTPException(status_code=409, detail="not_ready")
+    await store.report_concepts(document_id, 0)
+    get_concept_reader().start(document_id, get_current_user())
+    return {"reading": True}
+
+
 @router.delete("/{base_id}/documents/{document_id}")
 async def delete_document(base_id: str, document_id: str):
     """Delete a document: its chunks go with it, so nothing searches it any more."""
     store = _store()
     await _own_document(store, base_id, document_id)
-    get_document_queue().cancel(document_id)
+    _stop(document_id)
     if await store.delete_document(document_id) is None:
         raise HTTPException(status_code=404, detail="Document not found")
     return {"deleted": True}

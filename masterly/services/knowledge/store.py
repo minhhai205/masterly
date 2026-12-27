@@ -1,9 +1,9 @@
-"""Knowledge bases on PostgreSQL, their originals in the file store.
+"""Document libraries on PostgreSQL, their originals in the file store.
 
 Every read and write is limited to the account's own workspaces. A document is
-one row of ``documents`` and, once processed, rows of ``chunks`` and of
-``document_images`` (the images the chat model read); its original and those
-images sit in the file store under the account's prefix.
+one row of ``documents`` and, once processed, its sections with the chunks cut
+from them, and rows of ``document_images`` (the images the chat model read);
+its original and those images sit in the file store under the account's prefix.
 """
 
 from __future__ import annotations
@@ -21,7 +21,15 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from masterly.db import get_session_factory
-from masterly.db.models import Chunk, Document, DocumentImage, KnowledgeBase, Workspace
+from masterly.db.models import (
+    Chunk,
+    Document,
+    DocumentConcept,
+    DocumentImage,
+    DocumentLibrary,
+    DocumentSection,
+    Workspace,
+)
 from masterly.services.attachments.store import clean_name, max_upload_bytes
 from masterly.storage import FileStorage, get_storage
 
@@ -40,6 +48,8 @@ DOCUMENT_TYPES = {
 MAX_NAME = 100
 MAX_FOLDER_DEPTH = 5
 MAX_FOLDERS = 500
+# ``documents.stage`` of a ready document whose sections are being read for concepts.
+CONCEPTS_STAGE = "concepts"
 
 
 class KnowledgeError(ValueError):
@@ -92,9 +102,68 @@ class StoredImage:
 
 
 @dataclass(frozen=True)
+class NewChunk:
+    """A passage to be searched: a run of its section's text, or an image's."""
+
+    content: str
+    page_from: int | None = None
+    page_to: int | None = None
+    # The hash of the image its text was read from.
+    image: str = ""
+
+
+@dataclass(frozen=True)
+class NewSection:
+    title: str
+    content: str
+    page_from: int | None
+    page_to: int | None
+    chunks: list[NewChunk]
+
+
+@dataclass(frozen=True)
+class ConceptRecord:
+    """A concept a section teaches or illustrates, with the quote that shows it."""
+
+    id: str
+    name: str
+    role: str
+    ideas: list[dict[str, Any]]
+    page: int | None
+    quote: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+
+@dataclass(frozen=True)
+class SectionRecord:
+    id: str
+    document_id: str
+    ordinal: int
+    title: str
+    content: str
+    page_from: int | None
+    page_to: int | None
+    concepts_status: str
+    concepts: list[ConceptRecord] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """As the page shows it: its text stays on the server."""
+        return {
+            "id": self.id,
+            "title": self.title,
+            "page_from": self.page_from,
+            "page_to": self.page_to,
+            "status": self.concepts_status,
+            "concepts": [concept.to_dict() for concept in self.concepts],
+        }
+
+
+@dataclass(frozen=True)
 class DocumentRecord:
     id: str
-    knowledge_base_id: str
+    library_id: str
     folder: str
     file_name: str
     storage_key: str
@@ -107,6 +176,7 @@ class DocumentRecord:
     created_at: float
     updated_at: float
     notes: dict[str, int] = field(default_factory=dict)
+    source_url: str = ""
 
     @property
     def ext(self) -> str:
@@ -119,7 +189,7 @@ class DocumentRecord:
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
-            "knowledge_base_id": self.knowledge_base_id,
+            "library_id": self.library_id,
             "folder": self.folder,
             "name": self.file_name,
             "size": self.size,
@@ -129,6 +199,7 @@ class DocumentRecord:
             "pages": self.pages,
             "error": self.error,
             "notes": self.notes,
+            "source_url": self.source_url,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -150,13 +221,16 @@ class ChunkHit:
 BM25_K1 = 1.5
 BM25_B = 0.75
 _CANDIDATES = """
-    SELECT c.id, c.document_id, d.file_name, c.content, c.locator, c.{columns}
-    FROM chunks c JOIN documents d ON d.id = c.document_id
-    WHERE d.knowledge_base_id = :base AND d.status = 'ready'
+    SELECT c.id, s.document_id, d.file_name, c.content, c.page_from, c.page_to,
+           i.sha256 AS image, c.{columns}
+    FROM chunks c JOIN document_sections s ON s.id = c.section_id
+    JOIN documents d ON d.id = s.document_id
+    LEFT JOIN document_images i ON i.id = c.image_id
+    WHERE d.library_id = :base AND d.status = 'ready'
 """
 _BY_MEANING = f"""
     WITH candidates AS ({_CANDIDATES.format(columns="embedding")})
-    SELECT id, document_id, file_name, content, locator,
+    SELECT id, document_id, file_name, content, page_from, page_to, image,
            1 - (embedding <=> CAST(:vector AS vector)) AS score
     FROM candidates WHERE embedding IS NOT NULL
     ORDER BY embedding <=> CAST(:vector AS vector) LIMIT :limit
@@ -187,10 +261,26 @@ _BY_WORDS = f"""
         FROM hits JOIN spread USING (lexeme) CROSS JOIN stats
         GROUP BY hits.id
     )
-    SELECT c.id, c.document_id, c.file_name, c.content, c.locator, scored.score
+    SELECT c.id, c.document_id, c.file_name, c.content, c.page_from, c.page_to, c.image,
+           scored.score
     FROM scored JOIN candidates c ON c.id = scored.id
     ORDER BY scored.score DESC, c.id LIMIT :limit
 """
+
+
+def _locator(
+    file_name: str, page_from: int | None, page_to: int | None, image: str | None
+) -> dict[str, Any]:
+    """Where a chunk is: {"page" or "slide", and "…_end" when it runs on, "image"}."""
+    kind = "slide" if extension(file_name) == "pptx" else "page"
+    where: dict[str, Any] = {}
+    if page_from is not None:
+        where[kind] = page_from
+        if page_to is not None and page_to != page_from:
+            where[f"{kind}_end"] = page_to
+    if image:
+        where["image"] = image
+    return where
 
 
 def _hits(rows) -> list[ChunkHit]:
@@ -200,7 +290,7 @@ def _hits(rows) -> list[ChunkHit]:
             document_id=str(row.document_id),
             file_name=row.file_name,
             content=row.content,
-            locator=dict(row.locator or {}),
+            locator=_locator(row.file_name, row.page_from, row.page_to, row.image),
             score=float(row.score or 0.0),
         )
         for row in rows
@@ -242,7 +332,7 @@ def _ancestors(path: str) -> list[str]:
     return ["/".join(parts[: i + 1]) for i in range(len(parts))] if path else []
 
 
-def _base(row: KnowledgeBase, counts: tuple[int, int, int, int] = (0, 0, 0, 0)) -> BaseRecord:
+def _base(row: DocumentLibrary, counts: tuple[int, int, int, int] = (0, 0, 0, 0)) -> BaseRecord:
     return BaseRecord(
         id=str(row.id),
         workspace_id=str(row.workspace_id),
@@ -260,7 +350,7 @@ def _base(row: KnowledgeBase, counts: tuple[int, int, int, int] = (0, 0, 0, 0)) 
 def _document(row: Document) -> DocumentRecord:
     return DocumentRecord(
         id=str(row.id),
-        knowledge_base_id=str(row.knowledge_base_id),
+        library_id=str(row.library_id),
         folder=row.folder,
         file_name=row.file_name,
         storage_key=row.storage_key,
@@ -273,6 +363,7 @@ def _document(row: Document) -> DocumentRecord:
         created_at=_epoch(row.created_at),
         updated_at=_epoch(row.updated_at),
         notes=dict(row.notes or {}),
+        source_url=row.source_url,
     )
 
 
@@ -304,7 +395,7 @@ class KnowledgeStore:
         return select(Workspace.id).where(Workspace.account_id == self.account_id)
 
     def _mine(self):
-        return KnowledgeBase.workspace_id.in_(self._my_workspaces())
+        return DocumentLibrary.workspace_id.in_(self._my_workspaces())
 
     async def _workspace(self, db: AsyncSession, workspace_id: str | None) -> uuid.UUID:
         query = self._my_workspaces()
@@ -317,11 +408,11 @@ class KnowledgeStore:
 
     async def _base_row(
         self, db: AsyncSession, base_id: Any, *, lock: bool = False
-    ) -> KnowledgeBase | None:
+    ) -> DocumentLibrary | None:
         bid = _uuid(base_id)
         if bid is None:
             return None
-        query = select(KnowledgeBase).where(KnowledgeBase.id == bid, self._mine())
+        query = select(DocumentLibrary).where(DocumentLibrary.id == bid, self._mine())
         if lock:
             query = query.with_for_update()
         return await db.scalar(query)
@@ -334,7 +425,7 @@ class KnowledgeStore:
             return None
         query = select(Document).where(
             Document.id == did,
-            Document.knowledge_base_id.in_(select(KnowledgeBase.id).where(self._mine())),
+            Document.library_id.in_(select(DocumentLibrary.id).where(self._mine())),
         )
         if lock:
             query = query.with_for_update()
@@ -346,18 +437,18 @@ class KnowledgeStore:
     def _with_counts():
         counts = (
             select(
-                Document.knowledge_base_id,
+                Document.library_id,
                 func.count().label("total"),
                 func.count().filter(Document.status == "ready").label("ready"),
                 func.count().filter(Document.status == "processing").label("processing"),
                 func.count().filter(Document.status == "failed").label("failed"),
             )
-            .group_by(Document.knowledge_base_id)
+            .group_by(Document.library_id)
             .subquery()
         )
         return select(
-            KnowledgeBase, counts.c.total, counts.c.ready, counts.c.processing, counts.c.failed
-        ).outerjoin(counts, counts.c.knowledge_base_id == KnowledgeBase.id)
+            DocumentLibrary, counts.c.total, counts.c.ready, counts.c.processing, counts.c.failed
+        ).outerjoin(counts, counts.c.library_id == DocumentLibrary.id)
 
     async def list_bases(self, workspace_id: str | None = None) -> list[BaseRecord]:
         """The workspace's knowledge bases, by name."""
@@ -365,8 +456,8 @@ class KnowledgeStore:
             workspace = await self._workspace(db, workspace_id)
             rows = await db.execute(
                 self._with_counts()
-                .where(KnowledgeBase.workspace_id == workspace)
-                .order_by(func.lower(KnowledgeBase.name))
+                .where(DocumentLibrary.workspace_id == workspace)
+                .order_by(func.lower(DocumentLibrary.name))
             )
             return [_base(row, tuple(rest)) for row, *rest in rows.all()]
 
@@ -376,7 +467,7 @@ class KnowledgeStore:
             return None
         async with self._db() as db:
             found = (
-                await db.execute(self._with_counts().where(KnowledgeBase.id == bid, self._mine()))
+                await db.execute(self._with_counts().where(DocumentLibrary.id == bid, self._mine()))
             ).first()
             return _base(found[0], tuple(found[1:])) if found else None
 
@@ -387,14 +478,14 @@ class KnowledgeStore:
         async with self._db() as db:
             workspace = await self._workspace(db, workspace_id)
             taken = await db.scalar(
-                select(KnowledgeBase.id).where(
-                    KnowledgeBase.workspace_id == workspace,
-                    func.lower(KnowledgeBase.name) == name.lower(),
+                select(DocumentLibrary.id).where(
+                    DocumentLibrary.workspace_id == workspace,
+                    func.lower(DocumentLibrary.name) == name.lower(),
                 )
             )
             if taken is not None:
                 raise KnowledgeError("name_taken")
-            row = KnowledgeBase(workspace_id=workspace, name=name)
+            row = DocumentLibrary(workspace_id=workspace, name=name)
             db.add(row)
             await db.flush()
             await db.refresh(row)
@@ -407,7 +498,7 @@ class KnowledgeStore:
             if row is None:
                 return None
             documents = (
-                await db.scalars(select(Document).where(Document.knowledge_base_id == row.id))
+                await db.scalars(select(Document).where(Document.library_id == row.id))
             ).all()
             gone = [_document(document) for document in documents]
             images = await _image_keys(db, [document.id for document in documents])
@@ -416,16 +507,22 @@ class KnowledgeStore:
         return gone
 
     async def set_embedding_model(self, base_id: str, model: str) -> None:
-        """Start the base over on *model*: its chunks are dropped and every document redone."""
+        """Start the base over on *model*: every document waits to be embedded again.
+
+        Sections, their concepts and the chunks' text stay as they are.
+        """
         async with self._db() as db:
             row = await self._base_row(db, base_id, lock=True)
             if row is None:
                 return
-            ids = select(Document.id).where(Document.knowledge_base_id == row.id)
-            await db.execute(delete(Chunk).where(Chunk.document_id.in_(ids)))
+            ids = select(Document.id).where(Document.library_id == row.id)
+            sections = select(DocumentSection.id).where(DocumentSection.document_id.in_(ids))
+            await db.execute(
+                update(Chunk).where(Chunk.section_id.in_(sections)).values(embedding=None)
+            )
             await db.execute(
                 update(Document)
-                .where(Document.knowledge_base_id == row.id)
+                .where(Document.library_id == row.id)
                 .values(status="processing", stage="", progress=0, error="")
             )
             row.embedding_model = model
@@ -479,7 +576,7 @@ class KnowledgeStore:
             await db.execute(
                 update(Document)
                 .where(
-                    Document.knowledge_base_id == row.id,
+                    Document.library_id == row.id,
                     (Document.folder == path) | Document.folder.startswith(path + "/"),
                 )
                 .values(folder=func.concat(target, func.substr(Document.folder, len(path) + 1)))
@@ -495,7 +592,7 @@ class KnowledgeStore:
                 return None
             documents = await db.scalars(
                 select(Document)
-                .where(Document.knowledge_base_id == row.id)
+                .where(Document.library_id == row.id)
                 .order_by(Document.folder, func.lower(Document.file_name))
             )
             return [_document(document) for document in documents]
@@ -506,7 +603,7 @@ class KnowledgeStore:
             return _document(row) if row else None
 
     async def add_document(
-        self, base_id: str, name: str, data: bytes, folder: str = ""
+        self, base_id: str, name: str, data: bytes, folder: str = "", *, source_url: str = ""
     ) -> tuple[DocumentRecord, DocumentRecord | None] | None:
         """Keep a file in *folder*; it waits to be processed.
 
@@ -534,7 +631,7 @@ class KnowledgeStore:
                     raise LookupError(base_id)
                 old = await db.scalar(
                     select(Document).where(
-                        Document.knowledge_base_id == row.id,
+                        Document.library_id == row.id,
                         Document.folder == folder,
                         Document.file_name == name,
                     )
@@ -548,11 +645,12 @@ class KnowledgeStore:
                     row.folders = sorted(set(row.folders or []) | set(_ancestors(folder)))
                 document = Document(
                     id=document_id,
-                    knowledge_base_id=row.id,
+                    library_id=row.id,
                     folder=folder,
                     file_name=name,
                     storage_key=key,
                     size_bytes=len(data),
+                    source_url=source_url,
                 )
                 db.add(document)
                 await db.flush()
@@ -575,14 +673,14 @@ class KnowledgeStore:
                 return _document(row)
             taken = await db.scalar(
                 select(Document.id).where(
-                    Document.knowledge_base_id == row.knowledge_base_id,
+                    Document.library_id == row.library_id,
                     Document.folder == folder,
                     Document.file_name == row.file_name,
                 )
             )
             if taken is not None:
                 raise KnowledgeError("name_taken")
-            base = await self._base_row(db, row.knowledge_base_id, lock=True)
+            base = await self._base_row(db, row.library_id, lock=True)
             assert base is not None
             if folder:
                 base.folders = sorted(set(base.folders or []) | set(_ancestors(folder)))
@@ -683,47 +781,202 @@ class KnowledgeStore:
                 .values(status="failed", stage="", progress=0, error=code)
             )
 
-    async def save_chunks(
+    async def _finish(
+        self, db: AsyncSession, document_id: uuid.UUID | None, model: str
+    ) -> Document | None:
+        """The document, locked and still processing, its base settled on *model*."""
+        row = await db.scalar(select(Document).where(Document.id == document_id).with_for_update())
+        if row is None or row.status != "processing":
+            return None
+        base = await db.scalar(
+            select(DocumentLibrary).where(DocumentLibrary.id == row.library_id).with_for_update()
+        )
+        assert base is not None
+        if base.embedding_model and base.embedding_model != model:
+            raise KnowledgeError("embedding_changed")
+        base.embedding_model = model
+        row.status, row.stage, row.progress, row.error = "ready", "", 100, ""
+        return row
+
+    async def save_sections(
         self,
         document_id: str,
-        chunks: list[tuple[str, dict]],
+        sections: list[NewSection],
         vectors: list[list[float]],
         model: str,
         notes: dict[str, int] | None = None,
     ) -> bool:
-        """Store a processed document's chunks and make it ready, with what it left out.
+        """Store a processed document's sections and chunks and make it ready.
 
-        Refused (``embedding_changed``) when the base already holds chunks of
-        another embedding model; False when the document is gone meanwhile.
+        *vectors* are the embeddings of all chunks in order. Refused
+        (``embedding_changed``) when the base already holds chunks of another
+        embedding model; False when the document is gone meanwhile.
         """
         did = _uuid(document_id)
         async with self._db() as db:
-            row = await db.scalar(select(Document).where(Document.id == did).with_for_update())
-            if row is None or row.status != "processing":
+            row = await self._finish(db, did, model)
+            if row is None:
                 return False
-            base = await db.scalar(
-                select(KnowledgeBase).where(KnowledgeBase.id == row.knowledge_base_id).with_for_update()
-            )
-            assert base is not None
-            if base.embedding_model and base.embedding_model != model:
-                raise KnowledgeError("embedding_changed")
-            base.embedding_model = model
-            await db.execute(delete(Chunk).where(Chunk.document_id == did))
-            db.add_all(
-                Chunk(document_id=did, ordinal=index, content=content, locator=locator, embedding=vector)
-                for index, ((content, locator), vector) in enumerate(zip(chunks, vectors, strict=True))
-            )
+            row.notes = {code: count for code, count in (notes or {}).items() if count}
+            images = {
+                sha256: image_id
+                for image_id, sha256 in (
+                    await db.execute(
+                        select(DocumentImage.id, DocumentImage.sha256).where(
+                            DocumentImage.document_id == did
+                        )
+                    )
+                ).all()
+            }
+            await db.execute(delete(DocumentSection).where(DocumentSection.document_id == did))
+            remaining = iter(vectors)
+            for ordinal, section in enumerate(sections):
+                stored = DocumentSection(
+                    id=uuid.uuid4(),
+                    document_id=did,
+                    ordinal=ordinal,
+                    title=section.title,
+                    content=section.content,
+                    page_from=section.page_from,
+                    page_to=section.page_to,
+                )
+                db.add(stored)
+                await db.flush()
+                db.add_all(
+                    Chunk(
+                        section_id=stored.id,
+                        ordinal=index,
+                        content=chunk.content,
+                        page_from=chunk.page_from,
+                        page_to=chunk.page_to,
+                        image_id=images.get(chunk.image) if chunk.image else None,
+                        embedding=next(remaining),
+                    )
+                    for index, chunk in enumerate(section.chunks)
+                )
             await db.flush()
             await db.execute(
                 text(
                     "UPDATE chunks SET term_count = (SELECT coalesce(sum(array_length(positions, 1)), 0) "
-                    "FROM unnest(search_text)) WHERE document_id = :id"
+                    "FROM unnest(search_text)) WHERE section_id IN "
+                    "(SELECT id FROM document_sections WHERE document_id = :id)"
                 ),
                 {"id": did},
             )
-            row.status, row.stage, row.progress, row.error = "ready", "", 100, ""
-            row.notes = {code: count for code, count in (notes or {}).items() if count}
             return True
+
+    def _chunks_of(self, document_id: Any):
+        return (
+            select(Chunk)
+            .join(DocumentSection, DocumentSection.id == Chunk.section_id)
+            .where(DocumentSection.document_id == _uuid(document_id))
+            .order_by(DocumentSection.ordinal, Chunk.ordinal)
+        )
+
+    async def chunk_texts(self, document_id: str) -> list[tuple[str, str]]:
+        """The id and text of each of the document's chunks, in order."""
+        async with self._db() as db:
+            return [
+                (str(chunk.id), chunk.content)
+                for chunk in await db.scalars(self._chunks_of(document_id))
+            ]
+
+    async def save_vectors(
+        self, document_id: str, vectors: dict[str, list[float]], model: str
+    ) -> bool:
+        """Give the document's chunks new embeddings, by chunk id, and make it ready."""
+        async with self._db() as db:
+            if await self._finish(db, _uuid(document_id), model) is None:
+                return False
+            for chunk in await db.scalars(self._chunks_of(document_id)):
+                chunk.embedding = vectors[str(chunk.id)]
+            return True
+
+    # --- sections and concepts ----------------------------------------------
+
+    async def sections(self, document_id: str) -> list[SectionRecord]:
+        """The document's sections in order, each with the concepts found in it."""
+        async with self._db() as db:
+            row = await self._document_row(db, document_id)
+            if row is None:
+                return []
+            concepts: dict[uuid.UUID, list[ConceptRecord]] = {}
+            for concept in await db.scalars(
+                select(DocumentConcept)
+                .join(DocumentSection, DocumentSection.id == DocumentConcept.section_id)
+                .where(DocumentSection.document_id == row.id)
+                .order_by(DocumentConcept.ordinal)
+            ):
+                concepts.setdefault(concept.section_id, []).append(
+                    ConceptRecord(
+                        id=str(concept.id),
+                        name=concept.name,
+                        role=concept.role,
+                        ideas=list(concept.ideas or []),
+                        page=concept.page,
+                        quote=concept.quote,
+                    )
+                )
+            return [
+                SectionRecord(
+                    id=str(section.id),
+                    document_id=str(section.document_id),
+                    ordinal=section.ordinal,
+                    title=section.title,
+                    content=section.content,
+                    page_from=section.page_from,
+                    page_to=section.page_to,
+                    concepts_status=section.concepts_status,
+                    concepts=concepts.get(section.id, []),
+                )
+                for section in await db.scalars(
+                    select(DocumentSection)
+                    .where(DocumentSection.document_id == row.id)
+                    .order_by(DocumentSection.ordinal)
+                )
+            ]
+
+    async def save_concepts(
+        self, section_id: str, concepts: list[ConceptRecord] | None
+    ) -> bool:
+        """Store what a section teaches; None marks it as failed. False when it is gone."""
+        async with self._db() as db:
+            row = await db.scalar(
+                select(DocumentSection)
+                .where(DocumentSection.id == _uuid(section_id))
+                .with_for_update()
+            )
+            if row is None:
+                return False
+            await db.execute(delete(DocumentConcept).where(DocumentConcept.section_id == row.id))
+            row.concepts_status = "failed" if concepts is None else "ready"
+            db.add_all(
+                DocumentConcept(
+                    section_id=row.id,
+                    ordinal=index,
+                    name=concept.name,
+                    role=concept.role,
+                    ideas=concept.ideas,
+                    page=concept.page,
+                    quote=concept.quote,
+                )
+                for index, concept in enumerate(concepts or [])
+            )
+            return True
+
+    async def report_concepts(self, document_id: str, progress: int | None) -> bool:
+        """Note that a ready document is being read for concepts, and how far;
+        None once that is over. False when the document is gone or not ready."""
+        async with self._db() as db:
+            result = await db.execute(
+                update(Document)
+                .where(Document.id == _uuid(document_id), Document.status == "ready")
+                .values(
+                    stage="" if progress is None else CONCEPTS_STAGE,
+                    progress=100 if progress is None else max(0, min(100, progress)),
+                )
+            )
+            return bool(result.rowcount)
 
     async def save_images(self, document_id: str, images: list[StoredImage]) -> bool:
         """Make *images* the document's images; files of the ones it no longer has go.
@@ -804,7 +1057,9 @@ class KnowledgeStore:
         async with self._db() as db:
             return int(
                 await db.scalar(
-                    select(func.count(Chunk.id)).where(Chunk.document_id == _uuid(document_id))
+                    select(func.count(Chunk.id))
+                    .join(DocumentSection, DocumentSection.id == Chunk.section_id)
+                    .where(DocumentSection.document_id == _uuid(document_id))
                 )
                 or 0
             )
@@ -822,23 +1077,29 @@ async def _image_keys(db: AsyncSession, document_ids: list[Any]) -> list[str]:
 
 
 def processing_documents_query():
-    """Every document waiting to be processed, with the account it belongs to."""
+    """Every document waiting to be processed or being read for concepts, with the
+    account it belongs to and whether it is already processed."""
     return (
-        select(Document.id, Workspace.account_id)
-        .join(KnowledgeBase, KnowledgeBase.id == Document.knowledge_base_id)
-        .join(Workspace, Workspace.id == KnowledgeBase.workspace_id)
-        .where(Document.status == "processing")
+        select(Document.id, Workspace.account_id, Document.status == "ready")
+        .join(DocumentLibrary, DocumentLibrary.id == Document.library_id)
+        .join(Workspace, Workspace.id == DocumentLibrary.workspace_id)
+        .where((Document.status == "processing") | (Document.stage == CONCEPTS_STAGE))
         .order_by(Document.created_at)
     )
 
 
 __all__ = [
     "BaseRecord",
+    "CONCEPTS_STAGE",
     "ChunkHit",
+    "ConceptRecord",
     "DOCUMENT_TYPES",
     "DocumentRecord",
     "KnowledgeError",
     "KnowledgeStore",
+    "NewChunk",
+    "NewSection",
+    "SectionRecord",
     "StoredImage",
     "clean_folder",
     "extension",

@@ -208,7 +208,7 @@ export function DocumentTree({ base, documents, selectedId, onSelect, onChanged,
               onClick={() => move(moving, path)}
               className="block w-full truncate px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--muted)]/60"
             >
-              {path ? path : `/ ${t("Top of the knowledge base")}`}
+              {path ? path : `/ ${t("Top of the document library")}`}
             </button>
           ))}
           {destinations(moving).length === 0 && (

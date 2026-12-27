@@ -80,6 +80,9 @@ async def lifespan(app: FastAPI):
     from masterly.services.knowledge.processing import get_document_queue
 
     await get_document_queue().close()
+    from masterly.services.knowledge.concepts import get_concept_reader
+
+    await get_concept_reader().close()
     from masterly.services.session.turn_runtime import close_turn_runtime
 
     # Before the database goes away: unfinished answers still get saved.

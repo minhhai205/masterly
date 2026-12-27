@@ -9,7 +9,7 @@ export default function EmbeddingSettingsPage() {
       <SettingsPageHeader
         title={t("Embedding models")}
         description={t(
-          "Manage embedding models for retrieval and knowledge bases.",
+          "Manage embedding models for retrieval and document libraries.",
         )}
       />
       <ModelsWorkspace page="embedding" />

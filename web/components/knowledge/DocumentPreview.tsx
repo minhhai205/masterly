@@ -24,6 +24,7 @@ import {
 } from "@/features/knowledge/api";
 import { apiFetch } from "@/lib/api";
 import Tooltip from "@/shared/ui/Tooltip";
+import { DocumentConcepts } from "./DocumentConcepts";
 import { DocumentIcon } from "./DocumentTree";
 
 /** More text than this is cut: a page does not need a whole book to be read. */
@@ -51,6 +52,9 @@ export function DocumentPreview({
 }: DocumentPreviewProps) {
   const { t } = useTranslation();
   const [fullscreen, setFullscreen] = useState(false);
+  const [view, setView] = useState<"document" | "concepts">("document");
+  /** The page a concept's source was opened at, for the document it was opened in. */
+  const [opened, setOpened] = useState<{ id: string; page: number } | null>(null);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -121,6 +125,28 @@ export function DocumentPreview({
           <div className="truncate text-[13px] font-medium">{document.name}</div>
           <div className="truncate text-[11px] text-[var(--muted-foreground)]">{details.join(" · ")}</div>
         </div>
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[var(--muted)] p-0.5">
+          {(
+            [
+              ["document", t("Document")],
+              ["concepts", t("Concepts")],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setView(value)}
+              aria-pressed={view === value}
+              className={`h-6 rounded-md px-2 text-[11.5px] font-medium transition ${
+                view === value
+                  ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {canPreview(document) && (
           <Tooltip label={fullscreen ? t("Exit full screen") : t("Full screen")} side="bottom">
             <button
@@ -145,7 +171,24 @@ export function DocumentPreview({
         </Tooltip>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        <PreviewBody key={document.id} baseId={baseId} document={document} page={page} />
+        {view === "concepts" ? (
+          <DocumentConcepts
+            key={document.id}
+            baseId={baseId}
+            document={document}
+            onOpenPage={(at) => {
+              setOpened({ id: document.id, page: at });
+              setView("document");
+            }}
+          />
+        ) : (
+          <PreviewBody
+            key={`${document.id}:${opened?.id === document.id ? opened.page : ""}`}
+            baseId={baseId}
+            document={document}
+            page={opened?.id === document.id ? opened.page : page}
+          />
+        )}
       </div>
     </div>
   );
