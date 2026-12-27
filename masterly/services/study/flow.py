@@ -185,7 +185,7 @@ class StudyFlow:
             self._stay = Step(
                 name,
                 found[0] if found else self._about(),
-                briefs.talk(waiting),
+                briefs.talk(waiting, self._last_answered()),
                 card=waiting,
                 free=True,
                 **self._place(waiting),
@@ -215,6 +215,13 @@ class StudyFlow:
         if kind == "other":
             return {"action": "talk", "question_id": about}
         return {"action": "help", "question_id": about}
+
+    def _last_answered(self) -> StudyQuestion | None:
+        """The question the learner answered last, which they may be asking about."""
+        done = [q for concept in self.path.concepts for q in concept.questions if q.status == "done"]
+        last = max(done, key=lambda q: q.answered_at or q.created_at, default=None)
+        # What a first review answer lacked is not told yet.
+        return None if last is None or verdict(self.path, last).get("withheld") else last
 
     def _about(self) -> StudyConcept | None:
         """The concept being studied, for a message that names none."""

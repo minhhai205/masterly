@@ -291,6 +291,10 @@ def test_a_message_is_an_answer_a_wish_to_go_on_or_something_to_talk_about(study
     s.model.answers["ideas"] = [{"idea": 1, "verdict": "yes"}]
     s.turn("", message="Vào sau ra trước")
     assert s.grade["response"] == "Vào sau ra trước"
+    # Asked about afterwards, the tutor knows what was answered.
+    s.model.answers["kinds"] = [{"kind": "help"}]
+    s.turn("", message="Sao câu vừa rồi đúng?")
+    assert "Vào sau ra trước" in s.step.brief
 
 
 def test_a_draft_cannot_be_studied(study):

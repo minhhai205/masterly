@@ -181,10 +181,11 @@ def regraded(question: StudyQuestion, changed: bool) -> str:
     )
 
 
-def talk(question: StudyQuestion | None) -> str:
+def talk(question: StudyQuestion | None, last: StudyQuestion | None = None) -> str:
     return (
         "The learner has written to you. Answer what they ask, from the sources first; search the "
         "path's documents when these are not enough, and say when something is not in the documents."
+        + (f"\nThe question they answered last, in case they ask about it:\n{_asked(last)}" if last else "")
         + (
             f"\nA question is open on its card:\n{question.prompt}\n"
             "You may help them think, but never give away its answer nor confirm a guess. When their "
